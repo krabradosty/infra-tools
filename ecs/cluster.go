@@ -9,16 +9,16 @@ import (
 )
 
 type ClusterDeployment struct {
-	Name string
+	Name     string
 	Services map[string]*ServiceContext
-	Status ClusterDeploymentStatus
+	Status   ClusterDeploymentStatus
 }
 
 func NewClusterDeployment(name string) (*ClusterDeployment, error) {
 	deployment := &ClusterDeployment{
-		Name: name,
+		Name:     name,
 		Services: make(map[string]*ServiceContext),
-		Status: ClusterDeploymentStatusPending,
+		Status:   ClusterDeploymentStatusPending,
 	}
 	conf := config.GetConfig()
 	awsConf, err := awsConfig.LoadDefaultConfig(context.TODO())
@@ -50,9 +50,8 @@ func (c *ClusterDeployment) Deploy(controlWg *sync.WaitGroup) {
 type ClusterDeploymentStatus string
 
 const (
-	ClusterDeploymentStatusPending ClusterDeploymentStatus = "Pending"
-	ClusterDeploymentStatusInProgress = "InProgress"
-	ClusterDeploymentStatusSuccess = "Done"
-	ClusterDeploymentStatusFailure = "Failure"
+	ClusterDeploymentStatusPending    ClusterDeploymentStatus = "Pending"
+	ClusterDeploymentStatusInProgress                         = "InProgress"
+	ClusterDeploymentStatusSuccess                            = "Done"
+	ClusterDeploymentStatusFailure                            = "Failure"
 )
-

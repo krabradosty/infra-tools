@@ -14,8 +14,8 @@ import (
 )
 
 type ServiceContext struct {
-	State ServiceState
-	Def ServiceDefinition
+	State     ServiceState
+	Def       ServiceDefinition
 	awsClient AwsEcsClient
 }
 
@@ -24,8 +24,8 @@ func NewServiceContext(serviceName string, clusterName string, awsClient *awsECS
 	return &ServiceContext{
 		State: &RegisterTaskDefinitionState{},
 		Def: ServiceDefinition{
-			FullName: gConf.Infra.Clusters[clusterName].ServicesPrefix + serviceName,
-			Cluster:  clusterName,
+			FullName:    gConf.Infra.Clusters[clusterName].ServicesPrefix + serviceName,
+			Cluster:     clusterName,
 			GenericName: serviceName,
 		},
 		awsClient: awsClient,
@@ -35,7 +35,7 @@ func NewServiceContext(serviceName string, clusterName string, awsClient *awsECS
 func (sc *ServiceContext) Execute(clusterWg *sync.WaitGroup) {
 	log.Printf("Started execution for service %s of cluster %s", sc.Def.FullName, sc.Def.Cluster)
 
-	UpdateStateLoop:
+UpdateStateLoop:
 	for {
 		switch sc.State.(type) {
 		case *SuccessState:
@@ -58,13 +58,12 @@ type ServiceState interface {
 }
 
 type ServiceDefinition struct {
-	FullName string
+	FullName    string
 	GenericName string
-	Cluster  string
+	Cluster     string
 }
 
 type RegisterTaskDefinitionState struct {
-
 }
 
 func (s *RegisterTaskDefinitionState) UpdateState(c *ServiceContext) {
@@ -72,7 +71,7 @@ func (s *RegisterTaskDefinitionState) UpdateState(c *ServiceContext) {
 	globalConf := config.GetConfig()
 	outputDescribe, err := c.awsClient.DescribeTaskDefinition(context.TODO(), &awsECS.DescribeTaskDefinitionInput{
 		TaskDefinition: &c.Def.FullName,
-		Include: []awsECSTypes.TaskDefinitionField{awsECSTypes.TaskDefinitionFieldTags},
+		Include:        []awsECSTypes.TaskDefinitionField{awsECSTypes.TaskDefinitionFieldTags},
 	})
 	if err != nil {
 		log.Printf("Errors occurred during describing task definition for service %s. Error: %s", c.Def.FullName, err)
@@ -87,21 +86,21 @@ func (s *RegisterTaskDefinitionState) UpdateState(c *ServiceContext) {
 	outputDescribe.TaskDefinition.ContainerDefinitions[0].Image = &newImage
 
 	registerTaskDefInput := &awsECS.RegisterTaskDefinitionInput{
-		ContainerDefinitions: outputDescribe.TaskDefinition.ContainerDefinitions,
-		Family: &c.Def.FullName,
-		Cpu: outputDescribe.TaskDefinition.Cpu,
-		ExecutionRoleArn: outputDescribe.TaskDefinition.ExecutionRoleArn,
-		InferenceAccelerators: outputDescribe.TaskDefinition.InferenceAccelerators,
-		IpcMode: outputDescribe.TaskDefinition.IpcMode,
-		Memory: outputDescribe.TaskDefinition.Memory,
-		NetworkMode: outputDescribe.TaskDefinition.NetworkMode,
-		PidMode: outputDescribe.TaskDefinition.PidMode,
-		PlacementConstraints: outputDescribe.TaskDefinition.PlacementConstraints,
-		ProxyConfiguration: outputDescribe.TaskDefinition.ProxyConfiguration,
+		ContainerDefinitions:    outputDescribe.TaskDefinition.ContainerDefinitions,
+		Family:                  &c.Def.FullName,
+		Cpu:                     outputDescribe.TaskDefinition.Cpu,
+		ExecutionRoleArn:        outputDescribe.TaskDefinition.ExecutionRoleArn,
+		InferenceAccelerators:   outputDescribe.TaskDefinition.InferenceAccelerators,
+		IpcMode:                 outputDescribe.TaskDefinition.IpcMode,
+		Memory:                  outputDescribe.TaskDefinition.Memory,
+		NetworkMode:             outputDescribe.TaskDefinition.NetworkMode,
+		PidMode:                 outputDescribe.TaskDefinition.PidMode,
+		PlacementConstraints:    outputDescribe.TaskDefinition.PlacementConstraints,
+		ProxyConfiguration:      outputDescribe.TaskDefinition.ProxyConfiguration,
 		RequiresCompatibilities: outputDescribe.TaskDefinition.RequiresCompatibilities,
-		Tags: outputDescribe.Tags,
-		TaskRoleArn: outputDescribe.TaskDefinition.TaskRoleArn,
-		Volumes: outputDescribe.TaskDefinition.Volumes,
+		Tags:                    outputDescribe.Tags,
+		TaskRoleArn:             outputDescribe.TaskDefinition.TaskRoleArn,
+		Volumes:                 outputDescribe.TaskDefinition.Volumes,
 	}
 
 	outputReg, err := c.awsClient.RegisterTaskDefinition(context.TODO(), registerTaskDefInput)
@@ -137,13 +136,13 @@ func (s *RunDBMigrationsState) UpdateState(c *ServiceContext) {
 	containerName := gConf.Infra.Services[c.Def.GenericName].ContainerName
 	count := int32(1)
 	output, err := c.awsClient.RunTask(context.TODO(), &awsECS.RunTaskInput{
-		Cluster: &c.Def.Cluster,
-		TaskDefinition: &c.Def.FullName,
-		Count: &count,
+		Cluster:              &c.Def.Cluster,
+		TaskDefinition:       &c.Def.FullName,
+		Count:                &count,
 		EnableECSManagedTags: true,
-		LaunchType: awsECSTypes.LaunchTypeFargate,
-		PropagateTags: awsECSTypes.PropagateTagsTaskDefinition,
-		StartedBy: &startedBy,
+		LaunchType:           awsECSTypes.LaunchTypeFargate,
+		PropagateTags:        awsECSTypes.PropagateTagsTaskDefinition,
+		StartedBy:            &startedBy,
 		Overrides: &awsECSTypes.TaskOverride{
 			ContainerOverrides: []awsECSTypes.ContainerOverride{
 				{
@@ -156,7 +155,7 @@ func (s *RunDBMigrationsState) UpdateState(c *ServiceContext) {
 		},
 		NetworkConfiguration: &awsECSTypes.NetworkConfiguration{
 			AwsvpcConfiguration: &awsECSTypes.AwsVpcConfiguration{
-				Subnets: gConf.Infra.Clusters[c.Def.Cluster].Subnets,
+				Subnets:        gConf.Infra.Clusters[c.Def.Cluster].Subnets,
 				SecurityGroups: gConf.Infra.Clusters[c.Def.Cluster].SecurityGroups,
 			},
 		},
@@ -180,25 +179,25 @@ func (s *RunDBMigrationsState) UpdateState(c *ServiceContext) {
 
 	c.State = &WaitTaskCompletedState{
 		TaskDefRevision: s.TaskDefRevision,
-		TaskArn: *output.Tasks[0].TaskArn,
-		WaitDelay: gConf.ECSStates.Validation.InitialDelay,
+		TaskArn:         *output.Tasks[0].TaskArn,
+		WaitDelay:       gConf.ECSStates.Validation.InitialDelay,
 	}
 }
 
 type WaitTaskCompletedState struct {
 	TaskDefRevision string
-	TaskArn string
-	WaitDelay int
+	TaskArn         string
+	WaitDelay       int
 }
 
 func (s *WaitTaskCompletedState) UpdateState(c *ServiceContext) {
 	log.Printf("Checking is db migrations task completed for service %s. First sleep for %v", c.Def.FullName, s.WaitDelay)
-	time.Sleep(time.Duration(s.WaitDelay)*time.Second)
+	time.Sleep(time.Duration(s.WaitDelay) * time.Second)
 
 	gConf := config.GetConfig()
 	output, err := c.awsClient.DescribeTasks(context.TODO(), &awsECS.DescribeTasksInput{
 		Cluster: &c.Def.Cluster,
-		Tasks: []string{s.TaskArn},
+		Tasks:   []string{s.TaskArn},
 	})
 	if err != nil {
 		log.Println("errors occurred: ", err)
@@ -277,8 +276,6 @@ func (s *UpdateServiceState) UpdateState(c *ServiceContext) {
 
 	c.State = &SuccessState{}
 }
-
-
 
 type FailureState struct {
 	ReasonErr error

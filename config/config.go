@@ -6,16 +6,15 @@ import (
 )
 
 type GlobalConfig struct {
-	Clusters map[string]ClusterConfig `yaml:"clusters"`
-	Infra InfraConfig `yaml:"infra"`
-	ECSStates ECSStatesConfig `yaml:"ecsStates"`
-	ConfigName string `yaml:"name"`
-	Region string `yaml:"region"`
-
+	Clusters   map[string]ClusterConfig `yaml:"clusters"`
+	Infra      InfraConfig              `yaml:"infra"`
+	ECSStates  ECSStatesConfig          `yaml:"ecsStates"`
+	ConfigName string                   `yaml:"name"`
+	Region     string                   `yaml:"region"`
 }
 
 type ClusterConfig struct {
-	Arn string `yaml:"arn"`
+	Arn      string                   `yaml:"arn"`
 	Services map[string]ServiceConfig `yaml:"services"`
 }
 
@@ -29,15 +28,15 @@ type InfraConfig struct {
 }
 
 type InfraClusterConfig struct {
-	ServicesPrefix string `yaml:"servicesPrefix"`
-	Subnets []string `yaml:"subnets"`
+	ServicesPrefix string   `yaml:"servicesPrefix"`
+	Subnets        []string `yaml:"subnets"`
 	SecurityGroups []string `yaml:"securityGroups"`
 }
 
 type InfraServiceConfig struct {
 	ContainerName string `yaml:"containerName"`
-	Migrations bool `yaml:"migrations"`
-	Lb bool `yaml:"lb"`
+	Migrations    bool   `yaml:"migrations"`
+	Lb            bool   `yaml:"lb"`
 }
 
 type ECSStatesConfig struct {
@@ -45,9 +44,9 @@ type ECSStatesConfig struct {
 }
 
 type ECSStatesValidationConfig struct {
-	InitialDelay int `yaml:"initialDelay"`
+	InitialDelay   int `yaml:"initialDelay"`
 	InitialDelayLb int `yaml:"initialDelayLb"`
-	MinDelay int `yaml:"minDelay"`
+	MinDelay       int `yaml:"minDelay"`
 }
 
 var globalConf *GlobalConfig
