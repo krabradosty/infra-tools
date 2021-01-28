@@ -1,21 +1,22 @@
 package config
 
 import (
+	"errors"
 	"github.com/spf13/viper"
 	"log"
 )
 
 type GlobalConfig struct {
-	Clusters   map[string]ClusterConfig `yaml:"clusters"`
-	Infra      InfraConfig              `yaml:"infra"`
-	ECSStates  ECSStatesConfig          `yaml:"ecsStates"`
+	Clusters   map[string]*ClusterConfig `yaml:"clusters"`
+	Infra      *InfraConfig              `yaml:"infra"`
+	ECSStates  *ECSStatesConfig          `yaml:"ecsStates"`
 	ConfigName string                   `yaml:"name"`
 	Region     string                   `yaml:"region"`
 }
 
 type ClusterConfig struct {
 	Arn      string                   `yaml:"arn"`
-	Services map[string]ServiceConfig `yaml:"services"`
+	Services map[string]*ServiceConfig `yaml:"services"`
 }
 
 type ServiceConfig struct {
@@ -23,8 +24,8 @@ type ServiceConfig struct {
 }
 
 type InfraConfig struct {
-	Clusters map[string]InfraClusterConfig `yaml:"clusters"`
-	Services map[string]InfraServiceConfig `yaml:"services"`
+	Clusters map[string]*InfraClusterConfig `yaml:"clusters"`
+	Services map[string]*InfraServiceConfig `yaml:"services"`
 }
 
 type InfraClusterConfig struct {
@@ -40,7 +41,7 @@ type InfraServiceConfig struct {
 }
 
 type ECSStatesConfig struct {
-	Validation ECSStatesValidationConfig `yaml:"validation"`
+	Validation *ECSStatesValidationConfig `yaml:"validation"`
 }
 
 type ECSStatesValidationConfig struct {
@@ -70,6 +71,12 @@ func InitConfig(path string) *GlobalConfig {
 		log.Fatalln("unable to decode viper data into global config struct", err)
 	}
 
+	err = validateConfig(globalConf)
+	if err != nil {
+		log.Fatalln("Bad config. Fatal error, terminating")
+		return nil
+	}
+
 	return globalConf
 }
 
@@ -78,4 +85,25 @@ func GetConfig() *GlobalConfig {
 		log.Fatalln("Config was not initialized")
 	}
 	return globalConf
+}
+
+func validateConfig(config *GlobalConfig) error {
+	if config.Infra == nil || config.Infra.Clusters == nil || config.Infra.Services == nil{
+		log.Printf("Infra section is missed")
+		return errors.New("config_missed_infra")
+	}
+
+	for cName, cluster := range config.Clusters {
+		if config.Infra.Clusters[cName] == nil {
+			log.Printf("No infra data for cluster: %s", cName)
+			return errors.New("config_missed_cluster_data")
+		}
+		for sName := range cluster.Services {
+			if config.Infra.Services[sName] == nil {
+				log.Printf("No infra data for service: %s", sName)
+				return errors.New("config_missed_service_data")
+			}
+		}
+	}
+	return nil
 }
