@@ -10,12 +10,12 @@ type GlobalConfig struct {
 	Clusters   map[string]*ClusterConfig `yaml:"clusters"`
 	Infra      *InfraConfig              `yaml:"infra"`
 	ECSStates  *ECSStatesConfig          `yaml:"ecsStates"`
-	ConfigName string                   `yaml:"name"`
-	Region     string                   `yaml:"region"`
+	ConfigName string                    `yaml:"name"`
+	Region     string                    `yaml:"region"`
 }
 
 type ClusterConfig struct {
-	Arn      string                   `yaml:"arn"`
+	Arn      string                    `yaml:"arn"`
 	Services map[string]*ServiceConfig `yaml:"services"`
 }
 
@@ -88,7 +88,7 @@ func GetConfig() *GlobalConfig {
 }
 
 func validateConfig(config *GlobalConfig) error {
-	if config.Infra == nil || config.Infra.Clusters == nil || config.Infra.Services == nil{
+	if config.Infra == nil || config.Infra.Clusters == nil || config.Infra.Services == nil {
 		log.Printf("Infra section is missed")
 		return errors.New("config_missed_infra")
 	}
