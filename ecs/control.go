@@ -1,0 +1,37 @@
+package ecs
+
+import (
+	"log"
+	"sync"
+)
+
+type DeployControl struct {
+	Clusters map[string]*ClusterDeployment
+}
+
+func NewDeployControl() *DeployControl {
+	return &DeployControl{
+		Clusters: make(map[string]*ClusterDeployment),
+	}
+}
+
+func (control *DeployControl) Start(clusterNames []string) string {
+
+	var wg sync.WaitGroup
+	for _, v := range clusterNames {
+		deployment, err := NewClusterDeployment(v)
+		if err != nil {
+			log.Printf("Errors occurred during initialization deployment for cluster %s. Error: %s", v, err)
+			continue
+		}
+		wg.Add(1)
+		go deployment.Deploy(&wg)
+		control.Clusters[v] = deployment
+	}
+	wg.Wait()
+	return control.BuildReport()
+}
+
+func (control *DeployControl) BuildReport() string {
+	return "Deployment Report"
+}
