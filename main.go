@@ -14,7 +14,7 @@ func init() {
 }
 
 func main() {
-	conf := config.InitConfig("./")
+	conf := config.GetConfig()
 	log.Debug("Config: ", conf)
 	control := ecs.NewDeployControl()
 	clusterNames := make([]string, 0, len(conf.Clusters))
