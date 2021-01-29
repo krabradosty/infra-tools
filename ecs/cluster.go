@@ -2,6 +2,7 @@ package ecs
 
 import (
 	"context"
+	"errors"
 	"github.com/Optherium/ecs-deployer/config"
 	awsConfig "github.com/aws/aws-sdk-go-v2/config"
 	awsECS "github.com/aws/aws-sdk-go-v2/service/ecs"
@@ -29,7 +30,11 @@ func NewClusterDeployment(name string) (*ClusterDeployment, error) {
 		options.Region = conf.Region
 		// Note: standard retry is configured by default
 	})
-	for srvName := range conf.Clusters[name].Services {
+	clusterData, ok := conf.Clusters[name]
+	if !ok {
+		return nil, errors.New("no_cluster")
+	}
+	for srvName := range clusterData.Services {
 		deployment.Services[srvName] = NewServiceContext(srvName, name, client)
 	}
 	return deployment, nil
