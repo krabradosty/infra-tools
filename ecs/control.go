@@ -1,7 +1,7 @@
 package ecs
 
 import (
-	"log"
+	log "github.com/sirupsen/logrus"
 	"sync"
 )
 
@@ -21,7 +21,7 @@ func (control *DeployControl) Start(clusterNames []string) string {
 	for _, v := range clusterNames {
 		deployment, err := NewClusterDeployment(v)
 		if err != nil {
-			log.Printf("Errors occurred during initialization deployment for cluster %s. Error: %s", v, err)
+			log.Errorf("Errors occurred during initialization deployment for cluster %s. Error: %s", v, err)
 			continue
 		}
 		wg.Add(1)

@@ -3,16 +3,17 @@ package main
 import (
 	"github.com/Optherium/ecs-deployer/config"
 	"github.com/Optherium/ecs-deployer/ecs"
-	"log"
+	log "github.com/sirupsen/logrus"
 )
 
 func main() {
 	conf := config.InitConfig("./")
+	log.Debug("Config: ", conf)
 	control := ecs.NewDeployControl()
-	clusterNames := make([]string, len(conf.Clusters))
+	clusterNames := make([]string, 0, len(conf.Clusters))
 	for k := range conf.Clusters {
 		clusterNames = append(clusterNames, k)
 	}
 	control.Start(clusterNames)
-	log.Println("Deploy completed")
+	log.Infof("Deploy completed")
 }

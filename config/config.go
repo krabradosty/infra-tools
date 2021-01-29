@@ -2,8 +2,8 @@ package config
 
 import (
 	"errors"
+	log "github.com/sirupsen/logrus"
 	"github.com/spf13/viper"
-	"log"
 )
 
 type GlobalConfig struct {
@@ -89,18 +89,18 @@ func GetConfig() *GlobalConfig {
 
 func validateConfig(config *GlobalConfig) error {
 	if config.Infra == nil || config.Infra.Clusters == nil || config.Infra.Services == nil {
-		log.Printf("Infra section is missed")
+		log.Errorf("Infra section is missed")
 		return errors.New("config_missed_infra")
 	}
 
 	for cName, cluster := range config.Clusters {
 		if config.Infra.Clusters[cName] == nil {
-			log.Printf("No infra data for cluster: %s", cName)
+			log.Errorf("No infra data for cluster: %s", cName)
 			return errors.New("config_missed_cluster_data")
 		}
 		for sName := range cluster.Services {
 			if config.Infra.Services[sName] == nil {
-				log.Printf("No infra data for service: %s", sName)
+				log.Errorf("No infra data for service: %s", sName)
 				return errors.New("config_missed_service_data")
 			}
 		}

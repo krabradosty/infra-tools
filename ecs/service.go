@@ -6,7 +6,7 @@ import (
 	"github.com/Optherium/ecs-deployer/config"
 	awsECS "github.com/aws/aws-sdk-go-v2/service/ecs"
 	awsECSTypes "github.com/aws/aws-sdk-go-v2/service/ecs/types"
-	"log"
+	log "github.com/sirupsen/logrus"
 	"strconv"
 	"strings"
 	"sync"
@@ -33,16 +33,16 @@ func NewServiceContext(serviceName string, clusterName string, awsClient *awsECS
 }
 
 func (sc *ServiceContext) Execute(clusterWg *sync.WaitGroup) {
-	log.Printf("Started execution for service %s of cluster %s", sc.Def.FullName, sc.Def.Cluster)
+	log.Infof("Started execution for service %s of cluster %s", sc.Def.FullName, sc.Def.Cluster)
 
 UpdateStateLoop:
 	for {
 		switch sc.State.(type) {
 		case *SuccessState:
-			log.Print("Service in success state. Terminating.")
+			log.Infof("Service in success state. Terminating.")
 			break UpdateStateLoop
 		case *FailureState:
-			log.Print("Service in failure state. Terminating.")
+			log.Infof("Service in failure state. Terminating.")
 			break UpdateStateLoop
 		default:
 			sc.State.UpdateState(sc)
@@ -67,14 +67,14 @@ type RegisterTaskDefinitionState struct {
 }
 
 func (s *RegisterTaskDefinitionState) UpdateState(c *ServiceContext) {
-	log.Printf("Started update state for RegisterTaskDefinitionState of service: %s", c.Def.FullName)
+	log.Infof("Started update state for RegisterTaskDefinitionState of service: %s", c.Def.FullName)
 	globalConf := config.GetConfig()
 	outputDescribe, err := c.awsClient.DescribeTaskDefinition(context.TODO(), &awsECS.DescribeTaskDefinitionInput{
 		TaskDefinition: &c.Def.FullName,
 		Include:        []awsECSTypes.TaskDefinitionField{awsECSTypes.TaskDefinitionFieldTags},
 	})
 	if err != nil {
-		log.Printf("Errors occurred during describing task definition for service %s. Error: %s", c.Def.FullName, err)
+		log.Errorf("Errors occurred during describing task definition for service %s. Error: %s", c.Def.FullName, err)
 		c.State = &FailureState{
 			ReasonErr: err,
 		}
@@ -105,13 +105,13 @@ func (s *RegisterTaskDefinitionState) UpdateState(c *ServiceContext) {
 
 	outputReg, err := c.awsClient.RegisterTaskDefinition(context.TODO(), registerTaskDefInput)
 	if err != nil {
-		log.Printf("Errors occurred during describing task definition for service %s. Error: %s", c.Def.FullName, err)
+		log.Errorf("Errors occurred during describing task definition for service %s. Error: %s", c.Def.FullName, err)
 		c.State = &FailureState{
 			ReasonErr: err,
 		}
 		return
 	}
-	log.Printf("Registed new revision for service: %s:%d", c.Def.FullName, outputReg.TaskDefinition.Revision)
+	log.Infof("Registed new revision for service: %s:%d", c.Def.FullName, outputReg.TaskDefinition.Revision)
 
 	tdRevision := c.Def.FullName + ":" + strconv.FormatInt(int64(outputReg.TaskDefinition.Revision), 10)
 
@@ -162,14 +162,14 @@ func (s *RunDBMigrationsState) UpdateState(c *ServiceContext) {
 	})
 
 	if err != nil {
-		log.Printf("Errors occurred during running db migrations for service %s. Error: %s", c.Def.FullName, err)
+		log.Errorf("Errors occurred during running db migrations for service %s. Error: %s", c.Def.FullName, err)
 		c.State = &FailureState{
 			ReasonErr: err,
 		}
 		return
 	}
 	if len(output.Tasks) == 0 {
-		log.Printf("No data about created db migrations task for service %s", c.Def.FullName)
+		log.Errorf("No data about created db migrations task for service %s", c.Def.FullName)
 		c.State = &FailureState{
 			ReasonErr: errors.New("ecs_task_no_data"),
 		}
@@ -191,7 +191,7 @@ type WaitTaskCompletedState struct {
 }
 
 func (s *WaitTaskCompletedState) UpdateState(c *ServiceContext) {
-	log.Printf("Checking is db migrations task completed for service %s. First sleep for %v", c.Def.FullName, s.WaitDelay)
+	log.Infof("Checking is db migrations task completed for service %s. First sleep for %v", c.Def.FullName, s.WaitDelay)
 	time.Sleep(time.Duration(s.WaitDelay) * time.Second)
 
 	gConf := config.GetConfig()
@@ -203,7 +203,7 @@ func (s *WaitTaskCompletedState) UpdateState(c *ServiceContext) {
 		log.Println("errors occurred: ", err)
 	}
 	if len(output.Tasks) == 0 {
-		log.Printf("No data about created db migrations task for service %s", c.Def.FullName)
+		log.Errorf("No data about created db migrations task for service %s", c.Def.FullName)
 		c.State = &FailureState{
 			ReasonErr: errors.New("ecs_task_no_data"),
 		}
@@ -225,7 +225,7 @@ func (s *WaitTaskCompletedState) UpdateState(c *ServiceContext) {
 		}
 	}
 	if containerInfo == nil {
-		log.Printf("There is no required container in db migrations task for service %s", c.Def.FullName)
+		log.Errorf("There is no required container in db migrations task for service %s", c.Def.FullName)
 		c.State = &FailureState{
 			ReasonErr: errors.New("ecs_task_no_container"),
 		}
@@ -233,20 +233,20 @@ func (s *WaitTaskCompletedState) UpdateState(c *ServiceContext) {
 	}
 	// happens when task failed to start
 	if containerInfo.ExitCode == nil {
-		log.Printf("db migrations task failed for service %s", c.Def.FullName)
+		log.Errorf("db migrations task failed for service %s", c.Def.FullName)
 		c.State = &FailureState{
 			ReasonErr: errors.New("ecs_task_failed"),
 		}
 		return
 	}
 	if *containerInfo.ExitCode == 0 {
-		log.Printf("db migrations task completed for service %s", c.Def.FullName)
+		log.Infof("db migrations task completed for service %s", c.Def.FullName)
 		c.State = &UpdateServiceState{
 			TaskDefRevision: s.TaskDefRevision,
 		}
 		return
 	} else {
-		log.Printf("db migrations task failed for service %s", c.Def.FullName)
+		log.Errorf("db migrations task failed for service %s", c.Def.FullName)
 		c.State = &FailureState{
 			ReasonErr: errors.New("ecs_task_failed"),
 		}
@@ -266,13 +266,13 @@ func (s *UpdateServiceState) UpdateState(c *ServiceContext) {
 		TaskDefinition: &s.TaskDefRevision,
 	})
 	if err != nil {
-		log.Printf("Errors occurred during updating service %s. Error: %s", c.Def.FullName, err)
+		log.Errorf("Errors occurred during updating service %s. Error: %s", c.Def.FullName, err)
 		c.State = &FailureState{
 			ReasonErr: err,
 		}
 		return
 	}
-	log.Printf("Update of service has been initialized: %s", c.Def.FullName)
+	log.Infof("Update of service has been initialized: %s", c.Def.FullName)
 
 	c.State = &SuccessState{}
 }
@@ -282,14 +282,14 @@ type FailureState struct {
 }
 
 func (s *FailureState) UpdateState(c *ServiceContext) {
-	log.Println("Invoked UpdateState for FailureState. Nothing to do")
+	log.Infof("Invoked UpdateState for FailureState. Nothing to do")
 }
 
 type SuccessState struct {
 }
 
 func (s *SuccessState) UpdateState(c *ServiceContext) {
-	log.Println("Invoked UpdateState for SuccessState. Nothing to do")
+	log.Infof("Invoked UpdateState for SuccessState. Nothing to do")
 }
 
 type AwsEcsClient interface {
