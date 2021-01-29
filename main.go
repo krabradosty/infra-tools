@@ -6,6 +6,13 @@ import (
 	log "github.com/sirupsen/logrus"
 )
 
+func init() {
+	log.SetLevel(log.DebugLevel)
+	log.SetFormatter(&log.TextFormatter{
+		FullTimestamp: true,
+	})
+}
+
 func main() {
 	conf := config.InitConfig("./")
 	log.Debug("Config: ", conf)
