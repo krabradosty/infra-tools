@@ -46,7 +46,8 @@ func (c *ClusterDeployment) Deploy(ctx context.Context, controlWg *sync.WaitGrou
 	gConf := config.GetConfig()
 	for _, srv := range c.Services {
 		clusterWg.Add(1)
-		c, _ := context.WithTimeout(ctx, time.Duration(gConf.ECSStates.UpdateTimeout) * time.Second)
+		c, cancel := context.WithTimeout(ctx, time.Duration(gConf.ECSStates.UpdateTimeout) * time.Second)
+		defer cancel()
 		go srv.Execute(c, &clusterWg)
 	}
 	c.Status = ClusterDeploymentStatusInProgress

@@ -19,6 +19,8 @@ type ServiceContext struct {
 	awsClient AwsEcsClient
 }
 
+const HttpRequestTimeout = 30
+
 func NewServiceContext(serviceName string, clusterName string, awsClient *awsECS.Client) *ServiceContext {
 	gConf := config.GetConfig()
 	return &ServiceContext{
@@ -86,7 +88,9 @@ type RegisterTaskDefinitionState struct {
 func (s *RegisterTaskDefinitionState) UpdateState(ctx context.Context, c *ServiceContext) {
 	log.Infof("Started update state for RegisterTaskDefinitionState of service: %s", c.Def.FullName)
 	globalConf := config.GetConfig()
-	outputDescribe, err := c.awsClient.DescribeTaskDefinition(ctx, &awsECS.DescribeTaskDefinitionInput{
+	rCtx, cancel := context.WithTimeout(ctx, time.Duration(HttpRequestTimeout)*time.Second)
+	defer cancel()
+	outputDescribe, err := c.awsClient.DescribeTaskDefinition(rCtx, &awsECS.DescribeTaskDefinitionInput{
 		TaskDefinition: &c.Def.FullName,
 		Include:        []awsECSTypes.TaskDefinitionField{awsECSTypes.TaskDefinitionFieldTags},
 	})
@@ -119,8 +123,9 @@ func (s *RegisterTaskDefinitionState) UpdateState(ctx context.Context, c *Servic
 		TaskRoleArn:             outputDescribe.TaskDefinition.TaskRoleArn,
 		Volumes:                 outputDescribe.TaskDefinition.Volumes,
 	}
-
-	outputReg, err := c.awsClient.RegisterTaskDefinition(ctx, registerTaskDefInput)
+	rCtx, cancel2 := context.WithTimeout(ctx, time.Duration(HttpRequestTimeout)*time.Second)
+	defer cancel2()
+	outputReg, err := c.awsClient.RegisterTaskDefinition(rCtx, registerTaskDefInput)
 	if err != nil {
 		log.Errorf("Errors occurred during describing task definition for service %s. Error: %s", c.Def.FullName, err)
 		c.State = &FailureState{
@@ -157,7 +162,9 @@ func (s *RunDBMigrationsState) UpdateState(ctx context.Context, c *ServiceContex
 	startedBy := "ecs-deployer"
 	containerName := gConf.Infra.Services[c.Def.GenericName].ContainerName
 	count := int32(1)
-	output, err := c.awsClient.RunTask(ctx, &awsECS.RunTaskInput{
+	rCtx, cancel := context.WithTimeout(ctx, time.Duration(HttpRequestTimeout)*time.Second)
+	defer cancel()
+	output, err := c.awsClient.RunTask(rCtx, &awsECS.RunTaskInput{
 		Cluster:              &c.Def.Cluster,
 		TaskDefinition:       &c.Def.FullName,
 		Count:                &count,
@@ -217,7 +224,9 @@ func (s *WaitTaskCompletedState) UpdateState(ctx context.Context, c *ServiceCont
 	time.Sleep(time.Duration(s.WaitDelay) * time.Second)
 
 	gConf := config.GetConfig()
-	output, err := c.awsClient.DescribeTasks(ctx, &awsECS.DescribeTasksInput{
+	rCtx, cancel := context.WithTimeout(ctx, time.Duration(HttpRequestTimeout)*time.Second)
+	defer cancel()
+	output, err := c.awsClient.DescribeTasks(rCtx, &awsECS.DescribeTasksInput{
 		Cluster: &c.Def.Cluster,
 		Tasks:   []string{s.TaskArn},
 	})
@@ -285,7 +294,9 @@ type UpdateServiceState struct {
 
 func (s *UpdateServiceState) UpdateState(ctx context.Context, c *ServiceContext) {
 	log.Printf("Here is the task definition revision: %s", s.TaskDefRevision)
-	_, err := c.awsClient.UpdateService(ctx, &awsECS.UpdateServiceInput{
+	rCtx, cancel := context.WithTimeout(ctx, time.Duration(HttpRequestTimeout)*time.Second)
+	defer cancel()
+	_, err := c.awsClient.UpdateService(rCtx, &awsECS.UpdateServiceInput{
 		Cluster:        &c.Def.Cluster,
 		Service:        &c.Def.FullName,
 		TaskDefinition: &s.TaskDefRevision,
