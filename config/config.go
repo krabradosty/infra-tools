@@ -38,12 +38,12 @@ type InfraServiceConfig struct {
 	ContainerName string `yaml:"containerName"`
 	Migrations    bool   `yaml:"migrations"`
 	Lb            bool   `yaml:"lb"`
-	Forever 	  bool   `yaml:"forever"`
+	Forever       bool   `yaml:"forever"`
 }
 
 type ECSStatesConfig struct {
-	Validation *ECSStatesValidationConfig `yaml:"validation"`
-	UpdateTimeout int `yaml:"updateTimeout"`
+	Validation    *ECSStatesValidationConfig `yaml:"validation"`
+	UpdateTimeout int                        `yaml:"updateTimeout"`
 }
 
 type ECSStatesValidationConfig struct {
