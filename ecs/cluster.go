@@ -16,14 +16,16 @@ type ClusterDeployment struct {
 	Status   ClusterDeploymentStatus
 }
 
-func NewClusterDeployment(name string) (*ClusterDeployment, error) {
+func NewClusterDeployment(ctx context.Context, name string) (*ClusterDeployment, error) {
 	deployment := &ClusterDeployment{
 		Name:     name,
 		Services: make(map[string]*ServiceContext),
 		Status:   ClusterDeploymentStatusPending,
 	}
 	conf := config.GetConfig()
-	awsConf, err := awsConfig.LoadDefaultConfig(context.TODO())
+	rCtx, cancel := context.WithTimeout(ctx, time.Duration(10)*time.Second)
+	defer cancel()
+	awsConf, err := awsConfig.LoadDefaultConfig(rCtx)
 	if err != nil {
 		return nil, err
 	}

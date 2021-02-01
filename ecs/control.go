@@ -20,9 +20,10 @@ func (control *DeployControl) Start(ctx context.Context, clusterNames []string) 
 
 	var wg sync.WaitGroup
 	for _, v := range clusterNames {
-		deployment, err := NewClusterDeployment(v)
+		deployment, err := NewClusterDeployment(ctx, v)
 		if err != nil {
 			log.Errorf("Errors occurred during initialization deployment for cluster %s. Error: %s", v, err)
+			deployment.Status = ClusterDeploymentStatusFailure
 			continue
 		}
 		wg.Add(1)
