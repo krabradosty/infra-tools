@@ -21,6 +21,7 @@ infra:
       containerName: "channel-listener"
       migrations: true
       lb: false
+      forever: true
 
 ecsStates:
   validation:

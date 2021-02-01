@@ -119,11 +119,16 @@ func (s *RegisterTaskDefinitionState) UpdateState(c *ServiceContext) {
 		c.State = &RunDBMigrationsState{
 			TaskDefRevision: tdRevision,
 		}
-	} else {
+		return
+	}
+	if globalConf.Infra.Services[c.Def.GenericName].Forever {
 		c.State = &UpdateServiceState{
 			TaskDefRevision: tdRevision,
 		}
+	} else {
+		c.State = &SuccessState{}
 	}
+
 }
 
 type RunDBMigrationsState struct {
@@ -239,18 +244,21 @@ func (s *WaitTaskCompletedState) UpdateState(c *ServiceContext) {
 		}
 		return
 	}
-	if *containerInfo.ExitCode == 0 {
-		log.Infof("db migrations task completed for service %s", c.Def.FullName)
-		c.State = &UpdateServiceState{
-			TaskDefRevision: s.TaskDefRevision,
-		}
-		return
-	} else {
+	if *containerInfo.ExitCode != 0 {
 		log.Errorf("db migrations task failed for service %s", c.Def.FullName)
 		c.State = &FailureState{
 			ReasonErr: errors.New("ecs_task_failed"),
 		}
 		return
+	}
+
+	log.Infof("db migrations task completed for service %s", c.Def.FullName)
+	if gConf.Infra.Services[c.Def.GenericName].Forever {
+		c.State = &UpdateServiceState{
+			TaskDefRevision: s.TaskDefRevision,
+		}
+	} else {
+		c.State = &SuccessState{}
 	}
 }
 

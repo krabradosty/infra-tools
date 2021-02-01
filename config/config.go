@@ -38,6 +38,7 @@ type InfraServiceConfig struct {
 	ContainerName string `yaml:"containerName"`
 	Migrations    bool   `yaml:"migrations"`
 	Lb            bool   `yaml:"lb"`
+	Forever 	  bool   `yaml:"forever"`
 }
 
 type ECSStatesConfig struct {
