@@ -7,6 +7,7 @@ import (
 	awsConfig "github.com/aws/aws-sdk-go-v2/config"
 	awsECS "github.com/aws/aws-sdk-go-v2/service/ecs"
 	"sync"
+	"time"
 )
 
 type ClusterDeployment struct {
@@ -40,11 +41,13 @@ func NewClusterDeployment(name string) (*ClusterDeployment, error) {
 	return deployment, nil
 }
 
-func (c *ClusterDeployment) Deploy(controlWg *sync.WaitGroup) {
+func (c *ClusterDeployment) Deploy(ctx context.Context, controlWg *sync.WaitGroup) {
 	var clusterWg sync.WaitGroup
+	gConf := config.GetConfig()
 	for _, srv := range c.Services {
 		clusterWg.Add(1)
-		go srv.Execute(&clusterWg)
+		c, _ := context.WithTimeout(ctx, time.Duration(gConf.ECSStates.UpdateTimeout) * time.Second)
+		go srv.Execute(c, &clusterWg)
 	}
 	c.Status = ClusterDeploymentStatusInProgress
 	clusterWg.Wait()

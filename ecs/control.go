@@ -1,6 +1,7 @@
 package ecs
 
 import (
+	"context"
 	log "github.com/sirupsen/logrus"
 	"sync"
 )
@@ -15,7 +16,7 @@ func NewDeployControl() *DeployControl {
 	}
 }
 
-func (control *DeployControl) Start(clusterNames []string) string {
+func (control *DeployControl) Start(ctx context.Context, clusterNames []string) string {
 
 	var wg sync.WaitGroup
 	for _, v := range clusterNames {
@@ -25,7 +26,7 @@ func (control *DeployControl) Start(clusterNames []string) string {
 			continue
 		}
 		wg.Add(1)
-		go deployment.Deploy(&wg)
+		go deployment.Deploy(ctx, &wg)
 		control.Clusters[v] = deployment
 	}
 	wg.Wait()

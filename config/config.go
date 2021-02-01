@@ -43,6 +43,7 @@ type InfraServiceConfig struct {
 
 type ECSStatesConfig struct {
 	Validation *ECSStatesValidationConfig `yaml:"validation"`
+	UpdateTimeout int `yaml:"updateTimeout"`
 }
 
 type ECSStatesValidationConfig struct {
