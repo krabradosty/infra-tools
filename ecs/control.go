@@ -35,5 +35,12 @@ func (control *DeployControl) Start(ctx context.Context, clusterNames []string) 
 }
 
 func (control *DeployControl) BuildReport() string {
-	return "Deployment Report"
+	var report string
+	for cName, cluster := range control.Clusters {
+		report += "\t\tCluster: " + cName + "\n"
+		for _, service := range cluster.Services {
+			report += service.Def.FullName + ": " + string(service.Status) + "\n"
+		}
+	}
+	return report
 }

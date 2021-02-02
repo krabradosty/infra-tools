@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"fmt"
 	"github.com/Optherium/ecs-deployer/config"
 	"github.com/Optherium/ecs-deployer/ecs"
 	log "github.com/sirupsen/logrus"
@@ -22,6 +23,7 @@ func main() {
 	for k := range conf.Clusters {
 		clusterNames = append(clusterNames, k)
 	}
-	control.Start(context.Background(), clusterNames)
-	log.Infof("Deploy completed")
+	report := control.Start(context.Background(), clusterNames)
+	log.Infof("Deploy completed. Report.")
+	fmt.Print(report)
 }

@@ -17,7 +17,17 @@ type ServiceContext struct {
 	State     ServiceState
 	Def       ServiceDefinition
 	awsClient AwsEcsClient
+	Status    ServiceDeploymentStatus
 }
+
+type ServiceDeploymentStatus string
+
+const (
+	ServiceDeploymentStatusPending    ServiceDeploymentStatus = "Pending"
+	ServiceDeploymentStatusInProgress                         = "InProgress"
+	ServiceDeploymentStatusSuccess                            = "Done"
+	ServiceDeploymentStatusFailure                            = "Failure"
+)
 
 const HttpRequestTimeout = 30
 
@@ -31,22 +41,25 @@ func NewServiceContext(serviceName string, clusterName string, awsClient *awsECS
 			GenericName: serviceName,
 		},
 		awsClient: awsClient,
+		Status:    ServiceDeploymentStatusPending,
 	}
 }
 
 func (sc *ServiceContext) Execute(ctx context.Context, clusterWg *sync.WaitGroup) {
-	log.Infof("Started execution for service %s of cluster %s", sc.Def.FullName, sc.Def.Cluster)
+	log.Debugf("Started execution for service %s of cluster %s", sc.Def.FullName, sc.Def.Cluster)
 	done := make(chan struct{})
 	go sc.execute(ctx, done)
+
 	select {
 	case <-done:
-		log.Infof("Completed execution for service %s of cluster %s", sc.Def.FullName, sc.Def.Cluster)
+		log.Debugf("Completed execution for service %s of cluster %s", sc.Def.FullName, sc.Def.Cluster)
 		break
 	case <-ctx.Done():
 		log.Errorf("Timeout of execution for service %s of cluster %s", sc.Def.FullName, sc.Def.Cluster)
 		sc.State = &FailureState{
 			ReasonErr: ctx.Err(),
 		}
+		sc.Status = ServiceDeploymentStatusFailure
 		break
 	}
 	clusterWg.Done()
@@ -54,14 +67,17 @@ func (sc *ServiceContext) Execute(ctx context.Context, clusterWg *sync.WaitGroup
 }
 
 func (sc *ServiceContext) execute(ctx context.Context, done chan struct{}) {
+	sc.Status = ServiceDeploymentStatusInProgress
 UpdateStateLoop:
 	for {
 		switch sc.State.(type) {
 		case *SuccessState:
-			log.Infof("Service in success state. Terminating.")
+			log.Debugf("Service in success state. Terminating.")
+			sc.Status = ServiceDeploymentStatusSuccess
 			break UpdateStateLoop
 		case *FailureState:
-			log.Infof("Service in failure state. Terminating.")
+			log.Debugf("Service in failure state. Terminating.")
+			sc.Status = ServiceDeploymentStatusFailure
 			break UpdateStateLoop
 		default:
 			sc.State.UpdateState(ctx, sc)
@@ -86,7 +102,7 @@ type RegisterTaskDefinitionState struct {
 }
 
 func (s *RegisterTaskDefinitionState) UpdateState(ctx context.Context, c *ServiceContext) {
-	log.Infof("Started update state for RegisterTaskDefinitionState of service: %s", c.Def.FullName)
+	log.Debugf("Started update state for RegisterTaskDefinitionState of service: %s", c.Def.FullName)
 	globalConf := config.GetConfig()
 	rCtx, cancel := context.WithTimeout(ctx, time.Duration(HttpRequestTimeout)*time.Second)
 	defer cancel()
@@ -133,7 +149,7 @@ func (s *RegisterTaskDefinitionState) UpdateState(ctx context.Context, c *Servic
 		}
 		return
 	}
-	log.Infof("Registed new revision for service: %s:%d", c.Def.FullName, outputReg.TaskDefinition.Revision)
+	log.Debugf("Registed new revision for service: %s:%d", c.Def.FullName, outputReg.TaskDefinition.Revision)
 
 	tdRevision := c.Def.FullName + ":" + strconv.FormatInt(int64(outputReg.TaskDefinition.Revision), 10)
 
@@ -204,7 +220,7 @@ func (s *RunDBMigrationsState) UpdateState(ctx context.Context, c *ServiceContex
 		}
 		return
 	}
-	log.Printf("DB migration were run for service: %s. Task arn: %s", c.Def.FullName, *output.Tasks[0].TaskArn)
+	log.Debugf("DB migration were run for service: %s. Task arn: %s", c.Def.FullName, *output.Tasks[0].TaskArn)
 
 	c.State = &WaitTaskCompletedState{
 		TaskDefRevision: s.TaskDefRevision,
@@ -220,7 +236,7 @@ type WaitTaskCompletedState struct {
 }
 
 func (s *WaitTaskCompletedState) UpdateState(ctx context.Context, c *ServiceContext) {
-	log.Infof("Checking is db migrations task completed for service %s. First sleep for %v", c.Def.FullName, s.WaitDelay)
+	log.Debugf("Checking is db migrations task completed for service %s. First sleep for %v", c.Def.FullName, s.WaitDelay)
 	time.Sleep(time.Duration(s.WaitDelay) * time.Second)
 
 	gConf := config.GetConfig()
@@ -231,7 +247,7 @@ func (s *WaitTaskCompletedState) UpdateState(ctx context.Context, c *ServiceCont
 		Tasks:   []string{s.TaskArn},
 	})
 	if err != nil {
-		log.Println("errors occurred: ", err)
+		log.Debugf("errors occurred: ", err)
 	}
 	if len(output.Tasks) == 0 {
 		log.Errorf("No data about created db migrations task for service %s", c.Def.FullName)
@@ -278,7 +294,7 @@ func (s *WaitTaskCompletedState) UpdateState(ctx context.Context, c *ServiceCont
 		return
 	}
 
-	log.Infof("db migrations task completed for service %s", c.Def.FullName)
+	log.Debugf("db migrations task completed for service %s", c.Def.FullName)
 	if gConf.Infra.Services[c.Def.GenericName].Forever {
 		c.State = &UpdateServiceState{
 			TaskDefRevision: s.TaskDefRevision,
@@ -293,7 +309,7 @@ type UpdateServiceState struct {
 }
 
 func (s *UpdateServiceState) UpdateState(ctx context.Context, c *ServiceContext) {
-	log.Printf("Here is the task definition revision: %s", s.TaskDefRevision)
+	log.Debugf("Here is the task definition revision: %s", s.TaskDefRevision)
 	rCtx, cancel := context.WithTimeout(ctx, time.Duration(HttpRequestTimeout)*time.Second)
 	defer cancel()
 	_, err := c.awsClient.UpdateService(rCtx, &awsECS.UpdateServiceInput{
@@ -308,7 +324,7 @@ func (s *UpdateServiceState) UpdateState(ctx context.Context, c *ServiceContext)
 		}
 		return
 	}
-	log.Infof("Update of service has been initialized: %s", c.Def.FullName)
+	log.Debugf("Update of service has been initialized: %s", c.Def.FullName)
 
 	c.State = &SuccessState{}
 }
@@ -318,14 +334,14 @@ type FailureState struct {
 }
 
 func (s *FailureState) UpdateState(ctx context.Context, c *ServiceContext) {
-	log.Infof("Invoked UpdateState for FailureState. Nothing to do")
+	log.Debugf("Invoked UpdateState for FailureState. Nothing to do")
 }
 
 type SuccessState struct {
 }
 
 func (s *SuccessState) UpdateState(ctx context.Context, c *ServiceContext) {
-	log.Infof("Invoked UpdateState for SuccessState. Nothing to do")
+	log.Debugf("Invoked UpdateState for SuccessState. Nothing to do")
 }
 
 type AwsEcsClient interface {
