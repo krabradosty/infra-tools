@@ -2,6 +2,7 @@ package ecs
 
 import (
 	"context"
+	"github.com/Optherium/ecs-deployer/config"
 	log "github.com/sirupsen/logrus"
 	"sync"
 )
@@ -16,7 +17,12 @@ func NewDeployControl() *DeployControl {
 	}
 }
 
-func (control *DeployControl) Start(ctx context.Context, clusterNames []string) string {
+func (control *DeployControl) Start(ctx context.Context) string {
+	gConf := config.GetConfig()
+	clusterNames := make([]string, 0, len(gConf.Clusters))
+	for k := range gConf.Clusters {
+		clusterNames = append(clusterNames, k)
+	}
 
 	var wg sync.WaitGroup
 	for _, v := range clusterNames {
@@ -31,6 +37,7 @@ func (control *DeployControl) Start(ctx context.Context, clusterNames []string) 
 		control.Clusters[v] = deployment
 	}
 	wg.Wait()
+
 	return control.BuildReport()
 }
 
@@ -39,7 +46,7 @@ func (control *DeployControl) BuildReport() string {
 	for cName, cluster := range control.Clusters {
 		report += "\t\tCluster: " + cName + "\n"
 		for _, service := range cluster.Services {
-			report += service.Def.FullName + ": " + string(service.Status) + "\n"
+			report += "\t" + service.Def.FullName + ": " + string(service.Status) + "\n"
 		}
 	}
 	return report

@@ -8,10 +8,12 @@ import (
 
 type GlobalConfig struct {
 	Clusters   map[string]*ClusterConfig `yaml:"clusters"`
+	Ecr        map[string]*EcrRepoConfig `yaml:"ecr"`
 	Infra      *InfraConfig              `yaml:"infra"`
 	ECSStates  *ECSStatesConfig          `yaml:"ecsStates"`
 	ConfigName string                    `yaml:"name"`
 	Region     string                    `yaml:"region"`
+	Mode       string                    `yaml:"string"`
 }
 
 type ClusterConfig struct {
@@ -21,6 +23,10 @@ type ClusterConfig struct {
 
 type ServiceConfig struct {
 	ImageTag string `yaml:"imageTag"`
+}
+type EcrRepoConfig struct {
+	ImageTag string `yaml:"imageTag"`
+	NewTag   string `yaml:"newTag"`
 }
 
 type InfraConfig struct {
