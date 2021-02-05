@@ -1,8 +1,9 @@
-package ecr
+package control
 
 import (
 	"context"
 	"github.com/Optherium/ecs-deployer/config"
+	"github.com/Optherium/ecs-deployer/ecr"
 	log "github.com/sirupsen/logrus"
 	"sync"
 )
@@ -10,7 +11,7 @@ import (
 type RegistryControl struct {
 	mutex    sync.RWMutex
 	repos    map[string]*RepoInfo
-	registry *Registry
+	registry *ecr.Registry
 }
 
 type RepoInfo struct {
@@ -26,7 +27,7 @@ const (
 )
 
 func NewRegistryControl() (*RegistryControl, error) {
-	r, err := NewRegistry()
+	r, err := ecr.NewRegistry()
 	if err != nil {
 		return nil, err
 	}
@@ -46,23 +47,23 @@ func (c *RegistryControl) Start(ctx context.Context) string {
 	var wg sync.WaitGroup
 	for _, v := range repoNames {
 		wg.Add(1)
-		go func() {
+		go func(name string) {
 			c.mutex.Lock()
-			c.repos[v] = &RepoInfo{Status: RepoInfoStatusInProgress}
+			c.repos[name] = &RepoInfo{Status: RepoInfoStatusInProgress}
 			c.mutex.Unlock()
-			err := c.registry.TagImage(v, gConf.Ecr[v].ImageTag, gConf.Ecr[v].NewTag)
+			err := c.registry.TagImage(name, gConf.Ecr[name].ImageTag, gConf.Ecr[name].NewTag)
 
 			c.mutex.Lock()
 			if err != nil {
-				log.Errorf("error occurred during tagging repository: %s", v)
-				c.repos[v].Status = RepoInfoStatusFailure
+				log.Errorf("error occurred during tagging repository: %s", name)
+				c.repos[name].Status = RepoInfoStatusFailure
 			} else {
-				c.repos[v].Status = RepoInfoStatusSuccess
+				c.repos[name].Status = RepoInfoStatusSuccess
 			}
 			c.mutex.Unlock()
 
 			wg.Done()
-		}()
+		}(v)
 	}
 	wg.Wait()
 	return c.BuildReport()

@@ -1,19 +1,20 @@
-package ecs
+package control
 
 import (
 	"context"
 	"github.com/Optherium/ecs-deployer/config"
+	"github.com/Optherium/ecs-deployer/ecs"
 	log "github.com/sirupsen/logrus"
 	"sync"
 )
 
 type DeployControl struct {
-	Clusters map[string]*ClusterDeployment
+	Clusters map[string]*ecs.ClusterDeployment
 }
 
 func NewDeployControl() *DeployControl {
 	return &DeployControl{
-		Clusters: make(map[string]*ClusterDeployment),
+		Clusters: make(map[string]*ecs.ClusterDeployment),
 	}
 }
 
@@ -26,10 +27,10 @@ func (control *DeployControl) Start(ctx context.Context) string {
 
 	var wg sync.WaitGroup
 	for _, v := range clusterNames {
-		deployment, err := NewClusterDeployment(ctx, v)
+		deployment, err := ecs.NewClusterDeployment(ctx, v)
 		if err != nil {
 			log.Errorf("Errors occurred during initialization deployment for cluster %s. Error: %s", v, err)
-			deployment.Status = ClusterDeploymentStatusFailure
+			deployment.Status = ecs.ClusterDeploymentStatusFailure
 			continue
 		}
 		wg.Add(1)

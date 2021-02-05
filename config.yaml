@@ -4,7 +4,7 @@ mode: "ecr"
 ecr:
   channels-listener-service:
     imageTag: "testing"
-    newTag: "test4"
+    newTag: "test5"
 
 clusters:
   test-logging:

@@ -4,8 +4,7 @@ import (
 	"context"
 	"fmt"
 	"github.com/Optherium/ecs-deployer/config"
-	"github.com/Optherium/ecs-deployer/ecr"
-	"github.com/Optherium/ecs-deployer/ecs"
+	control "github.com/Optherium/ecs-deployer/control"
 	log "github.com/sirupsen/logrus"
 )
 
@@ -20,31 +19,11 @@ func main() {
 	conf := config.GetConfig()
 	log.Debug("Config: ", conf)
 
-	var control Controller
-	var err error
-
-	mode := conf.Mode
-	switch mode {
-	case "ecr":
-		control, err = ecr.NewRegistryControl()
-		if err != nil {
-			log.Fatal("Can't create registry: ", err)
-			return
-		}
-		break
-	case "ecs":
-		control = ecs.NewDeployControl()
-		break
-	default:
-		log.Fatal("Unsupported mode: ", mode)
-		return
+	ctrl, err := control.GetDeployController(conf.Mode)
+	if err != nil {
+		log.Fatal("fatal error to start deploy: ", err)
 	}
-
-	report := control.Start(context.Background())
-	log.Infof("Deploy completed. Report.")
+	report := ctrl.Start(context.Background())
+	log.Infof("Deploy completed. Printing report ...")
 	fmt.Print(report)
-}
-
-type Controller interface {
-	Start(context.Context) string
 }
