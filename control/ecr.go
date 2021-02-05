@@ -3,7 +3,7 @@ package control
 import (
 	"context"
 	"github.com/Optherium/ecs-deployer/config"
-	"github.com/Optherium/ecs-deployer/ecr"
+	"github.com/Optherium/ecs-deployer/ecs"
 	log "github.com/sirupsen/logrus"
 	"sync"
 )
@@ -11,7 +11,7 @@ import (
 type RegistryControl struct {
 	mutex    sync.RWMutex
 	repos    map[string]*RepoInfo
-	registry *ecr.Registry
+	registry *ecs.Registry
 }
 
 type RepoInfo struct {
@@ -27,7 +27,7 @@ const (
 )
 
 func NewRegistryControl() (*RegistryControl, error) {
-	r, err := ecr.NewRegistry()
+	r, err := ecs.NewRegistry()
 	if err != nil {
 		return nil, err
 	}

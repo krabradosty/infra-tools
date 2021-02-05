@@ -19,7 +19,7 @@ func GetDeployController(mode string) (ctrl Controller, err error) {
 		}
 		break
 	case "ecs":
-		ctrl = NewDeployControl()
+		ctrl = NewClusterControl()
 		break
 	default:
 		return nil, errors.New("Unsuported controller mode: " + mode)

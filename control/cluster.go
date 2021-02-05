@@ -8,17 +8,17 @@ import (
 	"sync"
 )
 
-type DeployControl struct {
+type CluterControl struct {
 	Clusters map[string]*ecs.ClusterDeployment
 }
 
-func NewDeployControl() *DeployControl {
-	return &DeployControl{
+func NewClusterControl() *CluterControl {
+	return &CluterControl{
 		Clusters: make(map[string]*ecs.ClusterDeployment),
 	}
 }
 
-func (control *DeployControl) Start(ctx context.Context) string {
+func (control *CluterControl) Start(ctx context.Context) string {
 	gConf := config.GetConfig()
 	clusterNames := make([]string, 0, len(gConf.Clusters))
 	for k := range gConf.Clusters {
@@ -42,7 +42,7 @@ func (control *DeployControl) Start(ctx context.Context) string {
 	return control.BuildReport()
 }
 
-func (control *DeployControl) BuildReport() string {
+func (control *CluterControl) BuildReport() string {
 	var report string
 	for cName, cluster := range control.Clusters {
 		report += "\t\tCluster: " + cName + "\n"

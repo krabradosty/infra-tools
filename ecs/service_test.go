@@ -2,6 +2,7 @@ package ecs
 
 import (
 	"context"
+	"errors"
 	"github.com/Optherium/ecs-deployer/config"
 	awsECS "github.com/aws/aws-sdk-go-v2/service/ecs"
 	awsECSTypes "github.com/aws/aws-sdk-go-v2/service/ecs/types"
@@ -22,7 +23,7 @@ func TestRegisterTaskDefinitionState(t *testing.T) {
 	}
 	var wg sync.WaitGroup
 	wg.Add(1)
-	go srvCtx.Execute(&wg)
+	go srvCtx.Execute(context.TODO(), &wg)
 	wg.Wait()
 	_, ok := srvCtx.State.(*SuccessState)
 	if !ok {
@@ -52,4 +53,14 @@ func (cli *AwsEcsCliMock) DescribeTaskDefinition(context.Context, *awsECS.Descri
 			},
 		},
 	}, nil
+}
+
+func (cli *AwsEcsCliMock) UpdateService(context.Context, *awsECS.UpdateServiceInput, ...func(*awsECS.Options)) (*awsECS.UpdateServiceOutput, error) {
+	return nil, errors.New("not_implemented")
+}
+func (cli *AwsEcsCliMock) RunTask(context.Context, *awsECS.RunTaskInput, ...func(*awsECS.Options)) (*awsECS.RunTaskOutput, error) {
+	return nil, errors.New("not_implemented")
+}
+func (cli *AwsEcsCliMock) DescribeTasks(context.Context, *awsECS.DescribeTasksInput, ...func(*awsECS.Options)) (*awsECS.DescribeTasksOutput, error) {
+	return nil, errors.New("not_implemented")
 }
