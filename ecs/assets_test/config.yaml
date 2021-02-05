@@ -1,0 +1,37 @@
+name: "Release 1.2.1"
+region: "eu-west-1"
+httpRequestTimeout: 10 # seconds
+mode: "ecs"
+ecr:
+  channels-listener-service:
+    imageTag: "testing"
+    newTag: "test6"
+
+clusters:
+  fake-cluster-1:
+    services:
+      fake-service-1:
+        imageTag: "tag1"
+
+infra:
+  clusters:
+    fake-cluster-1:
+      servicesPrefix: ""
+      subnets:
+        - "subnet-e28792ab"
+      securityGroups:
+        - "sg-07b3c57a6b63a0ccc"
+
+  services:
+    fake-service-1:
+      containerName: "fake-container-name"
+      migrations: false
+      lb: false
+      forever: true
+
+ecsStates:
+  updateTimeout: 600 # seconds
+  validation:
+    initialDelay: 90 # seconds
+    minDelay: 10
+    initialDelayLB: 180

@@ -245,7 +245,7 @@ func (s *WaitTaskCompletedState) UpdateState(ctx context.Context, c *ServiceCont
 		Tasks:   []string{s.TaskArn},
 	})
 	if err != nil {
-		log.Debugf("errors occurred: ", err)
+		log.Debug("errors occurred: ", err)
 	}
 	if len(output.Tasks) == 0 {
 		log.Errorf("No data about created db migrations task for service %s", c.Def.FullName)

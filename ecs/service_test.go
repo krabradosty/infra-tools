@@ -11,13 +11,14 @@ import (
 )
 
 func TestRegisterTaskDefinitionState(t *testing.T) {
-	config.InitConfig("../")
+	config.InitConfig("./assets_test/")
 	t.Log("Initializing")
 	srvCtx := &ServiceContext{
 		State: &RegisterTaskDefinitionState{},
 		Def: ServiceDefinition{
-			FullName: "fake",
-			Cluster:  "fake",
+			FullName:    "fake-service-1",
+			Cluster:     "fake-cluster-1",
+			GenericName: "fake-service-1",
 		},
 		awsClient: &AwsEcsCliMock{},
 	}
@@ -25,7 +26,7 @@ func TestRegisterTaskDefinitionState(t *testing.T) {
 	wg.Add(1)
 	go srvCtx.Execute(context.TODO(), &wg)
 	wg.Wait()
-	_, ok := srvCtx.State.(*SuccessState)
+	_, ok := srvCtx.State.(*FailureState)
 	if !ok {
 		t.Error("Service Context completed in the wrong state")
 	}
@@ -43,7 +44,7 @@ func (cli *AwsEcsCliMock) RegisterTaskDefinition(context.Context, *awsECS.Regist
 }
 
 func (cli *AwsEcsCliMock) DescribeTaskDefinition(context.Context, *awsECS.DescribeTaskDefinitionInput, ...func(*awsECS.Options)) (*awsECS.DescribeTaskDefinitionOutput, error) {
-	fakeImage := "fake:12"
+	fakeImage := "fake-service-1:tag2"
 	return &awsECS.DescribeTaskDefinitionOutput{
 		TaskDefinition: &awsECSTypes.TaskDefinition{
 			ContainerDefinitions: []awsECSTypes.ContainerDefinition{

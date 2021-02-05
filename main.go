@@ -16,7 +16,7 @@ func init() {
 }
 
 func main() {
-	conf := config.GetConfig()
+	conf := config.InitConfig("./")
 	log.Debug("Config: ", conf)
 
 	ctx := context.Background()

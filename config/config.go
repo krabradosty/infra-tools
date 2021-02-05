@@ -61,10 +61,6 @@ type ECSStatesValidationConfig struct {
 
 var globalConf *GlobalConfig
 
-func init() {
-	InitConfig("./")
-}
-
 func InitConfig(path string) *GlobalConfig {
 
 	if globalConf != nil {
