@@ -7,13 +7,14 @@ import (
 )
 
 type GlobalConfig struct {
-	Clusters   map[string]*ClusterConfig `yaml:"clusters"`
-	Ecr        map[string]*EcrRepoConfig `yaml:"ecr"`
-	Infra      *InfraConfig              `yaml:"infra"`
-	ECSStates  *ECSStatesConfig          `yaml:"ecsStates"`
-	ConfigName string                    `yaml:"name"`
-	Region     string                    `yaml:"region"`
-	Mode       string                    `yaml:"string"`
+	Clusters           map[string]*ClusterConfig `yaml:"clusters"`
+	Ecr                map[string]*EcrRepoConfig `yaml:"ecr"`
+	Infra              *InfraConfig              `yaml:"infra"`
+	ECSStates          *ECSStatesConfig          `yaml:"ecsStates"`
+	ConfigName         string                    `yaml:"name"`
+	Region             string                    `yaml:"region"`
+	Mode               string                    `yaml:"mode"`
+	HttpRequestTimeout int                       `yaml:"httpRequestTimeout"`
 }
 
 type ClusterConfig struct {

@@ -1,10 +1,11 @@
 name: "Release 1.2.1"
 region: "eu-west-1"
-mode: "ecr"
+httpRequestTimeout: 10 # seconds
+mode: "ecs"
 ecr:
   channels-listener-service:
     imageTag: "testing"
-    newTag: "test5"
+    newTag: "test6"
 
 clusters:
   test-logging:

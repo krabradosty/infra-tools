@@ -23,7 +23,7 @@ func NewClusterDeployment(ctx context.Context, name string) (*ClusterDeployment,
 		Status:   ClusterDeploymentStatusPending,
 	}
 	conf := config.GetConfig()
-	rCtx, cancel := context.WithTimeout(ctx, time.Duration(10)*time.Second)
+	rCtx, cancel := context.WithTimeout(ctx, time.Duration(conf.HttpRequestTimeout)*time.Second)
 	defer cancel()
 	awsConf, err := awsConfig.LoadDefaultConfig(rCtx)
 	if err != nil {

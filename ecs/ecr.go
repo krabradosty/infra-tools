@@ -6,15 +6,19 @@ import (
 	awsConfig "github.com/aws/aws-sdk-go-v2/config"
 	awsECR "github.com/aws/aws-sdk-go-v2/service/ecr"
 	awsECRTypes "github.com/aws/aws-sdk-go-v2/service/ecr/types"
+	"time"
 )
 
 type Registry struct {
 	awsClient *awsECR.Client
 }
 
-func NewRegistry() (*Registry, error) {
+func NewRegistry(ctx context.Context) (*Registry, error) {
 	gConf := config.GetConfig()
-	awsConf, err := awsConfig.LoadDefaultConfig(context.Background())
+
+	rCtx, cancel := context.WithTimeout(ctx, time.Duration(gConf.HttpRequestTimeout)*time.Second)
+	defer cancel()
+	awsConf, err := awsConfig.LoadDefaultConfig(rCtx)
 	if err != nil {
 		return nil, err
 	}
@@ -25,9 +29,13 @@ func NewRegistry() (*Registry, error) {
 	return &Registry{awsClient: client}, nil
 }
 
-func (c *Registry) TagImage(name, tag, newTag string) error {
+func (c *Registry) TagImage(ctx context.Context, name, tag, newTag string) error {
 
-	output, err := c.awsClient.BatchGetImage(context.Background(), &awsECR.BatchGetImageInput{
+	gConf := config.GetConfig()
+	rCtx, cancel := context.WithTimeout(ctx, time.Duration(gConf.HttpRequestTimeout)*time.Second)
+	defer cancel()
+
+	output, err := c.awsClient.BatchGetImage(rCtx, &awsECR.BatchGetImageInput{
 		RepositoryName: &name,
 		ImageIds: []awsECRTypes.ImageIdentifier{
 			{ImageTag: &tag},
@@ -36,7 +44,9 @@ func (c *Registry) TagImage(name, tag, newTag string) error {
 	if err != nil {
 		return err
 	}
-	_, err = c.awsClient.PutImage(context.Background(), &awsECR.PutImageInput{
+	rCtx, cancel = context.WithTimeout(ctx, time.Duration(gConf.HttpRequestTimeout)*time.Second)
+	defer cancel()
+	_, err = c.awsClient.PutImage(rCtx, &awsECR.PutImageInput{
 		RepositoryName:         &name,
 		ImageTag:               &newTag,
 		ImageDigest:            output.Images[0].ImageId.ImageDigest,

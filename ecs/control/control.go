@@ -10,10 +10,10 @@ type Controller interface {
 	BuildReport() string
 }
 
-func GetDeployController(mode string) (ctrl Controller, err error) {
+func GetDeployController(mode string, ctx context.Context) (ctrl Controller, err error) {
 	switch mode {
 	case "ecr":
-		ctrl, err = NewRegistryControl()
+		ctrl, err = NewRegistryControl(ctx)
 		if err != nil {
 			return nil, err
 		}

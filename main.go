@@ -19,11 +19,14 @@ func main() {
 	conf := config.GetConfig()
 	log.Debug("Config: ", conf)
 
-	ctrl, err := control.GetDeployController(conf.Mode)
+	ctx := context.Background()
+	ctrl, err := control.GetDeployController(conf.Mode, ctx)
 	if err != nil {
 		log.Fatal("fatal error to start deploy: ", err)
 	}
-	report := ctrl.Start(context.Background())
+	log.Info("controller initialized")
+	report := ctrl.Start(ctx)
+
 	log.Infof("Deploy completed. Printing report ...")
 	fmt.Print(report)
 }

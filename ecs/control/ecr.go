@@ -26,8 +26,8 @@ const (
 	RepoInfoStatusSuccess                   = "Success"
 )
 
-func NewRegistryControl() (*RegistryControl, error) {
-	r, err := ecs.NewRegistry()
+func NewRegistryControl(ctx context.Context) (*RegistryControl, error) {
+	r, err := ecs.NewRegistry(ctx)
 	if err != nil {
 		return nil, err
 	}
@@ -51,11 +51,12 @@ func (c *RegistryControl) Start(ctx context.Context) string {
 			c.mutex.Lock()
 			c.repos[name] = &RepoInfo{Status: RepoInfoStatusInProgress}
 			c.mutex.Unlock()
-			err := c.registry.TagImage(name, gConf.Ecr[name].ImageTag, gConf.Ecr[name].NewTag)
+			err := c.registry.TagImage(ctx, name, gConf.Ecr[name].ImageTag, gConf.Ecr[name].NewTag)
 
 			c.mutex.Lock()
 			if err != nil {
-				log.Errorf("error occurred during tagging repository: %s", name)
+				log.Errorf("error occurred during tagging repository: %s.", name)
+				log.Error(err)
 				c.repos[name].Status = RepoInfoStatusFailure
 			} else {
 				c.repos[name].Status = RepoInfoStatusSuccess
