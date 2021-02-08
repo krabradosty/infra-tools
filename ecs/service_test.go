@@ -8,9 +8,10 @@ import (
 	awsECSTypes "github.com/aws/aws-sdk-go-v2/service/ecs/types"
 	"sync"
 	"testing"
+	"time"
 )
 
-func TestExecuteServiceContextSuccess(t *testing.T) {
+func TestExecutionSuccess(t *testing.T) {
 	config.InitConfig("./assets_test/")
 	t.Log("Initializing")
 	srvCtx := &ServiceContext{
@@ -34,7 +35,7 @@ func TestExecuteServiceContextSuccess(t *testing.T) {
 	}
 }
 
-func TestExecuteServiceContextFailure(t *testing.T) {
+func TestExecutionError(t *testing.T) {
 	config.InitConfig("./assets_test/")
 	t.Log("Initializing")
 	srvCtx := &ServiceContext{
@@ -58,6 +59,33 @@ func TestExecuteServiceContextFailure(t *testing.T) {
 	}
 }
 
+func TestExecutionFailureInMigrationRun(t *testing.T) {
+	gConf := config.InitConfig("./assets_test/")
+
+	t.Log("Initializing")
+	srvCtx := &ServiceContext{
+		State: &RegisterTaskDefinitionState{},
+		Def: ServiceDefinition{
+			FullName:    "fake-service-1",
+			Cluster:     "fake-cluster-1",
+			GenericName: "fake-service-1",
+		},
+		awsClient: NewMockBuilder().SetDescribeTaskDefinition(MockBuilderSetOptionSuccess).
+			SetDescribeTasks(MockBuilderSetOptionFailure).SetRegisterTaskDefinition(MockBuilderSetOptionSuccess).
+			SetRunTask(MockBuilderSetOptionSuccess).SetUpdateService(MockBuilderSetOptionSuccess).GetMock(),
+	}
+	ctx, cancel := context.WithTimeout(context.TODO(), time.Duration(gConf.ECSStates.UpdateTimeout)*time.Second)
+	defer cancel()
+	var wg sync.WaitGroup
+	wg.Add(1)
+	go srvCtx.Execute(ctx, &wg)
+	wg.Wait()
+	_, ok := srvCtx.State.(*FailureState)
+	if !ok {
+		t.Error("Service Context completed in the wrong state")
+	}
+}
+
 type MockBuilder struct {
 	mock *AwsEcsClientMock
 }
@@ -71,6 +99,7 @@ type MockBuilderSetOption int
 const (
 	MockBuilderSetOptionSuccess MockBuilderSetOption = iota
 	MockBuilderSetOptionError
+	MockBuilderSetOptionFailure
 )
 
 func (b *MockBuilder) GetMock() *AwsEcsClientMock {
@@ -178,13 +207,24 @@ func (b *MockBuilder) SetRunTask(o MockBuilderSetOption) *MockBuilder {
 func (b *MockBuilder) SetDescribeTasks(o MockBuilderSetOption) *MockBuilder {
 
 	defaultError := errors.New("err_describe_task")
-	lastStatus := "STOPPED"
+	stoppedStatus := "STOPPED"
+	runningStatus := "RUNNING"
 	containerName := "fake-container-name"
 	exitCode := int32(0)
 	successOutput := &awsECS.DescribeTasksOutput{
 		Tasks: []awsECSTypes.Task{
 			{
-				LastStatus: &lastStatus,
+				LastStatus: &stoppedStatus,
+				Containers: []awsECSTypes.Container{
+					{Name: &containerName, ExitCode: &exitCode},
+				},
+			},
+		},
+	}
+	failureOutput := &awsECS.DescribeTasksOutput{
+		Tasks: []awsECSTypes.Task{
+			{
+				LastStatus: &runningStatus,
 				Containers: []awsECSTypes.Container{
 					{Name: &containerName, ExitCode: &exitCode},
 				},
@@ -200,6 +240,10 @@ func (b *MockBuilder) SetDescribeTasks(o MockBuilderSetOption) *MockBuilder {
 	case MockBuilderSetOptionError:
 		b.mock.describeTasksResponse.err = defaultError
 		b.mock.describeTasksResponse.output = nil
+		break
+	case MockBuilderSetOptionFailure:
+		b.mock.describeTasksResponse.err = nil
+		b.mock.describeTasksResponse.output = failureOutput
 		break
 	default:
 		break
