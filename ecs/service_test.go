@@ -10,7 +10,7 @@ import (
 	"testing"
 )
 
-func TestRegisterTaskDefinitionState(t *testing.T) {
+func TestExecuteServiceContextSuccess(t *testing.T) {
 	config.InitConfig("./assets_test/")
 	t.Log("Initializing")
 	srvCtx := &ServiceContext{
@@ -20,7 +20,33 @@ func TestRegisterTaskDefinitionState(t *testing.T) {
 			Cluster:     "fake-cluster-1",
 			GenericName: "fake-service-1",
 		},
-		awsClient: &AwsEcsCliMock{},
+		awsClient: NewMockBuilder().SetDescribeTaskDefinition(MockBuilderSetOptionSuccess).
+			SetDescribeTasks(MockBuilderSetOptionSuccess).SetRegisterTaskDefinition(MockBuilderSetOptionSuccess).
+			SetRunTask(MockBuilderSetOptionSuccess).SetUpdateService(MockBuilderSetOptionSuccess).GetMock(),
+	}
+	var wg sync.WaitGroup
+	wg.Add(1)
+	go srvCtx.Execute(context.TODO(), &wg)
+	wg.Wait()
+	_, ok := srvCtx.State.(*SuccessState)
+	if !ok {
+		t.Error("Service Context completed in the wrong state")
+	}
+}
+
+func TestExecuteServiceContextFailure(t *testing.T) {
+	config.InitConfig("./assets_test/")
+	t.Log("Initializing")
+	srvCtx := &ServiceContext{
+		State: &RegisterTaskDefinitionState{},
+		Def: ServiceDefinition{
+			FullName:    "fake-service-1",
+			Cluster:     "fake-cluster-1",
+			GenericName: "fake-service-1",
+		},
+		awsClient: NewMockBuilder().SetDescribeTaskDefinition(MockBuilderSetOptionError).
+			SetDescribeTasks(MockBuilderSetOptionSuccess).SetRegisterTaskDefinition(MockBuilderSetOptionSuccess).
+			SetRunTask(MockBuilderSetOptionSuccess).SetUpdateService(MockBuilderSetOptionSuccess).GetMock(),
 	}
 	var wg sync.WaitGroup
 	wg.Add(1)
@@ -32,20 +58,53 @@ func TestRegisterTaskDefinitionState(t *testing.T) {
 	}
 }
 
-type AwsEcsCliMock struct {
+type MockBuilder struct {
+	mock *AwsEcsClientMock
 }
 
-func (cli *AwsEcsCliMock) RegisterTaskDefinition(context.Context, *awsECS.RegisterTaskDefinitionInput, ...func(*awsECS.Options)) (*awsECS.RegisterTaskDefinitionOutput, error) {
-	return &awsECS.RegisterTaskDefinitionOutput{
+func NewMockBuilder() *MockBuilder {
+	return &MockBuilder{mock: &AwsEcsClientMock{}}
+}
+
+type MockBuilderSetOption int
+
+const (
+	MockBuilderSetOptionSuccess MockBuilderSetOption = iota
+	MockBuilderSetOptionError
+)
+
+func (b *MockBuilder) GetMock() *AwsEcsClientMock {
+	return b.mock
+}
+
+func (b *MockBuilder) SetRegisterTaskDefinition(o MockBuilderSetOption) *MockBuilder {
+	defaultError := errors.New("err_register_task_definition")
+	successOutput := &awsECS.RegisterTaskDefinitionOutput{
 		TaskDefinition: &awsECSTypes.TaskDefinition{
 			Revision: 10,
 		},
-	}, nil
+	}
+
+	switch o {
+	case MockBuilderSetOptionSuccess:
+		b.mock.registerTaskDefinitionResponse.err = nil
+		b.mock.registerTaskDefinitionResponse.output = successOutput
+		break
+	case MockBuilderSetOptionError:
+		b.mock.registerTaskDefinitionResponse.err = defaultError
+		b.mock.registerTaskDefinitionResponse.output = nil
+		break
+	default:
+		break
+	}
+
+	return b
 }
 
-func (cli *AwsEcsCliMock) DescribeTaskDefinition(context.Context, *awsECS.DescribeTaskDefinitionInput, ...func(*awsECS.Options)) (*awsECS.DescribeTaskDefinitionOutput, error) {
+func (b *MockBuilder) SetDescribeTaskDefinition(o MockBuilderSetOption) *MockBuilder {
 	fakeImage := "fake-service-1:tag2"
-	return &awsECS.DescribeTaskDefinitionOutput{
+	defaultError := errors.New("err_describe_task_definition")
+	successOutput := &awsECS.DescribeTaskDefinitionOutput{
 		TaskDefinition: &awsECSTypes.TaskDefinition{
 			ContainerDefinitions: []awsECSTypes.ContainerDefinition{
 				{
@@ -53,15 +112,141 @@ func (cli *AwsEcsCliMock) DescribeTaskDefinition(context.Context, *awsECS.Descri
 				},
 			},
 		},
-	}, nil
+	}
+
+	switch o {
+	case MockBuilderSetOptionSuccess:
+		b.mock.describeTaskDefinitionResponse.err = nil
+		b.mock.describeTaskDefinitionResponse.output = successOutput
+		break
+	case MockBuilderSetOptionError:
+		b.mock.describeTaskDefinitionResponse.err = defaultError
+		b.mock.describeTaskDefinitionResponse.output = nil
+		break
+	default:
+		break
+	}
+
+	return b
 }
 
-func (cli *AwsEcsCliMock) UpdateService(context.Context, *awsECS.UpdateServiceInput, ...func(*awsECS.Options)) (*awsECS.UpdateServiceOutput, error) {
-	return nil, errors.New("not_implemented")
+func (b *MockBuilder) SetUpdateService(o MockBuilderSetOption) *MockBuilder {
+	defaultError := errors.New("err_update_service")
+	successOutput := &awsECS.UpdateServiceOutput{}
+
+	switch o {
+	case MockBuilderSetOptionSuccess:
+		b.mock.updateServiceResponse.err = nil
+		b.mock.updateServiceResponse.output = successOutput
+		break
+	case MockBuilderSetOptionError:
+		b.mock.updateServiceResponse.err = defaultError
+		b.mock.updateServiceResponse.output = nil
+		break
+	default:
+		break
+	}
+
+	return b
 }
-func (cli *AwsEcsCliMock) RunTask(context.Context, *awsECS.RunTaskInput, ...func(*awsECS.Options)) (*awsECS.RunTaskOutput, error) {
-	return nil, errors.New("not_implemented")
+
+func (b *MockBuilder) SetRunTask(o MockBuilderSetOption) *MockBuilder {
+	fakeTaskArn := "fake.task.arn"
+	defaultError := errors.New("err_run_task")
+	successOutput := &awsECS.RunTaskOutput{
+		Tasks: []awsECSTypes.Task{
+			{TaskArn: &fakeTaskArn},
+		},
+	}
+
+	switch o {
+	case MockBuilderSetOptionSuccess:
+		b.mock.runTaskResponse.err = nil
+		b.mock.runTaskResponse.output = successOutput
+		break
+	case MockBuilderSetOptionError:
+		b.mock.runTaskResponse.err = defaultError
+		b.mock.runTaskResponse.output = nil
+		break
+	default:
+		break
+	}
+
+	return b
 }
-func (cli *AwsEcsCliMock) DescribeTasks(context.Context, *awsECS.DescribeTasksInput, ...func(*awsECS.Options)) (*awsECS.DescribeTasksOutput, error) {
-	return nil, errors.New("not_implemented")
+
+func (b *MockBuilder) SetDescribeTasks(o MockBuilderSetOption) *MockBuilder {
+
+	defaultError := errors.New("err_describe_task")
+	lastStatus := "STOPPED"
+	containerName := "fake-container-name"
+	exitCode := int32(0)
+	successOutput := &awsECS.DescribeTasksOutput{
+		Tasks: []awsECSTypes.Task{
+			{
+				LastStatus: &lastStatus,
+				Containers: []awsECSTypes.Container{
+					{Name: &containerName, ExitCode: &exitCode},
+				},
+			},
+		},
+	}
+
+	switch o {
+	case MockBuilderSetOptionSuccess:
+		b.mock.describeTasksResponse.err = nil
+		b.mock.describeTasksResponse.output = successOutput
+		break
+	case MockBuilderSetOptionError:
+		b.mock.describeTasksResponse.err = defaultError
+		b.mock.describeTasksResponse.output = nil
+		break
+	default:
+		break
+	}
+
+	return b
+}
+
+type AwsEcsClientMock struct {
+	registerTaskDefinitionResponse struct {
+		output *awsECS.RegisterTaskDefinitionOutput
+		err    error
+	}
+	describeTaskDefinitionResponse struct {
+		output *awsECS.DescribeTaskDefinitionOutput
+		err    error
+	}
+	updateServiceResponse struct {
+		output *awsECS.UpdateServiceOutput
+		err    error
+	}
+	runTaskResponse struct {
+		output *awsECS.RunTaskOutput
+		err    error
+	}
+	describeTasksResponse struct {
+		output *awsECS.DescribeTasksOutput
+		err    error
+	}
+}
+
+func (c *AwsEcsClientMock) RegisterTaskDefinition(context.Context, *awsECS.RegisterTaskDefinitionInput, ...func(*awsECS.Options)) (*awsECS.RegisterTaskDefinitionOutput, error) {
+	return c.registerTaskDefinitionResponse.output, c.registerTaskDefinitionResponse.err
+}
+
+func (c *AwsEcsClientMock) DescribeTaskDefinition(context.Context, *awsECS.DescribeTaskDefinitionInput, ...func(*awsECS.Options)) (*awsECS.DescribeTaskDefinitionOutput, error) {
+	return c.describeTaskDefinitionResponse.output, c.describeTaskDefinitionResponse.err
+
+}
+
+func (c *AwsEcsClientMock) UpdateService(context.Context, *awsECS.UpdateServiceInput, ...func(*awsECS.Options)) (*awsECS.UpdateServiceOutput, error) {
+	return c.updateServiceResponse.output, c.updateServiceResponse.err
+
+}
+func (c *AwsEcsClientMock) RunTask(context.Context, *awsECS.RunTaskInput, ...func(*awsECS.Options)) (*awsECS.RunTaskOutput, error) {
+	return c.runTaskResponse.output, c.runTaskResponse.err
+}
+func (c *AwsEcsClientMock) DescribeTasks(context.Context, *awsECS.DescribeTasksInput, ...func(*awsECS.Options)) (*awsECS.DescribeTasksOutput, error) {
+	return c.describeTasksResponse.output, c.describeTasksResponse.err
 }

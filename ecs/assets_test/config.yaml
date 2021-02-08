@@ -1,6 +1,6 @@
 name: "Release 1.2.1"
 region: "eu-west-1"
-httpRequestTimeout: 10 # seconds
+httpRequestTimeout: 1 # seconds
 mode: "ecs"
 ecr:
   channels-listener-service:
@@ -25,13 +25,13 @@ infra:
   services:
     fake-service-1:
       containerName: "fake-container-name"
-      migrations: false
+      migrations: true
       lb: false
       forever: true
 
 ecsStates:
-  updateTimeout: 600 # seconds
+  updateTimeout: 10 # seconds
   validation:
-    initialDelay: 90 # seconds
-    minDelay: 10
+    initialDelay: 2 # seconds
+    minDelay: 1
     initialDelayLB: 180
