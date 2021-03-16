@@ -16,10 +16,10 @@ func init() {
 }
 
 func main() {
-	conf := config.InitConfig("./")
+	ctx := context.Background()
+	conf := config.LoadConfig(ctx, "./")
 	log.Debug("Config: ", conf)
 
-	ctx := context.Background()
 	ctrl, err := control.GetDeployController(conf.Mode, ctx)
 	if err != nil {
 		log.Fatal("fatal error to start deploy: ", err)

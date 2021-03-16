@@ -1,9 +1,15 @@
 package config
 
 import (
-	"errors"
+	"context"
+	awsConfig "github.com/aws/aws-sdk-go-v2/config"
+	awsS3SDK "github.com/aws/aws-sdk-go-v2/service/s3"
+	"github.com/pkg/errors"
 	log "github.com/sirupsen/logrus"
 	"github.com/spf13/viper"
+	"os"
+	"strings"
+	"time"
 )
 
 type GlobalConfig struct {
@@ -61,39 +67,102 @@ type ECSStatesValidationConfig struct {
 
 var globalConf *GlobalConfig
 
-func InitConfig(path string) *GlobalConfig {
+func GetConfig() *GlobalConfig {
+	if globalConf == nil {
+		log.Fatalln("Config was not initialized")
+	}
+	return globalConf
+}
+
+func LoadConfig(ctx context.Context, path string) *GlobalConfig {
 
 	if globalConf != nil {
 		return globalConf
 	}
 
-	viper.SetConfigName("config") // name of config file (without extension)
-	viper.SetConfigType("yaml")
-	viper.AddConfigPath(path)
-	err := viper.ReadInConfig()
-	if err != nil {
-		log.Fatalln("unable to read global config file", err)
+	var err error
+	s3Key := os.Getenv("CONFIG_S3_PATH")
+
+	if len(s3Key) > 0 {
+		globalConf, err = loadS3(ctx, s3Key)
+	} else {
+		globalConf, err = loadFS(path, "config")
 	}
-	globalConf = new(GlobalConfig)
-	err = viper.Unmarshal(globalConf)
+
 	if err != nil {
 		log.Fatalln("unable to decode viper data into global config struct", err)
+		return nil
 	}
 
 	err = validateConfig(globalConf)
 	if err != nil {
-		log.Fatalln("Bad config. Fatal error, terminating")
+		log.Fatalln("Bad config. Fatal error, terminating: ", err)
 		return nil
 	}
 
 	return globalConf
 }
 
-func GetConfig() *GlobalConfig {
-	if globalConf == nil {
-		log.Fatalln("Config was not initialized")
+func loadS3(ctx context.Context, key string) (*GlobalConfig, error) {
+	v := viper.New()
+	v.SetConfigType("yaml")
+
+	region := os.Getenv("CONFIG_S3_REGION")
+	if len(region) < 1 {
+		return nil, errors.New("env variable CONFIG_S3_REGION is not defined")
 	}
-	return globalConf
+	split := strings.Split(key, "/")
+	if len(split) < 2 {
+		return nil, errors.New("env variable CONFIG_S3_PATH has wong format: " + key)
+	}
+	bucket := split[0]
+	obj := strings.TrimPrefix(key, bucket+"/")
+
+	rCtx, cancel := context.WithTimeout(ctx, 3*time.Second)
+	defer cancel()
+	awsConf, err := awsConfig.LoadDefaultConfig(rCtx)
+	if err != nil {
+		return nil, errors.Wrap(err, "load s3 config")
+	}
+	awsS3 := awsS3SDK.NewFromConfig(awsConf, func(options *awsS3SDK.Options) {
+		options.Region = region
+	})
+	rCtx, cancel = context.WithTimeout(ctx, 3*time.Second)
+	defer cancel()
+	output, err := awsS3.GetObject(rCtx, &awsS3SDK.GetObjectInput{
+		Bucket: &bucket,
+		Key:    &obj,
+	})
+	if err != nil {
+		return nil, errors.Wrap(err, "load s3 config")
+	}
+	if output.ContentLength == 0 {
+		return nil, errors.New("fail to load s3 config: empty body")
+	}
+
+	if err := v.ReadConfig(output.Body); err != nil {
+		return nil, err
+	}
+	return parseConfig(v)
+}
+
+func loadFS(path, name string) (*GlobalConfig, error) {
+	v := viper.New()
+	v.SetConfigName(name) // name of config file (without extension)
+	v.SetConfigType("yaml")
+	v.AddConfigPath(path)
+	if err := v.ReadInConfig(); err != nil {
+		return nil, err
+	}
+	return parseConfig(v)
+}
+
+func parseConfig(v *viper.Viper) (*GlobalConfig, error) {
+	globalConf := new(GlobalConfig)
+	if err := v.Unmarshal(globalConf); err != nil {
+		return nil, err
+	}
+	return globalConf, nil
 }
 
 func validateConfig(config *GlobalConfig) error {

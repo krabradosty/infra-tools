@@ -12,7 +12,8 @@ import (
 )
 
 func TestExecutionSuccess(t *testing.T) {
-	config.InitConfig("./assets_test/")
+	ctx := context.Background()
+	config.LoadConfig(ctx, "./assets_test/")
 	t.Log("Initializing")
 	srvCtx := &ServiceContext{
 		State: &RegisterTaskDefinitionState{},
@@ -36,7 +37,8 @@ func TestExecutionSuccess(t *testing.T) {
 }
 
 func TestExecutionError(t *testing.T) {
-	config.InitConfig("./assets_test/")
+	ctx := context.Background()
+	config.LoadConfig(ctx, "./assets_test/")
 	t.Log("Initializing")
 	srvCtx := &ServiceContext{
 		State: &RegisterTaskDefinitionState{},
@@ -60,7 +62,8 @@ func TestExecutionError(t *testing.T) {
 }
 
 func TestExecutionFailureInMigrationRun(t *testing.T) {
-	gConf := config.InitConfig("./assets_test/")
+	ctx := context.Background()
+	gConf := config.LoadConfig(ctx, "./assets_test/")
 
 	t.Log("Initializing")
 	srvCtx := &ServiceContext{
