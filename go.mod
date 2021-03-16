@@ -1,6 +1,6 @@
 module github.com/Optherium/ecs-deployer
 
-go 1.15
+go 1.16
 
 require (
 	github.com/aws/aws-sdk-go-v2/config v1.0.0
