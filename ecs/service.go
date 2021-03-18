@@ -36,7 +36,7 @@ func NewServiceContext(serviceName string, clusterName string, awsClient *awsECS
 		Def: ServiceDefinition{
 			FullName:    gConf.Infra.Clusters[clusterName].ServicesPrefix + serviceName,
 			Cluster:     clusterName,
-			GenericName: serviceName,
+			GenericName: serviceName, // name without system prefix
 		},
 		awsClient: awsClient,
 		Status:    ServiceDeploymentStatusPending,
@@ -115,13 +115,20 @@ func (s *RegisterTaskDefinitionState) UpdateState(ctx context.Context, c *Servic
 		}
 		return
 	}
-	image := outputDescribe.TaskDefinition.ContainerDefinitions[0].Image
-	split := strings.Split(*image, ":")
-	newImage := split[0] + ":" + globalConf.Clusters[c.Def.Cluster].Services[c.Def.FullName].ImageTag
-	outputDescribe.TaskDefinition.ContainerDefinitions[0].Image = &newImage
+
+	toUpdate := globalConf.Infra.Services[c.Def.GenericName].ContainerName
+	containers := make([]awsECSTypes.ContainerDefinition, len(outputDescribe.TaskDefinition.ContainerDefinitions))
+	for i, cont := range outputDescribe.TaskDefinition.ContainerDefinitions {
+		if *cont.Name == toUpdate {
+			split := strings.Split(*cont.Image, ":")
+			newImage := split[0] + ":" + globalConf.Clusters[c.Def.Cluster].Services[c.Def.GenericName].ImageTag
+			cont.Image = &newImage
+		}
+		containers[i] = cont
+	}
 
 	registerTaskDefInput := &awsECS.RegisterTaskDefinitionInput{
-		ContainerDefinitions:    outputDescribe.TaskDefinition.ContainerDefinitions,
+		ContainerDefinitions:    containers,
 		Family:                  &c.Def.FullName,
 		Cpu:                     outputDescribe.TaskDefinition.Cpu,
 		ExecutionRoleArn:        outputDescribe.TaskDefinition.ExecutionRoleArn,

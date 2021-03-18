@@ -135,12 +135,14 @@ func (b *MockBuilder) SetRegisterTaskDefinition(o MockBuilderSetOption) *MockBui
 
 func (b *MockBuilder) SetDescribeTaskDefinition(o MockBuilderSetOption) *MockBuilder {
 	fakeImage := "fake-service-1:tag2"
+	fakeContainerName := "fake-container-name"
 	defaultError := errors.New("err_describe_task_definition")
 	successOutput := &awsECS.DescribeTaskDefinitionOutput{
 		TaskDefinition: &awsECSTypes.TaskDefinition{
 			ContainerDefinitions: []awsECSTypes.ContainerDefinition{
 				{
 					Image: &fakeImage,
+					Name:  &fakeContainerName,
 				},
 			},
 		},
