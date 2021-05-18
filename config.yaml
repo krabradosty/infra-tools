@@ -1,7 +1,7 @@
 name: "Release 1.2.1"
 region: "eu-west-1"
 httpRequestTimeout: 10 # seconds
-mode: "ecr"
+mode: "ecs"
 ecr:
   channels-listener-service:
     imageTag: "testing"
@@ -11,9 +11,10 @@ clusters:
   test-logging:
     services:
       channel-listener:
-        imageTag: "18-t"
+        imageTag: "23-t"
 
 infra:
+
   clusters:
     test-logging:
       servicesPrefix: ""
@@ -21,11 +22,13 @@ infra:
         - "subnet-e28792ab"
       securityGroups:
         - "sg-07b3c57a6b63a0ccc"
+      srvVersionsKey: "test-msVersions"
 
   services:
     channel-listener:
       containerName: "channel-listener"
-      migrations: true
+      imageName: "channels-listener-service"
+      migrations: false
       lb: false
       forever: true
 

@@ -9,7 +9,6 @@ import (
 	log "github.com/sirupsen/logrus"
 	"strconv"
 	"strings"
-	"sync"
 	"time"
 )
 
@@ -43,7 +42,7 @@ func NewServiceContext(serviceName string, clusterName string, awsClient *awsECS
 	}
 }
 
-func (sc *ServiceContext) Execute(ctx context.Context, clusterWg *sync.WaitGroup) {
+func (sc *ServiceContext) Execute(ctx context.Context) {
 	log.Debugf("Started execution for service %s of cluster %s", sc.Def.FullName, sc.Def.Cluster)
 	done := make(chan struct{})
 	go sc.execute(ctx, done)
@@ -60,7 +59,6 @@ func (sc *ServiceContext) Execute(ctx context.Context, clusterWg *sync.WaitGroup
 		sc.Status = ServiceDeploymentStatusFailure
 		break
 	}
-	clusterWg.Done()
 	return
 }
 

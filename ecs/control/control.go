@@ -22,7 +22,7 @@ func GetDeployController(mode string, ctx context.Context) (ctrl Controller, err
 		ctrl = NewClusterControl()
 		break
 	default:
-		return nil, errors.New("Unsuported controller mode: " + mode)
+		return nil, errors.New("Unsupported controller mode: " + mode)
 	}
 
 	return ctrl, nil

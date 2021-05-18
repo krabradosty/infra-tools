@@ -28,7 +28,10 @@ func TestExecutionSuccess(t *testing.T) {
 	}
 	var wg sync.WaitGroup
 	wg.Add(1)
-	go srvCtx.Execute(context.TODO(), &wg)
+	go func() {
+		srvCtx.Execute(context.TODO())
+		wg.Done()
+	}()
 	wg.Wait()
 	_, ok := srvCtx.State.(*SuccessState)
 	if !ok {
@@ -53,7 +56,10 @@ func TestExecutionError(t *testing.T) {
 	}
 	var wg sync.WaitGroup
 	wg.Add(1)
-	go srvCtx.Execute(context.TODO(), &wg)
+	go func() {
+		srvCtx.Execute(context.TODO())
+		wg.Done()
+	}()
 	wg.Wait()
 	_, ok := srvCtx.State.(*FailureState)
 	if !ok {
@@ -81,7 +87,10 @@ func TestExecutionFailureInMigrationRun(t *testing.T) {
 	defer cancel()
 	var wg sync.WaitGroup
 	wg.Add(1)
-	go srvCtx.Execute(ctx, &wg)
+	go func() {
+		srvCtx.Execute(ctx)
+		wg.Done()
+	}()
 	wg.Wait()
 	_, ok := srvCtx.State.(*FailureState)
 	if !ok {

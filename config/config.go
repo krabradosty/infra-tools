@@ -45,10 +45,12 @@ type InfraClusterConfig struct {
 	ServicesPrefix string   `yaml:"servicesPrefix"`
 	Subnets        []string `yaml:"subnets"`
 	SecurityGroups []string `yaml:"securityGroups"`
+	SrvVersionsKey string   `yaml:"srvVersionsKey"`
 }
 
 type InfraServiceConfig struct {
 	ContainerName string `yaml:"containerName"`
+	ImageName     string `yaml:"imageName"`
 	Migrations    bool   `yaml:"migrations"`
 	Lb            bool   `yaml:"lb"`
 	Forever       bool   `yaml:"forever"`
