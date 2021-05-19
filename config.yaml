@@ -11,7 +11,7 @@ clusters:
   test-logging:
     services:
       channel-listener:
-        imageTag: "23-t"
+        imageTag: "255"
     chaincodes:
       kyc-cc:
         version: "1.5.1"

@@ -10,9 +10,9 @@ import (
 type DeploymentContext struct {
 	State     DeploymentState
 	Def       DeploymentDefinition
-	AwsClient AwsEcsClient
 	Status    DeploymentStatus
 	Details   DeploymentDetails
+	ECSClient AwsEcsClient
 }
 
 type DeploymentDefinition struct {
@@ -54,7 +54,7 @@ func NewServiceContext(serviceName string, clusterName string, awsClient *awsECS
 			Cluster:     clusterName,
 			GenericName: serviceName, // name without system prefix
 		},
-		AwsClient: awsClient,
+		ECSClient: awsClient,
 		Status:    DeploymentStatusPending,
 	}
 }

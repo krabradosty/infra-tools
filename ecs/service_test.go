@@ -22,7 +22,7 @@ func TestExecutionSuccess(t *testing.T) {
 			Cluster:     "fake-cluster-1",
 			GenericName: "fake-service-1",
 		},
-		AwsClient: NewMockBuilder().SetDescribeTaskDefinition(MockBuilderSetOptionSuccess).
+		ECSClient: NewMockBuilder().SetDescribeTaskDefinition(MockBuilderSetOptionSuccess).
 			SetDescribeTasks(MockBuilderSetOptionSuccess).SetRegisterTaskDefinition(MockBuilderSetOptionSuccess).
 			SetRunTask(MockBuilderSetOptionSuccess).SetUpdateService(MockBuilderSetOptionSuccess).GetMock(),
 	}
@@ -50,7 +50,7 @@ func TestExecutionError(t *testing.T) {
 			Cluster:     "fake-cluster-1",
 			GenericName: "fake-service-1",
 		},
-		AwsClient: NewMockBuilder().SetDescribeTaskDefinition(MockBuilderSetOptionError).
+		ECSClient: NewMockBuilder().SetDescribeTaskDefinition(MockBuilderSetOptionError).
 			SetDescribeTasks(MockBuilderSetOptionSuccess).SetRegisterTaskDefinition(MockBuilderSetOptionSuccess).
 			SetRunTask(MockBuilderSetOptionSuccess).SetUpdateService(MockBuilderSetOptionSuccess).GetMock(),
 	}
@@ -79,7 +79,7 @@ func TestExecutionFailureInMigrationRun(t *testing.T) {
 			Cluster:     "fake-cluster-1",
 			GenericName: "fake-service-1",
 		},
-		AwsClient: NewMockBuilder().SetDescribeTaskDefinition(MockBuilderSetOptionSuccess).
+		ECSClient: NewMockBuilder().SetDescribeTaskDefinition(MockBuilderSetOptionSuccess).
 			SetDescribeTasks(MockBuilderSetOptionFailure).SetRegisterTaskDefinition(MockBuilderSetOptionSuccess).
 			SetRunTask(MockBuilderSetOptionSuccess).SetUpdateService(MockBuilderSetOptionSuccess).GetMock(),
 	}
