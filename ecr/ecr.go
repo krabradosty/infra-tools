@@ -1,4 +1,4 @@
-package ecs
+package ecr
 
 import (
 	"context"

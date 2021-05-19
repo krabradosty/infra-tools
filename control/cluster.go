@@ -8,17 +8,17 @@ import (
 	"sync"
 )
 
-type CluterControl struct {
+type ClusterControl struct {
 	Clusters map[string]*ecs.ClusterDeployment
 }
 
-func NewClusterControl() *CluterControl {
-	return &CluterControl{
+func NewClusterControl() *ClusterControl {
+	return &ClusterControl{
 		Clusters: make(map[string]*ecs.ClusterDeployment),
 	}
 }
 
-func (control *CluterControl) Start(ctx context.Context) string {
+func (control *ClusterControl) Start(ctx context.Context) string {
 	gConf := config.GetConfig()
 	clusterNames := make([]string, 0, len(gConf.Clusters))
 	for k := range gConf.Clusters {
@@ -34,7 +34,10 @@ func (control *CluterControl) Start(ctx context.Context) string {
 			continue
 		}
 		wg.Add(1)
-		go deployment.Deploy(ctx, &wg)
+		go func() {
+			deployment.Deploy(ctx)
+			wg.Done()
+		}()
 		control.Clusters[v] = deployment
 	}
 	wg.Wait()
@@ -42,12 +45,12 @@ func (control *CluterControl) Start(ctx context.Context) string {
 	return control.BuildReport()
 }
 
-func (control *CluterControl) BuildReport() string {
+func (control *ClusterControl) BuildReport() string {
 	var report string
 	for cName, cluster := range control.Clusters {
 		report += "\t\tCluster: " + cName + ": " + string(cluster.Status) + "\n"
-		for _, service := range cluster.Services {
-			report += "\t" + service.Def.FullName + ": " + string(service.Status) + "\n"
+		for _, service := range cluster.Deployments {
+			report += "\t" + service.GetName() + ": " + string(service.GetStatus()) + "\n"
 		}
 	}
 	return report

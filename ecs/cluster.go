@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"github.com/Optherium/ecs-deployer/config"
+	"github.com/Optherium/ecs-deployer/ecs/deployment"
 	"github.com/aws/aws-sdk-go-v2/aws"
 	awsConfig "github.com/aws/aws-sdk-go-v2/config"
 	awsECS "github.com/aws/aws-sdk-go-v2/service/ecs"
@@ -15,17 +16,26 @@ import (
 )
 
 type ClusterDeployment struct {
-	Name     string
-	Services map[string]*ServiceContext
-	Status   ClusterDeploymentStatus
-	awsConf  *aws.Config
+	Name        string
+	Deployments map[string]deployment.Deployment
+	Status      ClusterDeploymentStatus
+	awsConf     *aws.Config
 }
 
+type ClusterDeploymentStatus string
+
+const (
+	ClusterDeploymentStatusPending    ClusterDeploymentStatus = "Pending"
+	ClusterDeploymentStatusInProgress                         = "InProgress"
+	ClusterDeploymentStatusSuccess                            = "Done"
+	ClusterDeploymentStatusFailure                            = "Failure"
+)
+
 func NewClusterDeployment(ctx context.Context, name string) (*ClusterDeployment, error) {
-	deployment := &ClusterDeployment{
-		Name:     name,
-		Services: make(map[string]*ServiceContext),
-		Status:   ClusterDeploymentStatusPending,
+	clDepl := &ClusterDeployment{
+		Name:        name,
+		Deployments: make(map[string]deployment.Deployment),
+		Status:      ClusterDeploymentStatusPending,
 	}
 
 	conf := config.GetConfig()
@@ -35,7 +45,7 @@ func NewClusterDeployment(ctx context.Context, name string) (*ClusterDeployment,
 	if err != nil {
 		return nil, err
 	}
-	deployment.awsConf = &awsConf
+	clDepl.awsConf = &awsConf
 
 	ecsClient := awsECS.NewFromConfig(awsConf, func(options *awsECS.Options) {
 		options.Region = conf.Region
@@ -46,22 +56,22 @@ func NewClusterDeployment(ctx context.Context, name string) (*ClusterDeployment,
 		return nil, errors.New("no_cluster")
 	}
 	for srvName := range clusterData.Services {
-		deployment.Services[srvName] = NewServiceContext(srvName, name, ecsClient)
+		clDepl.Deployments[srvName] = deployment.NewServiceContext(srvName, name, ecsClient)
 	}
-	return deployment, nil
+	return clDepl, nil
 }
 
-func (c *ClusterDeployment) Deploy(ctx context.Context, controlWg *sync.WaitGroup) {
+func (c *ClusterDeployment) Deploy(ctx context.Context) {
 	var clusterWg sync.WaitGroup
 	gConf := config.GetConfig()
-	for _, srv := range c.Services {
+	for _, dep := range c.Deployments {
 		clusterWg.Add(1)
-		go func(s *ServiceContext) {
+		go func(d deployment.Deployment) {
 			c, cancel := context.WithTimeout(ctx, time.Duration(gConf.ECSStates.UpdateTimeout)*time.Second)
 			defer cancel()
-			s.Execute(c)
+			d.Execute(c)
 			clusterWg.Done()
-		}(srv)
+		}(dep)
 	}
 	c.Status = ClusterDeploymentStatusInProgress
 	clusterWg.Wait()
@@ -73,7 +83,6 @@ func (c *ClusterDeployment) Deploy(ctx context.Context, controlWg *sync.WaitGrou
 	} else {
 		c.Status = ClusterDeploymentStatusSuccess
 	}
-	controlWg.Done()
 }
 
 func (c *ClusterDeployment) updateSrvVersionsConfig(ctx context.Context) error {
@@ -97,10 +106,10 @@ func (c *ClusterDeployment) updateSrvVersionsConfig(ctx context.Context) error {
 		return err
 	}
 
-	for _, srv := range c.Services {
-		if srv.Status == ServiceDeploymentStatusSuccess {
-			imageName := globalConfig.Infra.Services[srv.Def.GenericName].ImageName
-			newVersion := globalConfig.Clusters[c.Name].Services[srv.Def.GenericName].ImageTag
+	for _, dep := range c.Deployments {
+		if dep.GetStatus() == deployment.DeploymentStatusSuccess {
+			imageName := globalConfig.Infra.Services[dep.GetName()].ImageName
+			newVersion := globalConfig.Clusters[c.Name].Services[dep.GetName()].ImageTag
 			versions[imageName] = newVersion
 		}
 	}
@@ -113,10 +122,8 @@ func (c *ClusterDeployment) updateSrvVersionsConfig(ctx context.Context) error {
 	rCtx, cancel = context.WithTimeout(ctx, time.Duration(globalConfig.HttpRequestTimeout)*time.Second)
 	defer cancel()
 	_, err = ssmClient.PutParameter(rCtx, &awsSSM.PutParameterInput{
-		Name:  &globalConfig.Infra.Clusters[c.Name].SrvVersionsKey,
-		Value: &updatedVersions,
-		//Type: out.Parameter.Type,
-		//DataType: out.Parameter.DataType,
+		Name:      &globalConfig.Infra.Clusters[c.Name].SrvVersionsKey,
+		Value:     &updatedVersions,
 		Overwrite: true,
 	})
 	if err != nil {
@@ -125,12 +132,3 @@ func (c *ClusterDeployment) updateSrvVersionsConfig(ctx context.Context) error {
 
 	return nil
 }
-
-type ClusterDeploymentStatus string
-
-const (
-	ClusterDeploymentStatusPending    ClusterDeploymentStatus = "Pending"
-	ClusterDeploymentStatusInProgress                         = "InProgress"
-	ClusterDeploymentStatusSuccess                            = "Done"
-	ClusterDeploymentStatusFailure                            = "Failure"
-)

@@ -1,4 +1,4 @@
-package ecs
+package deployment
 
 import (
 	"context"
@@ -15,31 +15,56 @@ import (
 type ServiceContext struct {
 	State     ServiceState
 	Def       ServiceDefinition
-	awsClient AwsEcsClient
-	Status    ServiceDeploymentStatus
+	AwsClient AwsEcsClient
+	Status    DeploymentStatus
+	Details   DeploymentDetails
 }
 
-type ServiceDeploymentStatus string
+type ServiceState interface {
+	UpdateState(context.Context, *ServiceContext) ServiceState
+}
 
-const (
-	ServiceDeploymentStatusPending    ServiceDeploymentStatus = "Pending"
-	ServiceDeploymentStatusInProgress                         = "InProgress"
-	ServiceDeploymentStatusSuccess                            = "Done"
-	ServiceDeploymentStatusFailure                            = "Failure"
-)
+type ServiceDefinition struct {
+	FullName    string
+	GenericName string
+	Cluster     string
+}
+
+type DeploymentDetails struct {
+	TaskDefRevision string
+	TaskArn         string
+}
 
 func NewServiceContext(serviceName string, clusterName string, awsClient *awsECS.Client) *ServiceContext {
 	gConf := config.GetConfig()
+	var state ServiceState = &SuccessState{}
+
+	if gConf.Infra.Services[serviceName].Forever {
+		state = &UpdateServiceState{Next: &SuccessState{}}
+	}
+	if gConf.Infra.Services[serviceName].Migrations {
+		state = &RunDBMigrationsState{Next: &WaitTaskCompletedState{Next: state}}
+	}
+	state = &RegisterTaskDefinitionState{Next: state}
+
 	return &ServiceContext{
-		State: &RegisterTaskDefinitionState{},
+		State: state,
 		Def: ServiceDefinition{
 			FullName:    gConf.Infra.Clusters[clusterName].ServicesPrefix + serviceName,
 			Cluster:     clusterName,
 			GenericName: serviceName, // name without system prefix
 		},
-		awsClient: awsClient,
-		Status:    ServiceDeploymentStatusPending,
+		AwsClient: awsClient,
+		Status:    DeploymentStatusPending,
 	}
+}
+
+func (sc *ServiceContext) GetName() string {
+	return sc.Def.GenericName
+}
+
+func (sc *ServiceContext) GetStatus() DeploymentStatus {
+	return sc.Status
 }
 
 func (sc *ServiceContext) Execute(ctx context.Context) {
@@ -56,27 +81,27 @@ func (sc *ServiceContext) Execute(ctx context.Context) {
 		sc.State = &FailureState{
 			ReasonErr: ctx.Err(),
 		}
-		sc.Status = ServiceDeploymentStatusFailure
+		sc.Status = DeploymentStatusFailure
 		break
 	}
 	return
 }
 
 func (sc *ServiceContext) execute(ctx context.Context, done chan struct{}) {
-	sc.Status = ServiceDeploymentStatusInProgress
+	sc.Status = DeploymentStatusInProgress
 UpdateStateLoop:
 	for {
 		switch sc.State.(type) {
 		case *SuccessState:
 			log.Debugf("Service in success state. Terminating.")
-			sc.Status = ServiceDeploymentStatusSuccess
+			sc.Status = DeploymentStatusSuccess
 			break UpdateStateLoop
 		case *FailureState:
 			log.Debugf("Service in failure state. Terminating.")
-			sc.Status = ServiceDeploymentStatusFailure
+			sc.Status = DeploymentStatusFailure
 			break UpdateStateLoop
 		default:
-			sc.State.UpdateState(ctx, sc)
+			sc.State = sc.State.UpdateState(ctx, sc)
 			break
 		}
 
@@ -84,34 +109,24 @@ UpdateStateLoop:
 	close(done)
 }
 
-type ServiceState interface {
-	UpdateState(context.Context, *ServiceContext)
-}
-
-type ServiceDefinition struct {
-	FullName    string
-	GenericName string
-	Cluster     string
-}
-
 type RegisterTaskDefinitionState struct {
+	Next ServiceState
 }
 
-func (s *RegisterTaskDefinitionState) UpdateState(ctx context.Context, c *ServiceContext) {
+func (s *RegisterTaskDefinitionState) UpdateState(ctx context.Context, c *ServiceContext) ServiceState {
 	log.Debugf("Started update state for RegisterTaskDefinitionState of service: %s", c.Def.FullName)
 	globalConf := config.GetConfig()
 	rCtx, cancel := context.WithTimeout(ctx, time.Duration(globalConf.HttpRequestTimeout)*time.Second)
 	defer cancel()
-	outputDescribe, err := c.awsClient.DescribeTaskDefinition(rCtx, &awsECS.DescribeTaskDefinitionInput{
+	outputDescribe, err := c.AwsClient.DescribeTaskDefinition(rCtx, &awsECS.DescribeTaskDefinitionInput{
 		TaskDefinition: &c.Def.FullName,
 		Include:        []awsECSTypes.TaskDefinitionField{awsECSTypes.TaskDefinitionFieldTags},
 	})
 	if err != nil {
 		log.Errorf("Errors occurred during describing task definition for service %s. Error: %s", c.Def.FullName, err)
-		c.State = &FailureState{
+		return &FailureState{
 			ReasonErr: err,
 		}
-		return
 	}
 
 	toUpdate := globalConf.Infra.Services[c.Def.GenericName].ContainerName
@@ -144,46 +159,33 @@ func (s *RegisterTaskDefinitionState) UpdateState(ctx context.Context, c *Servic
 	}
 	rCtx, cancel2 := context.WithTimeout(ctx, time.Duration(globalConf.HttpRequestTimeout)*time.Second)
 	defer cancel2()
-	outputReg, err := c.awsClient.RegisterTaskDefinition(rCtx, registerTaskDefInput)
+	outputReg, err := c.AwsClient.RegisterTaskDefinition(rCtx, registerTaskDefInput)
 	if err != nil {
 		log.Errorf("Errors occurred during describing task definition for service %s. Error: %s", c.Def.FullName, err)
-		c.State = &FailureState{
+		return &FailureState{
 			ReasonErr: err,
 		}
-		return
 	}
 	log.Debugf("Registed new revision for service: %s:%d", c.Def.FullName, outputReg.TaskDefinition.Revision)
 
 	tdRevision := c.Def.FullName + ":" + strconv.FormatInt(int64(outputReg.TaskDefinition.Revision), 10)
+	c.Details.TaskDefRevision = tdRevision
 
-	if globalConf.Infra.Services[c.Def.GenericName].Migrations {
-		c.State = &RunDBMigrationsState{
-			TaskDefRevision: tdRevision,
-		}
-		return
-	}
-	if globalConf.Infra.Services[c.Def.GenericName].Forever {
-		c.State = &UpdateServiceState{
-			TaskDefRevision: tdRevision,
-		}
-	} else {
-		c.State = &SuccessState{}
-	}
-
+	return s.Next
 }
 
 type RunDBMigrationsState struct {
-	TaskDefRevision string
+	Next ServiceState
 }
 
-func (s *RunDBMigrationsState) UpdateState(ctx context.Context, c *ServiceContext) {
+func (s *RunDBMigrationsState) UpdateState(ctx context.Context, c *ServiceContext) ServiceState {
 	gConf := config.GetConfig()
 	startedBy := "ecs-deployer"
 	containerName := gConf.Infra.Services[c.Def.GenericName].ContainerName
 	count := int32(1)
 	rCtx, cancel := context.WithTimeout(ctx, time.Duration(gConf.HttpRequestTimeout)*time.Second)
 	defer cancel()
-	output, err := c.awsClient.RunTask(rCtx, &awsECS.RunTaskInput{
+	output, err := c.AwsClient.RunTask(rCtx, &awsECS.RunTaskInput{
 		Cluster:              &c.Def.Cluster,
 		TaskDefinition:       &c.Def.FullName,
 		Count:                &count,
@@ -211,57 +213,49 @@ func (s *RunDBMigrationsState) UpdateState(ctx context.Context, c *ServiceContex
 
 	if err != nil {
 		log.Errorf("Errors occurred during running db migrations for service %s. Error: %s", c.Def.FullName, err)
-		c.State = &FailureState{
+		return &FailureState{
 			ReasonErr: err,
 		}
-		return
 	}
 	if len(output.Tasks) == 0 {
 		log.Errorf("No data about created db migrations task for service %s", c.Def.FullName)
-		c.State = &FailureState{
+		return &FailureState{
 			ReasonErr: errors.New("ecs_task_no_data"),
 		}
-		return
 	}
 	log.Debugf("DB migration were run for service: %s. Task arn: %s", c.Def.FullName, *output.Tasks[0].TaskArn)
+	c.Details.TaskArn = *output.Tasks[0].TaskArn
 
-	c.State = &WaitTaskCompletedState{
-		TaskDefRevision: s.TaskDefRevision,
-		TaskArn:         *output.Tasks[0].TaskArn,
-		WaitDelay:       gConf.ECSStates.Validation.InitialDelay,
-	}
+	return s.Next
 }
 
 type WaitTaskCompletedState struct {
-	TaskDefRevision string
-	TaskArn         string
-	WaitDelay       int
+	WaitDelay int
+	Next      ServiceState
 }
 
-func (s *WaitTaskCompletedState) UpdateState(ctx context.Context, c *ServiceContext) {
+func (s *WaitTaskCompletedState) UpdateState(ctx context.Context, c *ServiceContext) ServiceState {
 	log.Debugf("Checking is db migrations task completed for service %s. First sleep for %v", c.Def.FullName, s.WaitDelay)
 	time.Sleep(time.Duration(s.WaitDelay) * time.Second)
 
 	gConf := config.GetConfig()
 	rCtx, cancel := context.WithTimeout(ctx, time.Duration(gConf.HttpRequestTimeout)*time.Second)
 	defer cancel()
-	output, err := c.awsClient.DescribeTasks(rCtx, &awsECS.DescribeTasksInput{
+	output, err := c.AwsClient.DescribeTasks(rCtx, &awsECS.DescribeTasksInput{
 		Cluster: &c.Def.Cluster,
-		Tasks:   []string{s.TaskArn},
+		Tasks:   []string{c.Details.TaskArn},
 	})
 	if err != nil {
 		log.Debug("errors occurred: ", err)
-		c.State = &FailureState{
+		return &FailureState{
 			ReasonErr: err,
 		}
-		return
 	}
 	if len(output.Tasks) == 0 {
 		log.Errorf("No data about created db migrations task for service %s", c.Def.FullName)
-		c.State = &FailureState{
+		return &FailureState{
 			ReasonErr: errors.New("ecs_task_no_data"),
 		}
-		return
 	}
 	if *output.Tasks[0].LastStatus != "STOPPED" {
 		// retry current state
@@ -270,7 +264,7 @@ func (s *WaitTaskCompletedState) UpdateState(ctx context.Context, c *ServiceCont
 			delay = gConf.ECSStates.Validation.MinDelay
 		}
 		s.WaitDelay = delay
-		return
+		return s
 	}
 	var containerInfo *awsECSTypes.Container
 	for _, container := range output.Tasks[0].Containers {
@@ -280,82 +274,67 @@ func (s *WaitTaskCompletedState) UpdateState(ctx context.Context, c *ServiceCont
 	}
 	if containerInfo == nil {
 		log.Errorf("There is no required container in db migrations task for service %s", c.Def.FullName)
-		c.State = &FailureState{
+		return &FailureState{
 			ReasonErr: errors.New("ecs_task_no_container"),
 		}
-		return
 	}
 	// happens when task failed to start
 	if containerInfo.ExitCode == nil {
 		log.Errorf("db migrations task failed for service %s", c.Def.FullName)
-		c.State = &FailureState{
+		return &FailureState{
 			ReasonErr: errors.New("ecs_task_failed"),
 		}
-		return
 	}
 	if *containerInfo.ExitCode != 0 {
 		log.Errorf("db migrations task failed for service %s", c.Def.FullName)
-		c.State = &FailureState{
+		return &FailureState{
 			ReasonErr: errors.New("ecs_task_failed"),
 		}
-		return
 	}
 
 	log.Debugf("db migrations task completed for service %s", c.Def.FullName)
-	if gConf.Infra.Services[c.Def.GenericName].Forever {
-		c.State = &UpdateServiceState{
-			TaskDefRevision: s.TaskDefRevision,
-		}
-	} else {
-		c.State = &SuccessState{}
-	}
+	return s.Next
 }
 
 type UpdateServiceState struct {
-	TaskDefRevision string
+	Next ServiceState
 }
 
-func (s *UpdateServiceState) UpdateState(ctx context.Context, c *ServiceContext) {
-	log.Debugf("Here is the task definition revision: %s", s.TaskDefRevision)
+func (s *SuccessState) SetDetails(details DeploymentDetails) {}
+
+func (s *UpdateServiceState) UpdateState(ctx context.Context, c *ServiceContext) ServiceState {
+	log.Debugf("Here is the task definition revision: %s", c.Details.TaskDefRevision)
 	gConf := config.GetConfig()
 	rCtx, cancel := context.WithTimeout(ctx, time.Duration(gConf.HttpRequestTimeout)*time.Second)
 	defer cancel()
-	_, err := c.awsClient.UpdateService(rCtx, &awsECS.UpdateServiceInput{
+	_, err := c.AwsClient.UpdateService(rCtx, &awsECS.UpdateServiceInput{
 		Cluster:        &c.Def.Cluster,
 		Service:        &c.Def.FullName,
-		TaskDefinition: &s.TaskDefRevision,
+		TaskDefinition: &c.Details.TaskDefRevision,
 	})
 	if err != nil {
 		log.Errorf("Errors occurred during updating service %s. Error: %s", c.Def.FullName, err)
-		c.State = &FailureState{
+		return &FailureState{
 			ReasonErr: err,
 		}
-		return
 	}
 	log.Debugf("Update of service has been initialized: %s", c.Def.FullName)
 
-	c.State = &SuccessState{}
+	return s.Next
 }
 
 type FailureState struct {
 	ReasonErr error
 }
 
-func (s *FailureState) UpdateState(ctx context.Context, c *ServiceContext) {
+func (s *FailureState) UpdateState(ctx context.Context, c *ServiceContext) ServiceState {
 	log.Debugf("Invoked UpdateState for FailureState. Nothing to do")
+	return nil
 }
 
-type SuccessState struct {
-}
+type SuccessState struct{}
 
-func (s *SuccessState) UpdateState(ctx context.Context, c *ServiceContext) {
+func (s *SuccessState) UpdateState(ctx context.Context, c *ServiceContext) ServiceState {
 	log.Debugf("Invoked UpdateState for SuccessState. Nothing to do")
-}
-
-type AwsEcsClient interface {
-	RegisterTaskDefinition(context.Context, *awsECS.RegisterTaskDefinitionInput, ...func(*awsECS.Options)) (*awsECS.RegisterTaskDefinitionOutput, error)
-	DescribeTaskDefinition(context.Context, *awsECS.DescribeTaskDefinitionInput, ...func(*awsECS.Options)) (*awsECS.DescribeTaskDefinitionOutput, error)
-	UpdateService(context.Context, *awsECS.UpdateServiceInput, ...func(*awsECS.Options)) (*awsECS.UpdateServiceOutput, error)
-	RunTask(context.Context, *awsECS.RunTaskInput, ...func(*awsECS.Options)) (*awsECS.RunTaskOutput, error)
-	DescribeTasks(context.Context, *awsECS.DescribeTasksInput, ...func(*awsECS.Options)) (*awsECS.DescribeTasksOutput, error)
+	return nil
 }

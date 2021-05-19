@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"github.com/Optherium/ecs-deployer/config"
+	"github.com/Optherium/ecs-deployer/ecs/deployment"
 	awsECS "github.com/aws/aws-sdk-go-v2/service/ecs"
 	awsECSTypes "github.com/aws/aws-sdk-go-v2/service/ecs/types"
 	"sync"
@@ -15,14 +16,14 @@ func TestExecutionSuccess(t *testing.T) {
 	ctx := context.Background()
 	config.LoadConfig(ctx, "./assets_test/")
 	t.Log("Initializing")
-	srvCtx := &ServiceContext{
-		State: &RegisterTaskDefinitionState{},
-		Def: ServiceDefinition{
+	srvCtx := &deployment.ServiceContext{
+		State: &deployment.RegisterTaskDefinitionState{Next: &deployment.RunDBMigrationsState{Next: &deployment.WaitTaskCompletedState{Next: &deployment.UpdateServiceState{Next: &deployment.SuccessState{}}}}},
+		Def: deployment.ServiceDefinition{
 			FullName:    "fake-service-1",
 			Cluster:     "fake-cluster-1",
 			GenericName: "fake-service-1",
 		},
-		awsClient: NewMockBuilder().SetDescribeTaskDefinition(MockBuilderSetOptionSuccess).
+		AwsClient: NewMockBuilder().SetDescribeTaskDefinition(MockBuilderSetOptionSuccess).
 			SetDescribeTasks(MockBuilderSetOptionSuccess).SetRegisterTaskDefinition(MockBuilderSetOptionSuccess).
 			SetRunTask(MockBuilderSetOptionSuccess).SetUpdateService(MockBuilderSetOptionSuccess).GetMock(),
 	}
@@ -33,7 +34,7 @@ func TestExecutionSuccess(t *testing.T) {
 		wg.Done()
 	}()
 	wg.Wait()
-	_, ok := srvCtx.State.(*SuccessState)
+	_, ok := srvCtx.State.(*deployment.SuccessState)
 	if !ok {
 		t.Error("Service Context completed in the wrong state")
 	}
@@ -43,14 +44,14 @@ func TestExecutionError(t *testing.T) {
 	ctx := context.Background()
 	config.LoadConfig(ctx, "./assets_test/")
 	t.Log("Initializing")
-	srvCtx := &ServiceContext{
-		State: &RegisterTaskDefinitionState{},
-		Def: ServiceDefinition{
+	srvCtx := &deployment.ServiceContext{
+		State: &deployment.RegisterTaskDefinitionState{Next: &deployment.RunDBMigrationsState{Next: &deployment.WaitTaskCompletedState{Next: &deployment.UpdateServiceState{Next: &deployment.SuccessState{}}}}},
+		Def: deployment.ServiceDefinition{
 			FullName:    "fake-service-1",
 			Cluster:     "fake-cluster-1",
 			GenericName: "fake-service-1",
 		},
-		awsClient: NewMockBuilder().SetDescribeTaskDefinition(MockBuilderSetOptionError).
+		AwsClient: NewMockBuilder().SetDescribeTaskDefinition(MockBuilderSetOptionError).
 			SetDescribeTasks(MockBuilderSetOptionSuccess).SetRegisterTaskDefinition(MockBuilderSetOptionSuccess).
 			SetRunTask(MockBuilderSetOptionSuccess).SetUpdateService(MockBuilderSetOptionSuccess).GetMock(),
 	}
@@ -61,7 +62,7 @@ func TestExecutionError(t *testing.T) {
 		wg.Done()
 	}()
 	wg.Wait()
-	_, ok := srvCtx.State.(*FailureState)
+	_, ok := srvCtx.State.(*deployment.FailureState)
 	if !ok {
 		t.Error("Service Context completed in the wrong state")
 	}
@@ -72,14 +73,14 @@ func TestExecutionFailureInMigrationRun(t *testing.T) {
 	gConf := config.LoadConfig(ctx, "./assets_test/")
 
 	t.Log("Initializing")
-	srvCtx := &ServiceContext{
-		State: &RegisterTaskDefinitionState{},
-		Def: ServiceDefinition{
+	srvCtx := &deployment.ServiceContext{
+		State: &deployment.RegisterTaskDefinitionState{Next: &deployment.RunDBMigrationsState{Next: &deployment.WaitTaskCompletedState{Next: &deployment.UpdateServiceState{Next: &deployment.SuccessState{}}}}},
+		Def: deployment.ServiceDefinition{
 			FullName:    "fake-service-1",
 			Cluster:     "fake-cluster-1",
 			GenericName: "fake-service-1",
 		},
-		awsClient: NewMockBuilder().SetDescribeTaskDefinition(MockBuilderSetOptionSuccess).
+		AwsClient: NewMockBuilder().SetDescribeTaskDefinition(MockBuilderSetOptionSuccess).
 			SetDescribeTasks(MockBuilderSetOptionFailure).SetRegisterTaskDefinition(MockBuilderSetOptionSuccess).
 			SetRunTask(MockBuilderSetOptionSuccess).SetUpdateService(MockBuilderSetOptionSuccess).GetMock(),
 	}
@@ -92,7 +93,7 @@ func TestExecutionFailureInMigrationRun(t *testing.T) {
 		wg.Done()
 	}()
 	wg.Wait()
-	_, ok := srvCtx.State.(*FailureState)
+	_, ok := srvCtx.State.(*deployment.FailureState)
 	if !ok {
 		t.Error("Service Context completed in the wrong state")
 	}

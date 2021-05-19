@@ -5,13 +5,16 @@ mode: "ecs"
 ecr:
   channels-listener-service:
     imageTag: "testing"
-    newTag: "test6"
+    newTag: "test7"
 
 clusters:
   test-logging:
     services:
       channel-listener:
         imageTag: "23-t"
+    chaincodes:
+      kyc-cc:
+        version: "1.5.1"
 
 infra:
 

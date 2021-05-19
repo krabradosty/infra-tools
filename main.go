@@ -4,7 +4,7 @@ import (
 	"context"
 	"fmt"
 	"github.com/Optherium/ecs-deployer/config"
-	control "github.com/Optherium/ecs-deployer/ecs/control"
+	control "github.com/Optherium/ecs-deployer/control"
 	log "github.com/sirupsen/logrus"
 )
 
