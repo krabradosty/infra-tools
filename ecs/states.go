@@ -1,4 +1,4 @@
-package deployment
+package ecs
 
 import (
 	"context"
@@ -12,108 +12,23 @@ import (
 	"time"
 )
 
-type ServiceContext struct {
-	State     ServiceState
-	Def       ServiceDefinition
-	AwsClient AwsEcsClient
-	Status    DeploymentStatus
-	Details   DeploymentDetails
+type AwsEcsClient interface {
+	RegisterTaskDefinition(context.Context, *awsECS.RegisterTaskDefinitionInput, ...func(*awsECS.Options)) (*awsECS.RegisterTaskDefinitionOutput, error)
+	DescribeTaskDefinition(context.Context, *awsECS.DescribeTaskDefinitionInput, ...func(*awsECS.Options)) (*awsECS.DescribeTaskDefinitionOutput, error)
+	UpdateService(context.Context, *awsECS.UpdateServiceInput, ...func(*awsECS.Options)) (*awsECS.UpdateServiceOutput, error)
+	RunTask(context.Context, *awsECS.RunTaskInput, ...func(*awsECS.Options)) (*awsECS.RunTaskOutput, error)
+	DescribeTasks(context.Context, *awsECS.DescribeTasksInput, ...func(*awsECS.Options)) (*awsECS.DescribeTasksOutput, error)
 }
 
-type ServiceState interface {
-	UpdateState(context.Context, *ServiceContext) ServiceState
-}
-
-type ServiceDefinition struct {
-	FullName    string
-	GenericName string
-	Cluster     string
-}
-
-type DeploymentDetails struct {
-	TaskDefRevision string
-	TaskArn         string
-}
-
-func NewServiceContext(serviceName string, clusterName string, awsClient *awsECS.Client) *ServiceContext {
-	gConf := config.GetConfig()
-	var state ServiceState = &SuccessState{}
-
-	if gConf.Infra.Services[serviceName].Forever {
-		state = &UpdateServiceState{Next: &SuccessState{}}
-	}
-	if gConf.Infra.Services[serviceName].Migrations {
-		state = &RunDBMigrationsState{Next: &WaitTaskCompletedState{Next: state}}
-	}
-	state = &RegisterTaskDefinitionState{Next: state}
-
-	return &ServiceContext{
-		State: state,
-		Def: ServiceDefinition{
-			FullName:    gConf.Infra.Clusters[clusterName].ServicesPrefix + serviceName,
-			Cluster:     clusterName,
-			GenericName: serviceName, // name without system prefix
-		},
-		AwsClient: awsClient,
-		Status:    DeploymentStatusPending,
-	}
-}
-
-func (sc *ServiceContext) GetName() string {
-	return sc.Def.GenericName
-}
-
-func (sc *ServiceContext) GetStatus() DeploymentStatus {
-	return sc.Status
-}
-
-func (sc *ServiceContext) Execute(ctx context.Context) {
-	log.Debugf("Started execution for service %s of cluster %s", sc.Def.FullName, sc.Def.Cluster)
-	done := make(chan struct{})
-	go sc.execute(ctx, done)
-
-	select {
-	case <-done:
-		log.Debugf("Completed execution for service %s of cluster %s", sc.Def.FullName, sc.Def.Cluster)
-		break
-	case <-ctx.Done():
-		log.Errorf("Timeout of execution for service %s of cluster %s", sc.Def.FullName, sc.Def.Cluster)
-		sc.State = &FailureState{
-			ReasonErr: ctx.Err(),
-		}
-		sc.Status = DeploymentStatusFailure
-		break
-	}
-	return
-}
-
-func (sc *ServiceContext) execute(ctx context.Context, done chan struct{}) {
-	sc.Status = DeploymentStatusInProgress
-UpdateStateLoop:
-	for {
-		switch sc.State.(type) {
-		case *SuccessState:
-			log.Debugf("Service in success state. Terminating.")
-			sc.Status = DeploymentStatusSuccess
-			break UpdateStateLoop
-		case *FailureState:
-			log.Debugf("Service in failure state. Terminating.")
-			sc.Status = DeploymentStatusFailure
-			break UpdateStateLoop
-		default:
-			sc.State = sc.State.UpdateState(ctx, sc)
-			break
-		}
-
-	}
-	close(done)
+type DeploymentState interface {
+	UpdateState(context.Context, *DeploymentContext) DeploymentState
 }
 
 type RegisterTaskDefinitionState struct {
-	Next ServiceState
+	Next DeploymentState
 }
 
-func (s *RegisterTaskDefinitionState) UpdateState(ctx context.Context, c *ServiceContext) ServiceState {
+func (s *RegisterTaskDefinitionState) UpdateState(ctx context.Context, c *DeploymentContext) DeploymentState {
 	log.Debugf("Started update state for RegisterTaskDefinitionState of service: %s", c.Def.FullName)
 	globalConf := config.GetConfig()
 	rCtx, cancel := context.WithTimeout(ctx, time.Duration(globalConf.HttpRequestTimeout)*time.Second)
@@ -175,10 +90,10 @@ func (s *RegisterTaskDefinitionState) UpdateState(ctx context.Context, c *Servic
 }
 
 type RunDBMigrationsState struct {
-	Next ServiceState
+	Next DeploymentState
 }
 
-func (s *RunDBMigrationsState) UpdateState(ctx context.Context, c *ServiceContext) ServiceState {
+func (s *RunDBMigrationsState) UpdateState(ctx context.Context, c *DeploymentContext) DeploymentState {
 	gConf := config.GetConfig()
 	startedBy := "ecs-deployer"
 	containerName := gConf.Infra.Services[c.Def.GenericName].ContainerName
@@ -231,10 +146,10 @@ func (s *RunDBMigrationsState) UpdateState(ctx context.Context, c *ServiceContex
 
 type WaitTaskCompletedState struct {
 	WaitDelay int
-	Next      ServiceState
+	Next      DeploymentState
 }
 
-func (s *WaitTaskCompletedState) UpdateState(ctx context.Context, c *ServiceContext) ServiceState {
+func (s *WaitTaskCompletedState) UpdateState(ctx context.Context, c *DeploymentContext) DeploymentState {
 	log.Debugf("Checking is db migrations task completed for service %s. First sleep for %v", c.Def.FullName, s.WaitDelay)
 	time.Sleep(time.Duration(s.WaitDelay) * time.Second)
 
@@ -297,12 +212,12 @@ func (s *WaitTaskCompletedState) UpdateState(ctx context.Context, c *ServiceCont
 }
 
 type UpdateServiceState struct {
-	Next ServiceState
+	Next DeploymentState
 }
 
 func (s *SuccessState) SetDetails(details DeploymentDetails) {}
 
-func (s *UpdateServiceState) UpdateState(ctx context.Context, c *ServiceContext) ServiceState {
+func (s *UpdateServiceState) UpdateState(ctx context.Context, c *DeploymentContext) DeploymentState {
 	log.Debugf("Here is the task definition revision: %s", c.Details.TaskDefRevision)
 	gConf := config.GetConfig()
 	rCtx, cancel := context.WithTimeout(ctx, time.Duration(gConf.HttpRequestTimeout)*time.Second)
@@ -327,14 +242,14 @@ type FailureState struct {
 	ReasonErr error
 }
 
-func (s *FailureState) UpdateState(ctx context.Context, c *ServiceContext) ServiceState {
+func (s *FailureState) UpdateState(ctx context.Context, c *DeploymentContext) DeploymentState {
 	log.Debugf("Invoked UpdateState for FailureState. Nothing to do")
 	return nil
 }
 
 type SuccessState struct{}
 
-func (s *SuccessState) UpdateState(ctx context.Context, c *ServiceContext) ServiceState {
+func (s *SuccessState) UpdateState(ctx context.Context, c *DeploymentContext) DeploymentState {
 	log.Debugf("Invoked UpdateState for SuccessState. Nothing to do")
 	return nil
 }

@@ -4,7 +4,6 @@ import (
 	"context"
 	"errors"
 	"github.com/Optherium/ecs-deployer/config"
-	"github.com/Optherium/ecs-deployer/ecs/deployment"
 	awsECS "github.com/aws/aws-sdk-go-v2/service/ecs"
 	awsECSTypes "github.com/aws/aws-sdk-go-v2/service/ecs/types"
 	"sync"
@@ -16,9 +15,9 @@ func TestExecutionSuccess(t *testing.T) {
 	ctx := context.Background()
 	config.LoadConfig(ctx, "./assets_test/")
 	t.Log("Initializing")
-	srvCtx := &deployment.ServiceContext{
-		State: &deployment.RegisterTaskDefinitionState{Next: &deployment.RunDBMigrationsState{Next: &deployment.WaitTaskCompletedState{Next: &deployment.UpdateServiceState{Next: &deployment.SuccessState{}}}}},
-		Def: deployment.ServiceDefinition{
+	srvCtx := &DeploymentContext{
+		State: &RegisterTaskDefinitionState{Next: &RunDBMigrationsState{Next: &WaitTaskCompletedState{Next: &UpdateServiceState{Next: &SuccessState{}}}}},
+		Def: DeploymentDefinition{
 			FullName:    "fake-service-1",
 			Cluster:     "fake-cluster-1",
 			GenericName: "fake-service-1",
@@ -34,7 +33,7 @@ func TestExecutionSuccess(t *testing.T) {
 		wg.Done()
 	}()
 	wg.Wait()
-	_, ok := srvCtx.State.(*deployment.SuccessState)
+	_, ok := srvCtx.State.(*SuccessState)
 	if !ok {
 		t.Error("Service Context completed in the wrong state")
 	}
@@ -44,9 +43,9 @@ func TestExecutionError(t *testing.T) {
 	ctx := context.Background()
 	config.LoadConfig(ctx, "./assets_test/")
 	t.Log("Initializing")
-	srvCtx := &deployment.ServiceContext{
-		State: &deployment.RegisterTaskDefinitionState{Next: &deployment.RunDBMigrationsState{Next: &deployment.WaitTaskCompletedState{Next: &deployment.UpdateServiceState{Next: &deployment.SuccessState{}}}}},
-		Def: deployment.ServiceDefinition{
+	srvCtx := &DeploymentContext{
+		State: &RegisterTaskDefinitionState{Next: &RunDBMigrationsState{Next: &WaitTaskCompletedState{Next: &UpdateServiceState{Next: &SuccessState{}}}}},
+		Def: DeploymentDefinition{
 			FullName:    "fake-service-1",
 			Cluster:     "fake-cluster-1",
 			GenericName: "fake-service-1",
@@ -62,7 +61,7 @@ func TestExecutionError(t *testing.T) {
 		wg.Done()
 	}()
 	wg.Wait()
-	_, ok := srvCtx.State.(*deployment.FailureState)
+	_, ok := srvCtx.State.(*FailureState)
 	if !ok {
 		t.Error("Service Context completed in the wrong state")
 	}
@@ -73,9 +72,9 @@ func TestExecutionFailureInMigrationRun(t *testing.T) {
 	gConf := config.LoadConfig(ctx, "./assets_test/")
 
 	t.Log("Initializing")
-	srvCtx := &deployment.ServiceContext{
-		State: &deployment.RegisterTaskDefinitionState{Next: &deployment.RunDBMigrationsState{Next: &deployment.WaitTaskCompletedState{Next: &deployment.UpdateServiceState{Next: &deployment.SuccessState{}}}}},
-		Def: deployment.ServiceDefinition{
+	srvCtx := &DeploymentContext{
+		State: &RegisterTaskDefinitionState{Next: &RunDBMigrationsState{Next: &WaitTaskCompletedState{Next: &UpdateServiceState{Next: &SuccessState{}}}}},
+		Def: DeploymentDefinition{
 			FullName:    "fake-service-1",
 			Cluster:     "fake-cluster-1",
 			GenericName: "fake-service-1",
@@ -93,7 +92,7 @@ func TestExecutionFailureInMigrationRun(t *testing.T) {
 		wg.Done()
 	}()
 	wg.Wait()
-	_, ok := srvCtx.State.(*deployment.FailureState)
+	_, ok := srvCtx.State.(*FailureState)
 	if !ok {
 		t.Error("Service Context completed in the wrong state")
 	}

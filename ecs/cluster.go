@@ -5,7 +5,6 @@ import (
 	"encoding/json"
 	"errors"
 	"github.com/Optherium/ecs-deployer/config"
-	"github.com/Optherium/ecs-deployer/ecs/deployment"
 	"github.com/aws/aws-sdk-go-v2/aws"
 	awsConfig "github.com/aws/aws-sdk-go-v2/config"
 	awsECS "github.com/aws/aws-sdk-go-v2/service/ecs"
@@ -17,7 +16,7 @@ import (
 
 type ClusterDeployment struct {
 	Name        string
-	Deployments map[string]deployment.Deployment
+	Deployments map[string]*DeploymentContext
 	Status      ClusterDeploymentStatus
 	awsConf     *aws.Config
 }
@@ -34,7 +33,7 @@ const (
 func NewClusterDeployment(ctx context.Context, name string) (*ClusterDeployment, error) {
 	clDepl := &ClusterDeployment{
 		Name:        name,
-		Deployments: make(map[string]deployment.Deployment),
+		Deployments: make(map[string]*DeploymentContext),
 		Status:      ClusterDeploymentStatusPending,
 	}
 
@@ -56,7 +55,7 @@ func NewClusterDeployment(ctx context.Context, name string) (*ClusterDeployment,
 		return nil, errors.New("no_cluster")
 	}
 	for srvName := range clusterData.Services {
-		clDepl.Deployments[srvName] = deployment.NewServiceContext(srvName, name, ecsClient)
+		clDepl.Deployments[srvName] = NewServiceContext(srvName, name, ecsClient)
 	}
 	return clDepl, nil
 }
@@ -66,7 +65,7 @@ func (c *ClusterDeployment) Deploy(ctx context.Context) {
 	gConf := config.GetConfig()
 	for _, dep := range c.Deployments {
 		clusterWg.Add(1)
-		go func(d deployment.Deployment) {
+		go func(d *DeploymentContext) {
 			c, cancel := context.WithTimeout(ctx, time.Duration(gConf.ECSStates.UpdateTimeout)*time.Second)
 			defer cancel()
 			d.Execute(c)
@@ -107,7 +106,7 @@ func (c *ClusterDeployment) updateSrvVersionsConfig(ctx context.Context) error {
 	}
 
 	for _, dep := range c.Deployments {
-		if dep.GetStatus() == deployment.DeploymentStatusSuccess {
+		if dep.GetStatus() == DeploymentStatusSuccess {
 			imageName := globalConfig.Infra.Services[dep.GetName()].ImageName
 			newVersion := globalConfig.Clusters[c.Name].Services[dep.GetName()].ImageTag
 			versions[imageName] = newVersion
