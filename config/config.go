@@ -16,16 +16,22 @@ type GlobalConfig struct {
 	Clusters           map[string]*ClusterConfig `yaml:"clusters"`
 	Ecr                map[string]*EcrRepoConfig `yaml:"ecr"`
 	Infra              *InfraConfig              `yaml:"infra"`
-	ECSStates          *ECSStatesConfig          `yaml:"ecsStates"`
+	ECSStates          *StatesConfig             `yaml:"ecsStates"`
+	ChainStates        *StatesConfig             `yaml:"chainStates"`
 	ConfigName         string                    `yaml:"name"`
 	Region             string                    `yaml:"region"`
 	Mode               string                    `yaml:"mode"`
 	HttpRequestTimeout int                       `yaml:"httpRequestTimeout"`
+	ReportInterval     int                       `yaml:"reportInterval"`
 }
 
 type ClusterConfig struct {
-	Arn      string                    `yaml:"arn"`
-	Services map[string]*ServiceConfig `yaml:"services"`
+	Services   map[string]*ServiceConfig `yaml:"services"`
+	Chaincodes map[string]*ChainConfig   `yaml:"chaincodes"`
+}
+
+type ChainConfig struct {
+	Version string `yaml:"version"`
 }
 
 type ServiceConfig struct {
@@ -37,15 +43,19 @@ type EcrRepoConfig struct {
 }
 
 type InfraConfig struct {
-	Clusters map[string]*InfraClusterConfig `yaml:"clusters"`
-	Services map[string]*InfraServiceConfig `yaml:"services"`
+	Clusters   map[string]*InfraClusterConfig `yaml:"clusters"`
+	Services   map[string]*InfraServiceConfig `yaml:"services"`
+	Chaincodes map[string]*InfraChainConfig   `yaml:"chaincodes"`
 }
 
 type InfraClusterConfig struct {
-	ServicesPrefix string   `yaml:"servicesPrefix"`
-	Subnets        []string `yaml:"subnets"`
-	SecurityGroups []string `yaml:"securityGroups"`
-	SrvVersionsKey string   `yaml:"srvVersionsKey"`
+	ServicesPrefix     string   `yaml:"servicesPrefix"`
+	ChainPrefix        string   `yaml:"chainPrefix"`
+	ChainConfigName    string   `yaml:"chainConfigName"`
+	ChainCodebuildName string   `yaml:"chainCodebuildName"`
+	Subnets            []string `yaml:"subnets"`
+	SecurityGroups     []string `yaml:"securityGroups"`
+	ClusterVersionsKey string   `yaml:"clusterVersionsKey"`
 }
 
 type InfraServiceConfig struct {
@@ -56,12 +66,16 @@ type InfraServiceConfig struct {
 	Forever       bool   `yaml:"forever"`
 }
 
-type ECSStatesConfig struct {
-	Validation    *ECSStatesValidationConfig `yaml:"validation"`
-	UpdateTimeout int                        `yaml:"updateTimeout"`
+type InfraChainConfig struct {
+	RepoName string `yaml:"repoName"`
 }
 
-type ECSStatesValidationConfig struct {
+type StatesConfig struct {
+	Validation    *StatesValidationConfig `yaml:"validation"`
+	UpdateTimeout int                     `yaml:"updateTimeout"`
+}
+
+type StatesValidationConfig struct {
 	InitialDelay   int `yaml:"initialDelay"`
 	InitialDelayLb int `yaml:"initialDelayLb"`
 	MinDelay       int `yaml:"minDelay"`

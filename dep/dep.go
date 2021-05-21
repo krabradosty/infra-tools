@@ -7,6 +7,7 @@ import (
 	"github.com/Optherium/ecs-deployer/config"
 	"github.com/aws/aws-sdk-go-v2/aws"
 	awsConfig "github.com/aws/aws-sdk-go-v2/config"
+	awsCodeBuild "github.com/aws/aws-sdk-go-v2/service/codebuild"
 	awsECS "github.com/aws/aws-sdk-go-v2/service/ecs"
 	awsSSM "github.com/aws/aws-sdk-go-v2/service/ssm"
 	log "github.com/sirupsen/logrus"
@@ -14,47 +15,49 @@ import (
 	"time"
 )
 
-type ClusterDeployment struct {
-	Name        string
-	Deployments map[string]*DeploymentContext
-	Status      ClusterDeploymentStatus
-	awsConf     *aws.Config
+type ClusterDeploy struct {
+	Name           string
+	ServiceDeploys map[string]*DeployContext
+	ChainDeploys   map[string]*DeployContext
+	Status         ClusterDeployStatus
+	awsConf        *aws.Config
 }
 
-type DeploymentContext struct {
+type DeployContext struct {
 	Name    string
 	Cluster string
-	State   DeploymentState
-	Status  DeploymentStatus
+	State   DeployState
+	Status  DeployStatus
 }
 
-type DeploymentState interface {
-	UpdateState(context.Context) DeploymentState
+type DeployState interface {
+	UpdateState(context.Context) DeployState
 }
 
-type ClusterDeploymentStatus string
+type ClusterDeployStatus string
 
 const (
-	ClusterDeploymentStatusPending    ClusterDeploymentStatus = "Pending"
-	ClusterDeploymentStatusInProgress                         = "InProgress"
-	ClusterDeploymentStatusSuccess                            = "Done"
-	ClusterDeploymentStatusFailure                            = "Failure"
+	ClusterDeployStatusPending    ClusterDeployStatus = "Pending"
+	ClusterDeployStatusInProgress                     = "InProgress"
+	ClusterDeployStatusSuccess                        = "Done"
+	ClusterDeployStatusFailure                        = "Failure"
 )
 
-type DeploymentStatus string
+type DeployStatus string
 
 const (
-	DeploymentStatusPending    DeploymentStatus = "Pending"
-	DeploymentStatusInProgress                  = "InProgress"
-	DeploymentStatusSuccess                     = "Done"
-	DeploymentStatusFailure                     = "Failure"
+	DeployStatusPending    DeployStatus = "Pending"
+	DeployStatusInProgress              = "InProgress"
+	DeployStatusSuccess                 = "Done"
+	DeployStatusFailure                 = "Failure"
 )
 
-func NewClusterDeployment(ctx context.Context, name string) (*ClusterDeployment, error) {
-	clDepl := &ClusterDeployment{
-		Name:        name,
-		Deployments: make(map[string]*DeploymentContext),
-		Status:      ClusterDeploymentStatusPending,
+func NewClusterDeploy(ctx context.Context, name string) (*ClusterDeploy, error) {
+	clDepl := &ClusterDeploy{
+		Name:           name,
+		ServiceDeploys: make(map[string]*DeployContext),
+		ChainDeploys:   make(map[string]*DeployContext),
+		Status:         ClusterDeployStatusPending,
 	}
 
 	conf := config.GetConfig()
@@ -70,42 +73,63 @@ func NewClusterDeployment(ctx context.Context, name string) (*ClusterDeployment,
 		options.Region = conf.Region
 		// Note: standard retry is configured by default
 	})
+
+	codeBuildClient := awsCodeBuild.NewFromConfig(awsConf, func(options *awsCodeBuild.Options) {
+		options.Region = conf.Region
+		// Note: standard retry is configured by default
+	})
 	clusterData, ok := conf.Clusters[name]
 	if !ok {
 		return nil, errors.New("no_cluster")
 	}
+
 	for srvName := range clusterData.Services {
-		clDepl.Deployments[srvName] = NewECSContext(srvName, name, ecsClient)
+		clDepl.ServiceDeploys[srvName] = NewECSContext(srvName, name, ecsClient)
 	}
-	//TODO chaincode Contextes go here to deployment
+	for chainName := range clusterData.Chaincodes {
+		clDepl.ChainDeploys[chainName] = NewChainContext(chainName, name, codeBuildClient)
+	}
+
 	return clDepl, nil
 }
 
-func (c *ClusterDeployment) Deploy(ctx context.Context) {
+func (c *ClusterDeploy) Deploy(ctx context.Context) {
 	var clusterWg sync.WaitGroup
 	gConf := config.GetConfig()
-	for _, dep := range c.Deployments {
+
+	for _, dep := range c.ServiceDeploys {
 		clusterWg.Add(1)
-		go func(d *DeploymentContext) {
+		go func(d *DeployContext) {
 			c, cancel := context.WithTimeout(ctx, time.Duration(gConf.ECSStates.UpdateTimeout)*time.Second)
 			defer cancel()
 			d.Execute(c)
 			clusterWg.Done()
 		}(dep)
 	}
-	c.Status = ClusterDeploymentStatusInProgress
+
+	for _, dep := range c.ChainDeploys {
+		clusterWg.Add(1)
+		go func(d *DeployContext) {
+			c, cancel := context.WithTimeout(ctx, time.Duration(gConf.ChainStates.UpdateTimeout)*time.Second)
+			defer cancel()
+			d.Execute(c)
+			clusterWg.Done()
+		}(dep)
+	}
+
+	c.Status = ClusterDeployStatusInProgress
 	clusterWg.Wait()
 
-	err := c.updateSrvVersionsConfig(ctx)
+	err := c.updateDeploymentVersionsConfig(ctx)
 	if err != nil {
-		log.Errorln("fail to update services versions config: ", err)
-		c.Status = ClusterDeploymentStatusFailure
+		log.Errorln("fail to update deployment versions config: ", err)
+		c.Status = ClusterDeployStatusFailure
 	} else {
-		c.Status = ClusterDeploymentStatusSuccess
+		c.Status = ClusterDeployStatusSuccess
 	}
 }
 
-func (c *ClusterDeployment) updateSrvVersionsConfig(ctx context.Context) error {
+func (c *ClusterDeploy) updateDeploymentVersionsConfig(ctx context.Context) error {
 	globalConfig := config.GetConfig()
 	ssmClient := awsSSM.NewFromConfig(*c.awsConf, func(options *awsSSM.Options) {
 		options.Region = globalConfig.Region
@@ -115,7 +139,7 @@ func (c *ClusterDeployment) updateSrvVersionsConfig(ctx context.Context) error {
 	defer cancel()
 
 	out, err := ssmClient.GetParameter(rCtx, &awsSSM.GetParameterInput{
-		Name: &globalConfig.Infra.Clusters[c.Name].SrvVersionsKey,
+		Name: &globalConfig.Infra.Clusters[c.Name].ClusterVersionsKey,
 	})
 	if err != nil {
 		return err
@@ -126,13 +150,22 @@ func (c *ClusterDeployment) updateSrvVersionsConfig(ctx context.Context) error {
 		return err
 	}
 
-	for _, dep := range c.Deployments {
-		if dep.GetStatus() == DeploymentStatusSuccess {
+	for _, dep := range c.ServiceDeploys {
+		if dep.GetStatus() == DeployStatusSuccess {
 			imageName := globalConfig.Infra.Services[dep.GetName()].ImageName
 			newVersion := globalConfig.Clusters[c.Name].Services[dep.GetName()].ImageTag
 			versions[imageName] = newVersion
 		}
 	}
+
+	for _, dep := range c.ChainDeploys {
+		if dep.GetStatus() == DeployStatusSuccess {
+			imageName := globalConfig.Infra.Chaincodes[dep.GetName()].RepoName
+			newVersion := globalConfig.Clusters[c.Name].Chaincodes[dep.GetName()].Version
+			versions[imageName] = newVersion
+		}
+	}
+
 	b, err := json.Marshal(versions)
 	if err != nil {
 		return err
@@ -142,7 +175,7 @@ func (c *ClusterDeployment) updateSrvVersionsConfig(ctx context.Context) error {
 	rCtx, cancel = context.WithTimeout(ctx, time.Duration(globalConfig.HttpRequestTimeout)*time.Second)
 	defer cancel()
 	_, err = ssmClient.PutParameter(rCtx, &awsSSM.PutParameterInput{
-		Name:      &globalConfig.Infra.Clusters[c.Name].SrvVersionsKey,
+		Name:      &globalConfig.Infra.Clusters[c.Name].ClusterVersionsKey,
 		Value:     &updatedVersions,
 		Overwrite: true,
 	})
@@ -153,15 +186,15 @@ func (c *ClusterDeployment) updateSrvVersionsConfig(ctx context.Context) error {
 	return nil
 }
 
-func (dc *DeploymentContext) GetName() string {
+func (dc *DeployContext) GetName() string {
 	return dc.Name
 }
 
-func (dc *DeploymentContext) GetStatus() DeploymentStatus {
+func (dc *DeployContext) GetStatus() DeployStatus {
 	return dc.Status
 }
 
-func (dc *DeploymentContext) Execute(ctx context.Context) {
+func (dc *DeployContext) Execute(ctx context.Context) {
 	log.Debugf("Started execution for deployment %s of cluster %s", dc.Name, dc.Cluster)
 	done := make(chan struct{})
 	go execute(ctx, dc, done)
@@ -172,24 +205,32 @@ func (dc *DeploymentContext) Execute(ctx context.Context) {
 		break
 	case <-ctx.Done():
 		log.Errorf("Timeout of execution for deploment %s of cluster %s: %v", dc.Name, dc.Cluster, ctx.Err())
-		dc.Status = DeploymentStatusFailure
+		dc.Status = DeployStatusFailure
 		break
 	}
 	return
 }
 
-func execute(ctx context.Context, sc *DeploymentContext, done chan struct{}) {
-	sc.Status = DeploymentStatusInProgress
+func execute(ctx context.Context, sc *DeployContext, done chan struct{}) {
+	sc.Status = DeployStatusInProgress
 UpdateStateLoop:
 	for {
 		switch sc.State.(type) {
-		case *SuccessState:
+		case *ServiceSuccessState:
 			log.Debugf("Service in success state. Terminating.")
-			sc.Status = DeploymentStatusSuccess
+			sc.Status = DeployStatusSuccess
 			break UpdateStateLoop
-		case *FailureState:
+		case *ChainSuccessState:
+			log.Debugf("Chaincode in success state. Terminating.")
+			sc.Status = DeployStatusSuccess
+			break UpdateStateLoop
+		case *ServiceFailureState:
 			log.Debugf("Service in failure state. Terminating.")
-			sc.Status = DeploymentStatusFailure
+			sc.Status = DeployStatusFailure
+			break UpdateStateLoop
+		case *ChainFailureState:
+			log.Debugf("Chaincpde in failure state. Terminating.")
+			sc.Status = DeployStatusFailure
 			break UpdateStateLoop
 		default:
 			sc.State = sc.State.UpdateState(ctx)

@@ -6,15 +6,16 @@ import (
 	"github.com/Optherium/ecs-deployer/dep"
 	log "github.com/sirupsen/logrus"
 	"sync"
+	"time"
 )
 
 type ClusterControl struct {
-	Clusters map[string]*dep.ClusterDeployment
+	Clusters map[string]*dep.ClusterDeploy
 }
 
 func NewClusterControl() *ClusterControl {
 	return &ClusterControl{
-		Clusters: make(map[string]*dep.ClusterDeployment),
+		Clusters: make(map[string]*dep.ClusterDeploy),
 	}
 }
 
@@ -27,10 +28,10 @@ func (control *ClusterControl) Start(ctx context.Context) string {
 
 	var wg sync.WaitGroup
 	for _, v := range clusterNames {
-		deployment, err := dep.NewClusterDeployment(ctx, v)
+		deployment, err := dep.NewClusterDeploy(ctx, v)
 		if err != nil {
 			log.Errorf("Errors occurred during initialization deployment for cluster %s. Error: %s", v, err)
-			deployment.Status = dep.ClusterDeploymentStatusFailure
+			deployment.Status = dep.ClusterDeployStatusFailure
 			continue
 		}
 		wg.Add(1)
@@ -40,7 +41,24 @@ func (control *ClusterControl) Start(ctx context.Context) string {
 		}()
 		control.Clusters[v] = deployment
 	}
+
+	reportDone := make(chan struct{})
+	go func() {
+		t := time.NewTicker(time.Duration(gConf.ReportInterval) * time.Second)
+		defer t.Stop()
+		for {
+			select {
+			case <-t.C:
+				log.Infoln("Intermediate report:\n", control.BuildReport())
+				break
+			case <-reportDone:
+				return
+			}
+		}
+	}()
+
 	wg.Wait()
+	close(reportDone)
 
 	return control.BuildReport()
 }
@@ -49,8 +67,11 @@ func (control *ClusterControl) BuildReport() string {
 	var report string
 	for cName, cluster := range control.Clusters {
 		report += "\t\tCluster: " + cName + ": " + string(cluster.Status) + "\n"
-		for _, service := range cluster.Deployments {
+		for _, service := range cluster.ServiceDeploys {
 			report += "\t" + service.GetName() + ": " + string(service.GetStatus()) + "\n"
+		}
+		for _, chain := range cluster.ChainDeploys {
+			report += "\t" + chain.GetName() + ": " + string(chain.GetStatus()) + "\n"
 		}
 	}
 	return report

@@ -1,6 +1,7 @@
 name: "Release 1.2.1"
 region: "eu-west-1"
-httpRequestTimeout: 10 # seconds
+reportInterval: 10 # seconds
+httpRequestTimeout: 10
 mode: "ecs"
 ecr:
   channels-listener-service:
@@ -20,13 +21,19 @@ infra:
 
   clusters:
     test-logging:
+      chainPrefix: "qa"
+      chainConfigName: "qa-cluster.json"
+      chainCodebuildName: "test-ecsDeployer"
       servicesPrefix: ""
       subnets:
         - "subnet-e28792ab"
       securityGroups:
         - "sg-07b3c57a6b63a0ccc"
-      srvVersionsKey: "test-msVersions"
+      clusterVersionsKey: "test-msVersions"
 
+  chaincodes:
+    kyc-cc:
+      repoName: "kyc-chaincode"
   services:
     channel-listener:
       containerName: "channel-listener"
@@ -38,6 +45,12 @@ infra:
 ecsStates:
   updateTimeout: 600 # seconds
   validation:
-    initialDelay: 90 # seconds
+    initialDelay: 90
     minDelay: 10
     initialDelayLB: 180
+
+chainStates:
+  updateTimeout: 700 # seconds
+  validation:
+    initialDelay: 60
+    minDelay: 30

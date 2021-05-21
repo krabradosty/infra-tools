@@ -13,13 +13,13 @@ import (
 )
 
 type ServiceStateContext struct {
-	Details   ServiceDeploymentDetails
+	Details   ServiceStateDetails
 	ECSClient AwsEcsClient
 	Name      string
 	Cluster   string
 }
 
-type ServiceDeploymentDetails struct {
+type ServiceStateDetails struct {
 	TaskDefRevision string
 	TaskArn         string
 }
@@ -32,25 +32,20 @@ type AwsEcsClient interface {
 	DescribeTasks(context.Context, *awsECS.DescribeTasksInput, ...func(*awsECS.Options)) (*awsECS.DescribeTasksOutput, error)
 }
 
-type ServiceDeploymentState interface {
-	DeploymentState
+type ServiceState interface {
+	DeployState
 	SetContext(*ServiceStateContext)
 }
 
-type RegisterTaskDefinitionState struct {
-	context *ServiceStateContext
-	Next    ServiceDeploymentState
-}
-
-func NewECSContext(serviceName string, clusterName string, awsClient *awsECS.Client) *DeploymentContext {
+func NewECSContext(serviceName string, clusterName string, awsClient AwsEcsClient) *DeployContext {
 	gConf := config.GetConfig()
-	var state ServiceDeploymentState = &SuccessState{}
+	var state ServiceState = &ServiceSuccessState{}
 	if gConf.Infra.Services[serviceName].Forever {
 		state = &UpdateServiceState{Next: state}
 	}
 
 	if gConf.Infra.Services[serviceName].Migrations {
-		state = &RunDBMigrationsState{Next: &WaitTaskCompletedState{Next: state}}
+		state = &RunDBMigrationsState{Next: &WaitTaskCompletedState{Next: state, WaitDelay: gConf.ECSStates.Validation.InitialDelay}}
 	}
 	state = &RegisterTaskDefinitionState{Next: state}
 
@@ -59,19 +54,24 @@ func NewECSContext(serviceName string, clusterName string, awsClient *awsECS.Cli
 		Name:      serviceName,
 		ECSClient: awsClient,
 	})
-	return &DeploymentContext{
+	return &DeployContext{
 		Cluster: clusterName,
 		Name:    serviceName,
 		State:   state,
-		Status:  DeploymentStatusPending,
+		Status:  DeployStatusPending,
 	}
+}
+
+type RegisterTaskDefinitionState struct {
+	context *ServiceStateContext
+	Next    ServiceState
 }
 
 func (s *RegisterTaskDefinitionState) SetContext(c *ServiceStateContext) {
 	s.context = c
 }
 
-func (s *RegisterTaskDefinitionState) UpdateState(ctx context.Context) DeploymentState {
+func (s *RegisterTaskDefinitionState) UpdateState(ctx context.Context) DeployState {
 	globalConf := config.GetConfig()
 	fullName := globalConf.Infra.Clusters[s.context.Cluster].ServicesPrefix + s.context.Name
 	log.Debugf("Started update state for RegisterTaskDefinitionState of service: %s", fullName)
@@ -84,7 +84,7 @@ func (s *RegisterTaskDefinitionState) UpdateState(ctx context.Context) Deploymen
 	})
 	if err != nil {
 		log.Errorf("Errors occurred during describing task definition for service %s. Error: %s", fullName, err)
-		return &FailureState{
+		return &ServiceFailureState{
 			ReasonErr: err,
 			context:   s.context,
 		}
@@ -123,7 +123,7 @@ func (s *RegisterTaskDefinitionState) UpdateState(ctx context.Context) Deploymen
 	outputReg, err := s.context.ECSClient.RegisterTaskDefinition(rCtx, registerTaskDefInput)
 	if err != nil {
 		log.Errorf("Errors occurred during describing task definition for service %s. Error: %s", fullName, err)
-		return &FailureState{
+		return &ServiceFailureState{
 			ReasonErr: err,
 			context:   s.context,
 		}
@@ -140,14 +140,14 @@ func (s *RegisterTaskDefinitionState) UpdateState(ctx context.Context) Deploymen
 
 type RunDBMigrationsState struct {
 	context *ServiceStateContext
-	Next    ServiceDeploymentState
+	Next    ServiceState
 }
 
 func (s *RunDBMigrationsState) SetContext(c *ServiceStateContext) {
 	s.context = c
 }
 
-func (s *RunDBMigrationsState) UpdateState(ctx context.Context) DeploymentState {
+func (s *RunDBMigrationsState) UpdateState(ctx context.Context) DeployState {
 	gConf := config.GetConfig()
 	fullName := gConf.Infra.Clusters[s.context.Cluster].ServicesPrefix + s.context.Name
 	startedBy := "ecs-deployer"
@@ -183,14 +183,14 @@ func (s *RunDBMigrationsState) UpdateState(ctx context.Context) DeploymentState 
 
 	if err != nil {
 		log.Errorf("Errors occurred during running db migrations for service %s. Error: %s", fullName, err)
-		return &FailureState{
+		return &ServiceFailureState{
 			ReasonErr: err,
 			context:   s.context,
 		}
 	}
 	if len(output.Tasks) == 0 {
 		log.Errorf("No data about created db migrations task for service %s", fullName)
-		return &FailureState{
+		return &ServiceFailureState{
 			ReasonErr: errors.New("ecs_task_no_data"),
 			context:   s.context,
 		}
@@ -206,14 +206,14 @@ func (s *RunDBMigrationsState) UpdateState(ctx context.Context) DeploymentState 
 type WaitTaskCompletedState struct {
 	WaitDelay int
 	context   *ServiceStateContext
-	Next      ServiceDeploymentState
+	Next      ServiceState
 }
 
 func (s *WaitTaskCompletedState) SetContext(c *ServiceStateContext) {
 	s.context = c
 }
 
-func (s *WaitTaskCompletedState) UpdateState(ctx context.Context) DeploymentState {
+func (s *WaitTaskCompletedState) UpdateState(ctx context.Context) DeployState {
 	gConf := config.GetConfig()
 	fullName := gConf.Infra.Clusters[s.context.Cluster].ServicesPrefix + s.context.Name
 	log.Debugf("Checking is db migrations task completed for service %s. First sleep for %v", fullName, s.WaitDelay)
@@ -227,14 +227,14 @@ func (s *WaitTaskCompletedState) UpdateState(ctx context.Context) DeploymentStat
 	})
 	if err != nil {
 		log.Debug("errors occurred: ", err)
-		return &FailureState{
+		return &ServiceFailureState{
 			ReasonErr: err,
 			context:   s.context,
 		}
 	}
 	if len(output.Tasks) == 0 {
 		log.Errorf("No data about created db migrations task for service %s", fullName)
-		return &FailureState{
+		return &ServiceFailureState{
 			ReasonErr: errors.New("ecs_task_no_data"),
 			context:   s.context,
 		}
@@ -256,7 +256,7 @@ func (s *WaitTaskCompletedState) UpdateState(ctx context.Context) DeploymentStat
 	}
 	if containerInfo == nil {
 		log.Errorf("There is no required container in db migrations task for service %s", fullName)
-		return &FailureState{
+		return &ServiceFailureState{
 			ReasonErr: errors.New("ecs_task_no_container"),
 			context:   s.context,
 		}
@@ -264,14 +264,14 @@ func (s *WaitTaskCompletedState) UpdateState(ctx context.Context) DeploymentStat
 	// happens when task failed to start
 	if containerInfo.ExitCode == nil {
 		log.Errorf("db migrations task failed for service %s", fullName)
-		return &FailureState{
+		return &ServiceFailureState{
 			ReasonErr: errors.New("ecs_task_failed"),
 			context:   s.context,
 		}
 	}
 	if *containerInfo.ExitCode != 0 {
 		log.Errorf("db migrations task failed for service %s", fullName)
-		return &FailureState{
+		return &ServiceFailureState{
 			ReasonErr: errors.New("ecs_task_failed"),
 			context:   s.context,
 		}
@@ -285,14 +285,14 @@ func (s *WaitTaskCompletedState) UpdateState(ctx context.Context) DeploymentStat
 
 type UpdateServiceState struct {
 	context *ServiceStateContext
-	Next    ServiceDeploymentState
+	Next    ServiceState
 }
 
 func (s *UpdateServiceState) SetContext(c *ServiceStateContext) {
 	s.context = c
 }
 
-func (s *UpdateServiceState) UpdateState(ctx context.Context) DeploymentState {
+func (s *UpdateServiceState) UpdateState(ctx context.Context) DeployState {
 	log.Debugf("Here is the task definition revision: %s", s.context.Details.TaskDefRevision)
 	gConf := config.GetConfig()
 	fullName := gConf.Infra.Clusters[s.context.Cluster].ServicesPrefix + s.context.Name
@@ -306,7 +306,7 @@ func (s *UpdateServiceState) UpdateState(ctx context.Context) DeploymentState {
 	})
 	if err != nil {
 		log.Errorf("Errors occurred during updating service %s. Error: %s", fullName, err)
-		return &FailureState{
+		return &ServiceFailureState{
 			ReasonErr: err,
 			context:   s.context,
 		}
@@ -318,29 +318,29 @@ func (s *UpdateServiceState) UpdateState(ctx context.Context) DeploymentState {
 	return n
 }
 
-type FailureState struct {
+type ServiceFailureState struct {
 	context   *ServiceStateContext
 	ReasonErr error
 }
 
-func (s *FailureState) SetContext(c *ServiceStateContext) {
+func (s *ServiceFailureState) SetContext(c *ServiceStateContext) {
 	s.context = c
 }
 
-func (s *FailureState) UpdateState(context.Context) DeploymentState {
-	log.Debugf("Invoked UpdateState for FailureState. Nothing to do")
+func (s *ServiceFailureState) UpdateState(context.Context) DeployState {
+	log.Debugf("Invoked UpdateState for ServiceFailureState. Nothing to do")
 	return nil
 }
 
-type SuccessState struct {
+type ServiceSuccessState struct {
 	context *ServiceStateContext
 }
 
-func (s *SuccessState) SetContext(c *ServiceStateContext) {
+func (s *ServiceSuccessState) SetContext(c *ServiceStateContext) {
 	s.context = c
 }
 
-func (s *SuccessState) UpdateState(context.Context) DeploymentState {
-	log.Debugf("Invoked UpdateState for SuccessState. Nothing to do")
+func (s *ServiceSuccessState) UpdateState(context.Context) DeployState {
+	log.Debugf("Invoked UpdateState for ServiceSuccessState. Nothing to do")
 	return nil
 }

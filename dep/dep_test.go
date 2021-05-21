@@ -20,10 +20,10 @@ func TestExecutionSuccess(t *testing.T) {
 		SetRunTask(MockBuilderSetOptionSuccess).SetUpdateService(MockBuilderSetOptionSuccess).GetMock()
 	sc := &ServiceStateContext{ECSClient: awsEcsClient, Name: "fake-service-1", Cluster: "fake-cluster-1"}
 	s := &RegisterTaskDefinitionState{
-		Next: &RunDBMigrationsState{Next: &WaitTaskCompletedState{Next: &UpdateServiceState{Next: &SuccessState{}}}},
+		Next: &RunDBMigrationsState{Next: &WaitTaskCompletedState{Next: &UpdateServiceState{Next: &ServiceSuccessState{}}}},
 	}
 	s.SetContext(sc)
-	srvCtx := &DeploymentContext{
+	srvCtx := &DeployContext{
 		State:   s,
 		Cluster: "fake-cluster-1",
 		Name:    "fake-service-1",
@@ -35,7 +35,7 @@ func TestExecutionSuccess(t *testing.T) {
 		wg.Done()
 	}()
 	wg.Wait()
-	_, ok := srvCtx.State.(*SuccessState)
+	_, ok := srvCtx.State.(*ServiceSuccessState)
 	if !ok {
 		t.Error("Service Context completed in the wrong state")
 	}
@@ -50,10 +50,10 @@ func TestExecutionError(t *testing.T) {
 		SetRunTask(MockBuilderSetOptionSuccess).SetUpdateService(MockBuilderSetOptionSuccess).GetMock()
 	sc := &ServiceStateContext{ECSClient: awsEcsClient, Name: "fake-service-1", Cluster: "fake-cluster-1"}
 	s := &RegisterTaskDefinitionState{
-		Next: &RunDBMigrationsState{Next: &WaitTaskCompletedState{Next: &UpdateServiceState{Next: &SuccessState{}}}},
+		Next: &RunDBMigrationsState{Next: &WaitTaskCompletedState{Next: &UpdateServiceState{Next: &ServiceSuccessState{}}}},
 	}
 	s.SetContext(sc)
-	srvCtx := &DeploymentContext{
+	srvCtx := &DeployContext{
 		State:   s,
 		Cluster: "fake-cluster-1",
 		Name:    "fake-service-1",
@@ -65,7 +65,7 @@ func TestExecutionError(t *testing.T) {
 		wg.Done()
 	}()
 	wg.Wait()
-	_, ok := srvCtx.State.(*FailureState)
+	_, ok := srvCtx.State.(*ServiceFailureState)
 	if !ok {
 		t.Error("Service Context completed in the wrong state")
 	}
@@ -82,10 +82,10 @@ func TestExecutionFailureInMigrationRun(t *testing.T) {
 	sc := &ServiceStateContext{ECSClient: awsEcsClient, Name: "fake-service-1", Cluster: "fake-cluster-1"}
 
 	s := &RegisterTaskDefinitionState{
-		Next: &RunDBMigrationsState{Next: &WaitTaskCompletedState{Next: &UpdateServiceState{Next: &SuccessState{}}}},
+		Next: &RunDBMigrationsState{Next: &WaitTaskCompletedState{Next: &UpdateServiceState{Next: &ServiceSuccessState{}}}},
 	}
 	s.SetContext(sc)
-	srvCtx := &DeploymentContext{
+	srvCtx := &DeployContext{
 		State:   s,
 		Cluster: "fake-cluster-1",
 		Name:    "fake-service-1",
@@ -99,7 +99,7 @@ func TestExecutionFailureInMigrationRun(t *testing.T) {
 		wg.Done()
 	}()
 	wg.Wait()
-	if srvCtx.Status != DeploymentStatusFailure {
+	if srvCtx.Status != DeployStatusFailure {
 		t.Error("Service Context completed with the wrong status")
 	}
 }
