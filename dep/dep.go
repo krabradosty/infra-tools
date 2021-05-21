@@ -1,4 +1,4 @@
-package ecs
+package dep
 
 import (
 	"context"
@@ -21,6 +21,17 @@ type ClusterDeployment struct {
 	awsConf     *aws.Config
 }
 
+type DeploymentContext struct {
+	Name    string
+	Cluster string
+	State   DeploymentState
+	Status  DeploymentStatus
+}
+
+type DeploymentState interface {
+	UpdateState(context.Context) DeploymentState
+}
+
 type ClusterDeploymentStatus string
 
 const (
@@ -28,6 +39,15 @@ const (
 	ClusterDeploymentStatusInProgress                         = "InProgress"
 	ClusterDeploymentStatusSuccess                            = "Done"
 	ClusterDeploymentStatusFailure                            = "Failure"
+)
+
+type DeploymentStatus string
+
+const (
+	DeploymentStatusPending    DeploymentStatus = "Pending"
+	DeploymentStatusInProgress                  = "InProgress"
+	DeploymentStatusSuccess                     = "Done"
+	DeploymentStatusFailure                     = "Failure"
 )
 
 func NewClusterDeployment(ctx context.Context, name string) (*ClusterDeployment, error) {
@@ -55,8 +75,9 @@ func NewClusterDeployment(ctx context.Context, name string) (*ClusterDeployment,
 		return nil, errors.New("no_cluster")
 	}
 	for srvName := range clusterData.Services {
-		clDepl.Deployments[srvName] = NewServiceContext(srvName, name, ecsClient)
+		clDepl.Deployments[srvName] = NewECSContext(srvName, name, ecsClient)
 	}
+	//TODO chaincode Contextes go here to deployment
 	return clDepl, nil
 }
 
@@ -130,4 +151,51 @@ func (c *ClusterDeployment) updateSrvVersionsConfig(ctx context.Context) error {
 	}
 
 	return nil
+}
+
+func (dc *DeploymentContext) GetName() string {
+	return dc.Name
+}
+
+func (dc *DeploymentContext) GetStatus() DeploymentStatus {
+	return dc.Status
+}
+
+func (dc *DeploymentContext) Execute(ctx context.Context) {
+	log.Debugf("Started execution for deployment %s of cluster %s", dc.Name, dc.Cluster)
+	done := make(chan struct{})
+	go execute(ctx, dc, done)
+
+	select {
+	case <-done:
+		log.Debugf("Completed execution for deployment %s of cluster %s", dc.Name, dc.Cluster)
+		break
+	case <-ctx.Done():
+		log.Errorf("Timeout of execution for deploment %s of cluster %s: %v", dc.Name, dc.Cluster, ctx.Err())
+		dc.Status = DeploymentStatusFailure
+		break
+	}
+	return
+}
+
+func execute(ctx context.Context, sc *DeploymentContext, done chan struct{}) {
+	sc.Status = DeploymentStatusInProgress
+UpdateStateLoop:
+	for {
+		switch sc.State.(type) {
+		case *SuccessState:
+			log.Debugf("Service in success state. Terminating.")
+			sc.Status = DeploymentStatusSuccess
+			break UpdateStateLoop
+		case *FailureState:
+			log.Debugf("Service in failure state. Terminating.")
+			sc.Status = DeploymentStatusFailure
+			break UpdateStateLoop
+		default:
+			sc.State = sc.State.UpdateState(ctx)
+			break
+		}
+
+	}
+	close(done)
 }

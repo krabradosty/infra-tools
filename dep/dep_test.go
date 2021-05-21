@@ -1,4 +1,4 @@
-package ecs
+package dep
 
 import (
 	"context"
@@ -15,16 +15,18 @@ func TestExecutionSuccess(t *testing.T) {
 	ctx := context.Background()
 	config.LoadConfig(ctx, "./assets_test/")
 	t.Log("Initializing")
+	awsEcsClient := NewMockBuilder().SetDescribeTaskDefinition(MockBuilderSetOptionSuccess).
+		SetDescribeTasks(MockBuilderSetOptionSuccess).SetRegisterTaskDefinition(MockBuilderSetOptionSuccess).
+		SetRunTask(MockBuilderSetOptionSuccess).SetUpdateService(MockBuilderSetOptionSuccess).GetMock()
+	sc := &ServiceStateContext{ECSClient: awsEcsClient, Name: "fake-service-1", Cluster: "fake-cluster-1"}
+	s := &RegisterTaskDefinitionState{
+		Next: &RunDBMigrationsState{Next: &WaitTaskCompletedState{Next: &UpdateServiceState{Next: &SuccessState{}}}},
+	}
+	s.SetContext(sc)
 	srvCtx := &DeploymentContext{
-		State: &RegisterTaskDefinitionState{Next: &RunDBMigrationsState{Next: &WaitTaskCompletedState{Next: &UpdateServiceState{Next: &SuccessState{}}}}},
-		Def: DeploymentDefinition{
-			FullName:    "fake-service-1",
-			Cluster:     "fake-cluster-1",
-			GenericName: "fake-service-1",
-		},
-		ECSClient: NewMockBuilder().SetDescribeTaskDefinition(MockBuilderSetOptionSuccess).
-			SetDescribeTasks(MockBuilderSetOptionSuccess).SetRegisterTaskDefinition(MockBuilderSetOptionSuccess).
-			SetRunTask(MockBuilderSetOptionSuccess).SetUpdateService(MockBuilderSetOptionSuccess).GetMock(),
+		State:   s,
+		Cluster: "fake-cluster-1",
+		Name:    "fake-service-1",
 	}
 	var wg sync.WaitGroup
 	wg.Add(1)
@@ -43,16 +45,18 @@ func TestExecutionError(t *testing.T) {
 	ctx := context.Background()
 	config.LoadConfig(ctx, "./assets_test/")
 	t.Log("Initializing")
+	awsEcsClient := NewMockBuilder().SetDescribeTaskDefinition(MockBuilderSetOptionError).
+		SetDescribeTasks(MockBuilderSetOptionSuccess).SetRegisterTaskDefinition(MockBuilderSetOptionSuccess).
+		SetRunTask(MockBuilderSetOptionSuccess).SetUpdateService(MockBuilderSetOptionSuccess).GetMock()
+	sc := &ServiceStateContext{ECSClient: awsEcsClient, Name: "fake-service-1", Cluster: "fake-cluster-1"}
+	s := &RegisterTaskDefinitionState{
+		Next: &RunDBMigrationsState{Next: &WaitTaskCompletedState{Next: &UpdateServiceState{Next: &SuccessState{}}}},
+	}
+	s.SetContext(sc)
 	srvCtx := &DeploymentContext{
-		State: &RegisterTaskDefinitionState{Next: &RunDBMigrationsState{Next: &WaitTaskCompletedState{Next: &UpdateServiceState{Next: &SuccessState{}}}}},
-		Def: DeploymentDefinition{
-			FullName:    "fake-service-1",
-			Cluster:     "fake-cluster-1",
-			GenericName: "fake-service-1",
-		},
-		ECSClient: NewMockBuilder().SetDescribeTaskDefinition(MockBuilderSetOptionError).
-			SetDescribeTasks(MockBuilderSetOptionSuccess).SetRegisterTaskDefinition(MockBuilderSetOptionSuccess).
-			SetRunTask(MockBuilderSetOptionSuccess).SetUpdateService(MockBuilderSetOptionSuccess).GetMock(),
+		State:   s,
+		Cluster: "fake-cluster-1",
+		Name:    "fake-service-1",
 	}
 	var wg sync.WaitGroup
 	wg.Add(1)
@@ -72,16 +76,19 @@ func TestExecutionFailureInMigrationRun(t *testing.T) {
 	gConf := config.LoadConfig(ctx, "./assets_test/")
 
 	t.Log("Initializing")
+	awsEcsClient := NewMockBuilder().SetDescribeTaskDefinition(MockBuilderSetOptionSuccess).
+		SetDescribeTasks(MockBuilderSetOptionFailure).SetRegisterTaskDefinition(MockBuilderSetOptionSuccess).
+		SetRunTask(MockBuilderSetOptionSuccess).SetUpdateService(MockBuilderSetOptionSuccess).GetMock()
+	sc := &ServiceStateContext{ECSClient: awsEcsClient, Name: "fake-service-1", Cluster: "fake-cluster-1"}
+
+	s := &RegisterTaskDefinitionState{
+		Next: &RunDBMigrationsState{Next: &WaitTaskCompletedState{Next: &UpdateServiceState{Next: &SuccessState{}}}},
+	}
+	s.SetContext(sc)
 	srvCtx := &DeploymentContext{
-		State: &RegisterTaskDefinitionState{Next: &RunDBMigrationsState{Next: &WaitTaskCompletedState{Next: &UpdateServiceState{Next: &SuccessState{}}}}},
-		Def: DeploymentDefinition{
-			FullName:    "fake-service-1",
-			Cluster:     "fake-cluster-1",
-			GenericName: "fake-service-1",
-		},
-		ECSClient: NewMockBuilder().SetDescribeTaskDefinition(MockBuilderSetOptionSuccess).
-			SetDescribeTasks(MockBuilderSetOptionFailure).SetRegisterTaskDefinition(MockBuilderSetOptionSuccess).
-			SetRunTask(MockBuilderSetOptionSuccess).SetUpdateService(MockBuilderSetOptionSuccess).GetMock(),
+		State:   s,
+		Cluster: "fake-cluster-1",
+		Name:    "fake-service-1",
 	}
 	ctx, cancel := context.WithTimeout(context.TODO(), time.Duration(gConf.ECSStates.UpdateTimeout)*time.Second)
 	defer cancel()
@@ -92,9 +99,8 @@ func TestExecutionFailureInMigrationRun(t *testing.T) {
 		wg.Done()
 	}()
 	wg.Wait()
-	_, ok := srvCtx.State.(*FailureState)
-	if !ok {
-		t.Error("Service Context completed in the wrong state")
+	if srvCtx.Status != DeploymentStatusFailure {
+		t.Error("Service Context completed with the wrong status")
 	}
 }
 
