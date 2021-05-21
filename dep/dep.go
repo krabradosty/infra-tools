@@ -152,17 +152,15 @@ func (c *ClusterDeploy) updateDeploymentVersionsConfig(ctx context.Context) erro
 
 	for _, dep := range c.ServiceDeploys {
 		if dep.GetStatus() == DeployStatusSuccess {
-			imageName := globalConfig.Infra.Services[dep.GetName()].ImageName
 			newVersion := globalConfig.Clusters[c.Name].Services[dep.GetName()].ImageTag
-			versions[imageName] = newVersion
+			versions[dep.GetName()] = newVersion
 		}
 	}
 
 	for _, dep := range c.ChainDeploys {
 		if dep.GetStatus() == DeployStatusSuccess {
-			imageName := globalConfig.Infra.Chaincodes[dep.GetName()].RepoName
 			newVersion := globalConfig.Clusters[c.Name].Chaincodes[dep.GetName()].Version
-			versions[imageName] = newVersion
+			versions[dep.GetName()] = newVersion
 		}
 	}
 
