@@ -60,7 +60,7 @@ func (s *RunBuildState) UpdateState(ctx context.Context) DeployState {
 	ccFabricId := "CHAINCODE_FABRIC_ID"
 	ccVersion := "CHAINCODE_VERSION"
 
-	ccFullName := gConf.Infra.Clusters[s.context.Cluster].ChainPrefix + "-" + s.context.Name
+	ccFullName := gConf.Infra.Clusters[s.context.Cluster].ChainPrefix + s.context.Name
 	envVars := []awsCodeBuildTypes.EnvironmentVariable{
 		{Type: "PLAINTEXT", Name: &ccConfigKey, Value: &gConf.Infra.Clusters[s.context.Cluster].ChainConfigName},
 		{Type: "PLAINTEXT", Name: &ccName, Value: &gConf.Infra.Chaincodes[s.context.Name].RepoName},

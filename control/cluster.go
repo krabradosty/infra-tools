@@ -66,7 +66,7 @@ func (control *ClusterControl) Start(ctx context.Context) string {
 func (control *ClusterControl) BuildReport() string {
 	var report string
 	for cName, cluster := range control.Clusters {
-		report += "\t\tCluster: " + cName + ": " + string(cluster.Status) + "\n"
+		report += "\n\t\tCluster: " + cName + ": " + string(cluster.Status) + "\n"
 		for _, service := range cluster.ServiceDeploys {
 			report += "\t" + service.GetName() + ": " + string(service.GetStatus()) + "\n"
 		}
