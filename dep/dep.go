@@ -164,7 +164,7 @@ func (c *ClusterDeploy) updateDeploymentVersionsConfig(ctx context.Context) erro
 		}
 	}
 
-	b, err := json.Marshal(versions)
+	b, err := json.MarshalIndent(versions, "", "\t")
 	if err != nil {
 		return err
 	}
