@@ -18,7 +18,7 @@ func TestExecutionSuccess(t *testing.T) {
 	awsEcsClient := NewMockBuilder().SetDescribeTaskDefinition(MockBuilderSetOptionSuccess).
 		SetDescribeTasks(MockBuilderSetOptionSuccess).SetRegisterTaskDefinition(MockBuilderSetOptionSuccess).
 		SetRunTask(MockBuilderSetOptionSuccess).SetUpdateService(MockBuilderSetOptionSuccess).GetMock()
-	sc := &ServiceStateContext{ECSClient: awsEcsClient, Name: "fake-service-1", Cluster: "fake-cluster-1"}
+	sc := &ServiceStateContext{ECSClient: awsEcsClient, ServiceKey: "fake-service-1", ServiceName: "fakeService", Cluster: "fake-cluster-1"}
 	s := &RegisterTaskDefinitionState{
 		Next: &RunDBMigrationsState{Next: &WaitTaskCompletedState{Next: &UpdateServiceState{Next: &ServiceSuccessState{}}}},
 	}
@@ -48,7 +48,7 @@ func TestExecutionError(t *testing.T) {
 	awsEcsClient := NewMockBuilder().SetDescribeTaskDefinition(MockBuilderSetOptionError).
 		SetDescribeTasks(MockBuilderSetOptionSuccess).SetRegisterTaskDefinition(MockBuilderSetOptionSuccess).
 		SetRunTask(MockBuilderSetOptionSuccess).SetUpdateService(MockBuilderSetOptionSuccess).GetMock()
-	sc := &ServiceStateContext{ECSClient: awsEcsClient, Name: "fake-service-1", Cluster: "fake-cluster-1"}
+	sc := &ServiceStateContext{ECSClient: awsEcsClient, ServiceKey: "fake-service-1", ServiceName: "fakeService", Cluster: "fake-cluster-1"}
 	s := &RegisterTaskDefinitionState{
 		Next: &RunDBMigrationsState{Next: &WaitTaskCompletedState{Next: &UpdateServiceState{Next: &ServiceSuccessState{}}}},
 	}
@@ -79,7 +79,7 @@ func TestExecutionFailureInMigrationRun(t *testing.T) {
 	awsEcsClient := NewMockBuilder().SetDescribeTaskDefinition(MockBuilderSetOptionSuccess).
 		SetDescribeTasks(MockBuilderSetOptionFailure).SetRegisterTaskDefinition(MockBuilderSetOptionSuccess).
 		SetRunTask(MockBuilderSetOptionSuccess).SetUpdateService(MockBuilderSetOptionSuccess).GetMock()
-	sc := &ServiceStateContext{ECSClient: awsEcsClient, Name: "fake-service-1", Cluster: "fake-cluster-1"}
+	sc := &ServiceStateContext{ECSClient: awsEcsClient, ServiceKey: "fake-service-1", ServiceName: "fakeService", Cluster: "fake-cluster-1"}
 
 	s := &RegisterTaskDefinitionState{
 		Next: &RunDBMigrationsState{Next: &WaitTaskCompletedState{Next: &UpdateServiceState{Next: &ServiceSuccessState{}}}},

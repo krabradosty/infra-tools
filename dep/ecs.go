@@ -13,10 +13,11 @@ import (
 )
 
 type ServiceStateContext struct {
-	Details   ServiceStateDetails
-	ECSClient AwsEcsClient
-	Name      string
-	Cluster   string
+	Details     ServiceStateDetails
+	ECSClient   AwsEcsClient
+	ServiceKey  string
+	ServiceName string
+	Cluster     string
 }
 
 type ServiceStateDetails struct {
@@ -37,26 +38,27 @@ type ServiceState interface {
 	SetContext(*ServiceStateContext)
 }
 
-func NewECSContext(serviceName string, clusterName string, awsClient AwsEcsClient) *DeployContext {
+func NewECSContext(serviceKey string, clusterName string, awsClient AwsEcsClient) *DeployContext {
 	gConf := config.GetConfig()
 	var state ServiceState = &ServiceSuccessState{}
-	if gConf.Infra.Services[serviceName].Forever {
+	if gConf.Infra.Services[serviceKey].Forever {
 		state = &UpdateServiceState{Next: state}
 	}
 
-	if gConf.Infra.Services[serviceName].Migrations {
+	if gConf.Infra.Services[serviceKey].Migrations {
 		state = &RunDBMigrationsState{Next: &WaitTaskCompletedState{Next: state, WaitDelay: gConf.ECSStates.Validation.InitialDelay}}
 	}
 	state = &RegisterTaskDefinitionState{Next: state}
 
 	state.SetContext(&ServiceStateContext{
-		Cluster:   clusterName,
-		Name:      serviceName,
-		ECSClient: awsClient,
+		Cluster:     clusterName,
+		ServiceKey:  serviceKey,
+		ServiceName: gConf.Infra.Services[serviceKey].Name,
+		ECSClient:   awsClient,
 	})
 	return &DeployContext{
 		Cluster: clusterName,
-		Name:    serviceName,
+		Name:    gConf.Infra.Services[serviceKey].Name,
 		State:   state,
 		Status:  DeployStatusPending,
 	}
@@ -73,7 +75,7 @@ func (s *RegisterTaskDefinitionState) SetContext(c *ServiceStateContext) {
 
 func (s *RegisterTaskDefinitionState) UpdateState(ctx context.Context) DeployState {
 	globalConf := config.GetConfig()
-	fullName := globalConf.Infra.Clusters[s.context.Cluster].ServicesPrefix + s.context.Name
+	fullName := globalConf.Infra.Clusters[s.context.Cluster].ServicesPrefix + s.context.ServiceName
 	log.Debugf("Started update state for RegisterTaskDefinitionState of service: %s", fullName)
 
 	rCtx, cancel := context.WithTimeout(ctx, time.Duration(globalConf.HttpRequestTimeout)*time.Second)
@@ -90,12 +92,12 @@ func (s *RegisterTaskDefinitionState) UpdateState(ctx context.Context) DeploySta
 		}
 	}
 
-	toUpdate := globalConf.Infra.Services[s.context.Name].ContainerName
+	toUpdate := globalConf.Infra.Services[s.context.ServiceKey].ContainerName
 	containers := make([]awsECSTypes.ContainerDefinition, len(outputDescribe.TaskDefinition.ContainerDefinitions))
 	for i, cont := range outputDescribe.TaskDefinition.ContainerDefinitions {
 		if *cont.Name == toUpdate {
 			split := strings.Split(*cont.Image, ":")
-			newImage := split[0] + ":" + globalConf.Clusters[s.context.Cluster].Services[s.context.Name].ImageTag
+			newImage := split[0] + ":" + globalConf.Clusters[s.context.Cluster].Services[s.context.ServiceKey].ImageTag
 			cont.Image = &newImage
 		}
 		containers[i] = cont
@@ -149,9 +151,9 @@ func (s *RunDBMigrationsState) SetContext(c *ServiceStateContext) {
 
 func (s *RunDBMigrationsState) UpdateState(ctx context.Context) DeployState {
 	gConf := config.GetConfig()
-	fullName := gConf.Infra.Clusters[s.context.Cluster].ServicesPrefix + s.context.Name
+	fullName := gConf.Infra.Clusters[s.context.Cluster].ServicesPrefix + s.context.ServiceName
 	startedBy := "ecs-deployer"
-	containerName := gConf.Infra.Services[s.context.Name].ContainerName
+	containerName := gConf.Infra.Services[s.context.ServiceKey].ContainerName
 	count := int32(1)
 	rCtx, cancel := context.WithTimeout(ctx, time.Duration(gConf.HttpRequestTimeout)*time.Second)
 	defer cancel()
@@ -215,7 +217,7 @@ func (s *WaitTaskCompletedState) SetContext(c *ServiceStateContext) {
 
 func (s *WaitTaskCompletedState) UpdateState(ctx context.Context) DeployState {
 	gConf := config.GetConfig()
-	fullName := gConf.Infra.Clusters[s.context.Cluster].ServicesPrefix + s.context.Name
+	fullName := gConf.Infra.Clusters[s.context.Cluster].ServicesPrefix + s.context.ServiceName
 	log.Debugf("Checking is db migrations task completed for service %s. First sleep for %v", fullName, s.WaitDelay)
 	time.Sleep(time.Duration(s.WaitDelay) * time.Second)
 
@@ -250,7 +252,7 @@ func (s *WaitTaskCompletedState) UpdateState(ctx context.Context) DeployState {
 	}
 	var containerInfo *awsECSTypes.Container
 	for _, container := range output.Tasks[0].Containers {
-		if *container.Name == gConf.Infra.Services[s.context.Name].ContainerName {
+		if *container.Name == gConf.Infra.Services[s.context.ServiceKey].ContainerName {
 			containerInfo = &container
 		}
 	}
@@ -295,7 +297,7 @@ func (s *UpdateServiceState) SetContext(c *ServiceStateContext) {
 func (s *UpdateServiceState) UpdateState(ctx context.Context) DeployState {
 	log.Debugf("Here is the task definition revision: %s", s.context.Details.TaskDefRevision)
 	gConf := config.GetConfig()
-	fullName := gConf.Infra.Clusters[s.context.Cluster].ServicesPrefix + s.context.Name
+	fullName := gConf.Infra.Clusters[s.context.Cluster].ServicesPrefix + s.context.ServiceName
 
 	rCtx, cancel := context.WithTimeout(ctx, time.Duration(gConf.HttpRequestTimeout)*time.Second)
 	defer cancel()

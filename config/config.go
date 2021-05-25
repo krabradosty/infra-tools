@@ -59,6 +59,7 @@ type InfraClusterConfig struct {
 }
 
 type InfraServiceConfig struct {
+	Name          string `yaml:"name"`
 	ContainerName string `yaml:"containerName"`
 	ImageName     string `yaml:"imageName"`
 	Migrations    bool   `yaml:"migrations"`

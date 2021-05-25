@@ -52,6 +52,7 @@ infra:
 
   services:
     channel-listener:
+      name: "channelListener"
       containerName: "channel-listener"
       imageName: "channels-listener-service"
       migrations: false

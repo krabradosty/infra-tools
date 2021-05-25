@@ -24,6 +24,7 @@ infra:
 
   services:
     fake-service-1:
+      name: "fakeService"
       containerName: "fake-container-name"
       migrations: true
       lb: false
