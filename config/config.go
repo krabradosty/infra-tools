@@ -31,7 +31,8 @@ type ClusterConfig struct {
 }
 
 type ChainConfig struct {
-	Version string `yaml:"version"`
+	Version   string `yaml:"version"`
+	DeployTag string `yaml:"deployTag"`
 }
 
 type ServiceConfig struct {
@@ -69,6 +70,7 @@ type InfraServiceConfig struct {
 
 type InfraChainConfig struct {
 	RepoName string `yaml:"repoName"`
+	Name     string `yaml:"name"`
 }
 
 type StatesConfig struct {

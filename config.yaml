@@ -21,6 +21,7 @@ clusters:
     chaincodes:
       kyc-cc:
         version: "1.6.1"
+        deployTag: "1.6.1-1" # optional, if omitted version will be used as deployTag
 
 infra:
 
@@ -48,6 +49,7 @@ infra:
 
   chaincodes:
     kyc-cc:
+      name: "kyc-CC"
       repoName: "kyc-chaincode"
 
   services:

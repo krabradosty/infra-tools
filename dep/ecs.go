@@ -57,10 +57,11 @@ func NewECSContext(serviceKey string, clusterName string, awsClient AwsEcsClient
 		ECSClient:   awsClient,
 	})
 	return &DeployContext{
-		Cluster: clusterName,
-		Name:    gConf.Infra.Services[serviceKey].Name,
-		State:   state,
-		Status:  DeployStatusPending,
+		Cluster:   clusterName,
+		Name:      gConf.Infra.Services[serviceKey].Name,
+		ConfigKey: serviceKey,
+		State:     state,
+		Status:    DeployStatusPending,
 	}
 }
 

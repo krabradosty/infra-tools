@@ -24,10 +24,11 @@ type ClusterDeploy struct {
 }
 
 type DeployContext struct {
-	Name    string
-	Cluster string
-	State   DeployState
-	Status  DeployStatus
+	Name      string
+	ConfigKey string
+	Cluster   string
+	State     DeployState
+	Status    DeployStatus
 }
 
 type DeployState interface {
@@ -152,14 +153,17 @@ func (c *ClusterDeploy) updateDeploymentVersionsConfig(ctx context.Context) erro
 
 	for _, dep := range c.ServiceDeploys {
 		if dep.GetStatus() == DeployStatusSuccess {
-			newVersion := globalConfig.Clusters[c.Name].Services[dep.GetName()].ImageTag
+			newVersion := globalConfig.Clusters[c.Name].Services[dep.GetConfigKey()].ImageTag // Name is in Upper Case here
 			versions[dep.GetName()] = newVersion
 		}
 	}
 
 	for _, dep := range c.ChainDeploys {
 		if dep.GetStatus() == DeployStatusSuccess {
-			newVersion := globalConfig.Clusters[c.Name].Chaincodes[dep.GetName()].Version
+			newVersion := globalConfig.Clusters[c.Name].Chaincodes[dep.GetConfigKey()].Version
+			if globalConfig.Clusters[c.Name].Chaincodes[dep.GetConfigKey()].DeployTag != "" {
+				newVersion = globalConfig.Clusters[c.Name].Chaincodes[dep.GetConfigKey()].DeployTag
+			}
 			versions[dep.GetName()] = newVersion
 		}
 	}
@@ -186,6 +190,10 @@ func (c *ClusterDeploy) updateDeploymentVersionsConfig(ctx context.Context) erro
 
 func (dc *DeployContext) GetName() string {
 	return dc.Name
+}
+
+func (dc *DeployContext) GetConfigKey() string {
+	return dc.ConfigKey
 }
 
 func (dc *DeployContext) GetStatus() DeployStatus {
