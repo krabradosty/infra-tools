@@ -34,6 +34,8 @@ github.com/aws/aws-sdk-go-v2/feature/ec2/imds v1.0.0 h1:lO7fH5n7Q1dKcDBpuTmwJylD
 github.com/aws/aws-sdk-go-v2/feature/ec2/imds v1.0.0/go.mod h1:wpMHDCXvOXZxGCRSidyepa8uJHY4vaBGfY2/+oKU/Bc=
 github.com/aws/aws-sdk-go-v2/internal/ini v1.0.0 h1:k7I9E6tyVWBo7H9ffpnxDWudtjau6Qt9rnOYgV+ciEQ=
 github.com/aws/aws-sdk-go-v2/internal/ini v1.0.0/go.mod h1:g3XMXuxvqSMUjnsXXp/960152w0wFS4CXVYgQaSVOHE=
+github.com/aws/aws-sdk-go-v2/service/appconfig v1.2.1 h1:DhT5V0GfIbEP8jXIPs+JtzRPdSKLpyPvpNK9v4LZCpc=
+github.com/aws/aws-sdk-go-v2/service/appconfig v1.2.1/go.mod h1:Jpb5WUWtgrMY7B9e4HLVQq1XwXmOFgpga69UFp9g0m8=
 github.com/aws/aws-sdk-go-v2/service/codebuild v1.4.1 h1:EaX96nB1BeHN7pfxTaxfqJxyGKp1px3RFwP5Dd5yVi8=
 github.com/aws/aws-sdk-go-v2/service/codebuild v1.4.1/go.mod h1:1y2md8V0QP8SD2oLFKK+nEK6LW7yrP9rXooTfW9YiNQ=
 github.com/aws/aws-sdk-go-v2/service/ecr v1.1.0 h1:bVNQruHSrFa0iw5IEPaBokYBjEyJWaOgCWub9wgAVq4=

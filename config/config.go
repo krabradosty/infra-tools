@@ -1,9 +1,12 @@
 package config
 
 import (
+	"bytes"
 	"context"
 	awsConfig "github.com/aws/aws-sdk-go-v2/config"
+	awsAppConfSDK "github.com/aws/aws-sdk-go-v2/service/appconfig"
 	awsS3SDK "github.com/aws/aws-sdk-go-v2/service/s3"
+
 	"github.com/pkg/errors"
 	log "github.com/sirupsen/logrus"
 	"github.com/spf13/viper"
@@ -101,9 +104,16 @@ func LoadConfig(ctx context.Context, path string) *GlobalConfig {
 
 	var err error
 	s3Key := os.Getenv("CONFIG_S3_PATH")
+	appConfKey := os.Getenv("CONFIG_APPCONF_KEY")
+	if len(s3Key) > 0 && len(appConfKey) > 0 {
+		log.Fatalln("CONFIG_S3_PATH and CONFIG_APPCONF_KEY can't be defined at the same time")
+		return nil
+	}
 
 	if len(s3Key) > 0 {
 		globalConf, err = loadS3(ctx, s3Key)
+	} else if len(appConfKey) > 0 {
+		globalConf, err = loadAppConf(ctx, appConfKey)
 	} else {
 		globalConf, err = loadFS(path, "config")
 	}
@@ -141,7 +151,7 @@ func loadS3(ctx context.Context, key string) (*GlobalConfig, error) {
 	defer cancel()
 	awsConf, err := awsConfig.LoadDefaultConfig(rCtx)
 	if err != nil {
-		return nil, errors.Wrap(err, "load s3 config")
+		return nil, errors.Wrap(err, "load sdk config")
 	}
 	awsS3 := awsS3SDK.NewFromConfig(awsConf, func(options *awsS3SDK.Options) {
 		options.Region = region
@@ -162,6 +172,66 @@ func loadS3(ctx context.Context, key string) (*GlobalConfig, error) {
 	if err := v.ReadConfig(output.Body); err != nil {
 		return nil, err
 	}
+	return parseConfig(v)
+}
+
+func loadAppConf(ctx context.Context, key string) (*GlobalConfig, error) {
+	v := viper.New()
+	v.SetConfigType("yaml")
+
+	region := os.Getenv("CONFIG_APPCONF_REGION")
+	if len(region) < 1 {
+		return nil, errors.New("env variable CONFIG_APPCONF_REGION is not defined")
+	}
+	split := strings.Split(key, ":")
+	if len(split) != 2 {
+		return nil, errors.New("env variable CONFIG_APPCONF_KEY has wong format: " + key)
+	}
+	appId := split[0]
+	confId := split[1]
+
+	rCtx, cancel := context.WithTimeout(ctx, 3*time.Second)
+	defer cancel()
+	awsConf, err := awsConfig.LoadDefaultConfig(rCtx)
+	if err != nil {
+		return nil, errors.Wrap(err, "load sdk config")
+	}
+	appConfClient := awsAppConfSDK.NewFromConfig(awsConf, func(options *awsAppConfSDK.Options) {
+		options.Region = region
+	})
+	rCtx, cancel = context.WithTimeout(ctx, 3*time.Second)
+	defer cancel()
+	versOut, err := appConfClient.ListHostedConfigurationVersions(rCtx, &awsAppConfSDK.ListHostedConfigurationVersionsInput{
+		ApplicationId:          &appId,
+		ConfigurationProfileId: &confId,
+		MaxResults:             1, // only last one
+	})
+	if err != nil {
+		return nil, errors.Wrap(err, "load AppConfig config")
+	}
+	if len(versOut.Items) != 1 {
+		return nil, errors.New("Got wrong config versions result")
+	}
+	confVersion := versOut.Items[0].VersionNumber
+
+	rCtx, cancel = context.WithTimeout(ctx, 3*time.Second)
+	defer cancel()
+	output, err := appConfClient.GetHostedConfigurationVersion(rCtx, &awsAppConfSDK.GetHostedConfigurationVersionInput{
+		ApplicationId:          &appId,
+		ConfigurationProfileId: &confId,
+		VersionNumber:          confVersion,
+	})
+	if err != nil {
+		return nil, errors.Wrap(err, "load AppConfig config")
+	}
+	if len(output.Content) == 0 {
+		return nil, errors.New("Got empty config from AppConfig")
+	}
+
+	if err := v.ReadConfig(bytes.NewReader(output.Content)); err != nil {
+		return nil, err
+	}
+	log.Infof("Got config data from AWS AppConfig. ApplicationId: %s, ConfigurationProfileId: %s, Version: %d", appId, confId, confVersion)
 	return parseConfig(v)
 }
 
