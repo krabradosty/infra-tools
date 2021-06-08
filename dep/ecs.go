@@ -3,6 +3,7 @@ package dep
 import (
 	"context"
 	"errors"
+	"fmt"
 	"github.com/Optherium/ecs-deployer/config"
 	awsECS "github.com/aws/aws-sdk-go-v2/service/ecs"
 	awsECSTypes "github.com/aws/aws-sdk-go-v2/service/ecs/types"
@@ -23,6 +24,7 @@ type ServiceStateContext struct {
 type ServiceStateDetails struct {
 	TaskDefRevision string
 	TaskArn         string
+	InitialServiceUpdate time.Time
 }
 
 type AwsEcsClient interface {
@@ -31,6 +33,7 @@ type AwsEcsClient interface {
 	UpdateService(context.Context, *awsECS.UpdateServiceInput, ...func(*awsECS.Options)) (*awsECS.UpdateServiceOutput, error)
 	RunTask(context.Context, *awsECS.RunTaskInput, ...func(*awsECS.Options)) (*awsECS.RunTaskOutput, error)
 	DescribeTasks(context.Context, *awsECS.DescribeTasksInput, ...func(*awsECS.Options)) (*awsECS.DescribeTasksOutput, error)
+	DescribeServices(context.Context, *awsECS.DescribeServicesInput, ...func(*awsECS.Options)) (*awsECS.DescribeServicesOutput, error)
 }
 
 type ServiceState interface {
@@ -42,7 +45,11 @@ func NewECSContext(serviceKey string, clusterName string, awsClient AwsEcsClient
 	gConf := config.GetConfig()
 	var state ServiceState = &ServiceSuccessState{}
 	if gConf.Infra.Services[serviceKey].Forever {
-		state = &UpdateServiceState{Next: state}
+		delay := gConf.ECSStates.Validation.InitialDelay
+		if gConf.Infra.Services[serviceKey].Lb {
+			delay = gConf.ECSStates.Validation.InitialDelayLb
+		}
+		state = &UpdateServiceState{Next: &ValidateServiceState{Next: state, WaitDelay: delay}}
 	}
 
 	if gConf.Infra.Services[serviceKey].Migrations {
@@ -244,11 +251,7 @@ func (s *WaitTaskCompletedState) UpdateState(ctx context.Context) DeployState {
 	}
 	if *output.Tasks[0].LastStatus != "STOPPED" {
 		// retry current state
-		delay := s.WaitDelay / 2
-		if delay < gConf.ECSStates.Validation.MinDelay {
-			delay = gConf.ECSStates.Validation.MinDelay
-		}
-		s.WaitDelay = delay
+		s.WaitDelay = calcDelay(s.WaitDelay, gConf.ECSStates.Validation.MinDelay)
 		return s
 	}
 	var containerInfo *awsECSTypes.Container
@@ -296,12 +299,13 @@ func (s *UpdateServiceState) SetContext(c *ServiceStateContext) {
 }
 
 func (s *UpdateServiceState) UpdateState(ctx context.Context) DeployState {
-	log.Debugf("Here is the task definition revision: %s", s.context.Details.TaskDefRevision)
+	log.Debugf("Updating service to use new task definition revision: %s", s.context.Details.TaskDefRevision)
 	gConf := config.GetConfig()
 	fullName := gConf.Infra.Clusters[s.context.Cluster].ServicesPrefix + s.context.ServiceName
 
 	rCtx, cancel := context.WithTimeout(ctx, time.Duration(gConf.HttpRequestTimeout)*time.Second)
 	defer cancel()
+	s.context.Details.InitialServiceUpdate = time.Now()
 	_, err := s.context.ECSClient.UpdateService(rCtx, &awsECS.UpdateServiceInput{
 		Cluster:        &s.context.Cluster,
 		Service:        &fullName,
@@ -315,6 +319,73 @@ func (s *UpdateServiceState) UpdateState(ctx context.Context) DeployState {
 		}
 	}
 	log.Debugf("Update of service has been initialized: %s", fullName)
+
+	n := s.Next
+	n.SetContext(s.context)
+	return n
+}
+
+type ValidateServiceState struct {
+	context *ServiceStateContext
+	WaitDelay int
+
+	Next    ServiceState
+}
+
+func (s *ValidateServiceState) SetContext(c *ServiceStateContext) {
+	s.context = c
+}
+
+func (s *ValidateServiceState) UpdateState(ctx context.Context) DeployState {
+	gConf := config.GetConfig()
+	fullName := gConf.Infra.Clusters[s.context.Cluster].ServicesPrefix + s.context.ServiceName
+	log.Infof("Validating service %s state. First wait for %v", fullName, s.WaitDelay)
+	time.Sleep(time.Duration(s.WaitDelay) * time.Second)
+
+	rCtx, cancel := context.WithTimeout(ctx, time.Duration(gConf.HttpRequestTimeout)*time.Second)
+	defer cancel()
+	output, err := s.context.ECSClient.DescribeServices(rCtx, &awsECS.DescribeServicesInput{
+		Cluster:        &s.context.Cluster,
+		Services: []string{fullName},
+	})
+	if err != nil {
+		log.Errorf("Errors occurred during describing service %s. Error: %s", fullName, err)
+		return &ServiceFailureState{
+			ReasonErr: err,
+			context:   s.context,
+		}
+	}
+	if len(output.Services) != 1 {
+		msg := fmt.Sprintf("Fail to describe service %s. No data", fullName)
+		log.Errorf(msg)
+		return &ServiceFailureState{
+			ReasonErr: errors.New(msg),
+			context:   s.context,
+		}
+	}
+	if *output.Services[0].ServiceName != fullName {
+		msg := fmt.Sprintf("Get data for wrong service %s, not for %s", *output.Services[0].ServiceName, fullName)
+		log.Errorf(msg)
+		return &ServiceFailureState{
+			ReasonErr: errors.New(msg),
+			context:   s.context,
+		}
+	}
+
+	srvEvents := output.Services[0].Events
+	for i, event := range srvEvents {
+		if s.context.Details.InitialServiceUpdate.After(*event.CreatedAt) {
+			log.Debugf("There is no \"reached a steady state\" among last %d events for current update", i+1)
+			// retry current state
+			s.WaitDelay = calcDelay(s.WaitDelay, gConf.ECSStates.Validation.MinDelay)
+			return s
+		}
+
+		if strings.Contains(*event.Message, "has reached a steady state") {
+			log.Infof("Recived \"reached a steady state\" event for %s service", fullName)
+			break
+		}
+	}
 
 	n := s.Next
 	n.SetContext(s.context)
@@ -346,4 +417,12 @@ func (s *ServiceSuccessState) SetContext(c *ServiceStateContext) {
 func (s *ServiceSuccessState) UpdateState(context.Context) DeployState {
 	log.Debugf("Invoked UpdateState for ServiceSuccessState. Nothing to do")
 	return nil
+}
+
+func calcDelay(currentDelay, minDelay int) int {
+	delay := currentDelay/ 2
+	if delay < minDelay {
+		delay = minDelay
+	}
+	return delay
 }
