@@ -314,3 +314,8 @@ func (c *AwsEcsClientMock) RunTask(context.Context, *awsECS.RunTaskInput, ...fun
 func (c *AwsEcsClientMock) DescribeTasks(context.Context, *awsECS.DescribeTasksInput, ...func(*awsECS.Options)) (*awsECS.DescribeTasksOutput, error) {
 	return c.describeTasksResponse.output, c.describeTasksResponse.err
 }
+
+func (c *AwsEcsClientMock) DescribeServices(context.Context, *awsECS.DescribeServicesInput, ...func(*awsECS.Options)) (*awsECS.DescribeServicesOutput, error) {
+	return nil, nil
+}
+
