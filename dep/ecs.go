@@ -22,8 +22,8 @@ type ServiceStateContext struct {
 }
 
 type ServiceStateDetails struct {
-	TaskDefRevision string
-	TaskArn         string
+	TaskDefRevision      string
+	TaskArn              string
 	InitialServiceUpdate time.Time
 }
 
@@ -326,10 +326,10 @@ func (s *UpdateServiceState) UpdateState(ctx context.Context) DeployState {
 }
 
 type ValidateServiceState struct {
-	context *ServiceStateContext
+	context   *ServiceStateContext
 	WaitDelay int
 
-	Next    ServiceState
+	Next ServiceState
 }
 
 func (s *ValidateServiceState) SetContext(c *ServiceStateContext) {
@@ -345,7 +345,7 @@ func (s *ValidateServiceState) UpdateState(ctx context.Context) DeployState {
 	rCtx, cancel := context.WithTimeout(ctx, time.Duration(gConf.HttpRequestTimeout)*time.Second)
 	defer cancel()
 	output, err := s.context.ECSClient.DescribeServices(rCtx, &awsECS.DescribeServicesInput{
-		Cluster:        &s.context.Cluster,
+		Cluster:  &s.context.Cluster,
 		Services: []string{fullName},
 	})
 	if err != nil {
@@ -420,7 +420,7 @@ func (s *ServiceSuccessState) UpdateState(context.Context) DeployState {
 }
 
 func calcDelay(currentDelay, minDelay int) int {
-	delay := currentDelay/ 2
+	delay := currentDelay / 2
 	if delay < minDelay {
 		delay = minDelay
 	}

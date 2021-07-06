@@ -71,7 +71,7 @@ func (c *RegistryControl) Start(ctx context.Context) string {
 }
 
 func (c *RegistryControl) BuildReport() string {
-	report := "\t\tRegistry\n"
+	report := "\t\tECR registry\n"
 	for name, info := range c.repos {
 		report += "\t" + name + ": " + string(info.Status) + "\n"
 	}

@@ -1,0 +1,67 @@
+package ec2
+
+import (
+	"context"
+	"fmt"
+	"github.com/Optherium/ecs-deployer/config"
+	awsConfig "github.com/aws/aws-sdk-go-v2/config"
+	awsEC2 "github.com/aws/aws-sdk-go-v2/service/ec2"
+	"github.com/pkg/errors"
+	"time"
+)
+
+type Registry struct {
+	awsClient *awsEC2.Client
+}
+
+func NewRegistry(ctx context.Context) (*Registry, error) {
+	gConf := config.GetConfig()
+
+	rCtx, cancel := context.WithTimeout(ctx, time.Duration(gConf.HttpRequestTimeout)*time.Second)
+	defer cancel()
+	awsConf, err := awsConfig.LoadDefaultConfig(rCtx)
+	if err != nil {
+		return nil, err
+	}
+	client := awsEC2.NewFromConfig(awsConf, func(options *awsEC2.Options) {
+		options.Region = gConf.Region
+		// Note: standard retry is configured by default
+	})
+	return &Registry{awsClient: client}, nil
+}
+
+func (r *Registry) UpdateInstanceState(ctx context.Context, id, action string) error {
+	gConf := config.GetConfig()
+	rCtx, cancel := context.WithTimeout(ctx, time.Duration(gConf.HttpRequestTimeout)*time.Second)
+	defer cancel()
+
+	switch action {
+	case "start":
+		output, err := r.awsClient.StartInstances(rCtx, &awsEC2.StartInstancesInput{
+			InstanceIds: []string{id},
+		})
+		if err != nil {
+			return err
+		}
+		if len(output.StartingInstances) != 1 {
+			return errors.New("fail to start instance, bad response from AWS")
+		}
+		break
+
+	case "stop":
+		output, err := r.awsClient.StopInstances(rCtx, &awsEC2.StopInstancesInput{
+			InstanceIds: []string{id},
+		})
+		if err != nil {
+			return err
+		}
+		if len(output.StoppingInstances) != 1 {
+			return errors.New("fail to stop instance, bad response from AWS")
+		}
+		break
+	default:
+		return errors.New(fmt.Sprintf("Unsupported ec2 action %s", action))
+	}
+
+	return nil
+}

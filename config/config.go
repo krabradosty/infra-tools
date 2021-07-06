@@ -18,6 +18,7 @@ import (
 type GlobalConfig struct {
 	Clusters           map[string]*ClusterConfig `yaml:"clusters"`
 	Ecr                map[string]*EcrRepoConfig `yaml:"ecr"`
+	EC2                EC2Config                 `yaml:"ec2"`
 	Infra              *InfraConfig              `yaml:"infra"`
 	ECSStates          *StatesConfig             `yaml:"ecsStates"`
 	ChainStates        *StatesConfig             `yaml:"chainStates"`
@@ -44,6 +45,10 @@ type ServiceConfig struct {
 type EcrRepoConfig struct {
 	ImageTag string `yaml:"imageTag"`
 	NewTag   string `yaml:"newTag"`
+}
+type EC2Config struct {
+	Action      string   `yaml:"action"`
+	InstanceIds []string `yaml:"instanceIds"`
 }
 
 type InfraConfig struct {
@@ -247,6 +252,7 @@ func loadFS(path, name string) (*GlobalConfig, error) {
 }
 
 func parseConfig(v *viper.Viper) (*GlobalConfig, error) {
+	replacePlaceholders(v)
 	globalConf := new(GlobalConfig)
 	if err := v.Unmarshal(globalConf); err != nil {
 		return nil, err
@@ -273,4 +279,21 @@ func validateConfig(config *GlobalConfig) error {
 		}
 	}
 	return nil
+}
+
+func replacePlaceholders(v *viper.Viper) {
+	for _, k := range v.AllKeys() {
+		value := v.GetString(k)
+		if strings.HasPrefix(value, "ENV->") {
+			v.Set(k, getEnv(strings.TrimPrefix(value, "ENV->")))
+		}
+	}
+}
+
+func getEnv(key string) string {
+	val := os.Getenv(key)
+	if len(val) < 1 {
+		panic("mandatory env variable was not found: " + key)
+	}
+	return val
 }

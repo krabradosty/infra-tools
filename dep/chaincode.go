@@ -113,7 +113,7 @@ func (s *WaitBuildState) UpdateState(ctx context.Context) DeployState {
 	rCtx, cancel := context.WithTimeout(ctx, time.Duration(gConf.HttpRequestTimeout)*time.Second)
 	defer cancel()
 
-	out, err := s.context.CodeBuildClient.BatchGetBuilds(rCtx, &awsCodeBuild.BatchGetBuildsInput{[]string{s.context.buildId}})
+	out, err := s.context.CodeBuildClient.BatchGetBuilds(rCtx, &awsCodeBuild.BatchGetBuildsInput{Ids: []string{s.context.buildId}})
 	if err != nil {
 		log.Errorf("Errors occurred during geting codebuild status for chaincode %s of cluster %s. Error: %v", s.context.ChainName, s.context.Cluster, err)
 		return &ChainFailureState{

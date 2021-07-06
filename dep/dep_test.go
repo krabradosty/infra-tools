@@ -318,4 +318,3 @@ func (c *AwsEcsClientMock) DescribeTasks(context.Context, *awsECS.DescribeTasksI
 func (c *AwsEcsClientMock) DescribeServices(context.Context, *awsECS.DescribeServicesInput, ...func(*awsECS.Options)) (*awsECS.DescribeServicesOutput, error) {
 	return nil, nil
 }
-

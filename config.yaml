@@ -1,8 +1,14 @@
 name: "Release 1.2.1"
-region: "eu-west-1"
+region: "eu-central-1"
 reportInterval: 10 # seconds
 httpRequestTimeout: 10
-mode: "ecs"
+mode: "ec2-state" # ecs, ecr, ec2-state
+
+ec2:
+  action: "stop" # start,stop
+  instanceIds:
+    - "i-059f92999874e2047"
+    - "i-0307b9e3f88ea8351"
 
 ecr:
   channels-listener-service:

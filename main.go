@@ -20,7 +20,7 @@ func main() {
 	conf := config.LoadConfig(ctx, "./")
 	log.Debug("Config: ", conf)
 
-	ctrl, err := control.GetDeployController(conf.Mode, ctx)
+	ctrl, err := control.GetRunController(conf.Mode, ctx)
 	if err != nil {
 		log.Fatal("fatal error to start deploy: ", err)
 	}
