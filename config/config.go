@@ -5,6 +5,7 @@ import (
 	"context"
 	awsConfig "github.com/aws/aws-sdk-go-v2/config"
 	awsAppConfSDK "github.com/aws/aws-sdk-go-v2/service/appconfig"
+	awsECSTypes "github.com/aws/aws-sdk-go-v2/service/ecs/types"
 	awsS3SDK "github.com/aws/aws-sdk-go-v2/service/s3"
 
 	"github.com/pkg/errors"
@@ -58,13 +59,14 @@ type InfraConfig struct {
 }
 
 type InfraClusterConfig struct {
-	ServicesPrefix     string   `yaml:"servicesPrefix"`
-	ChainPrefix        string   `yaml:"chainPrefix"`
-	ChainConfigName    string   `yaml:"chainConfigName"`
-	ChainCodebuildName string   `yaml:"chainCodebuildName"`
-	Subnets            []string `yaml:"subnets"`
-	SecurityGroups     []string `yaml:"securityGroups"`
-	ClusterVersionsKey string   `yaml:"clusterVersionsKey"`
+	Mode               awsECSTypes.LaunchType `yaml:"mode"`
+	ServicesPrefix     string                 `yaml:"servicesPrefix"`
+	ChainPrefix        string                 `yaml:"chainPrefix"`
+	ChainConfigName    string                 `yaml:"chainConfigName"`
+	ChainCodebuildName string                 `yaml:"chainCodebuildName"`
+	Subnets            []string               `yaml:"subnets"`
+	SecurityGroups     []string               `yaml:"securityGroups"`
+	ClusterVersionsKey string                 `yaml:"clusterVersionsKey"`
 }
 
 type InfraServiceConfig struct {
@@ -128,10 +130,11 @@ func LoadConfig(ctx context.Context, path string) *GlobalConfig {
 		return nil
 	}
 
-	err = validateConfig(globalConf)
-	if err != nil {
-		log.Fatalln("Bad config. Fatal error, terminating: ", err)
-		return nil
+	if globalConf.Mode == "ecs" {
+		if err := validateConfigECSMode(globalConf); err != nil {
+			log.Fatalln("Bad config. Fatal error, terminating: ", err)
+			return nil
+		}
 	}
 
 	return globalConf
@@ -260,7 +263,7 @@ func parseConfig(v *viper.Viper) (*GlobalConfig, error) {
 	return globalConf, nil
 }
 
-func validateConfig(config *GlobalConfig) error {
+func validateConfigECSMode(config *GlobalConfig) error {
 	if config.Infra == nil || config.Infra.Clusters == nil || config.Infra.Services == nil {
 		log.Errorf("Infra section is missed")
 		return errors.New("config_missed_infra")

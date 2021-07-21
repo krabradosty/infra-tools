@@ -1,8 +1,8 @@
 name: "Release 1.2.1"
-region: "eu-central-1"
+region: "eu-west-1"
 reportInterval: 10 # seconds
 httpRequestTimeout: 10
-mode: "ec2-state" # ecs, ecr, ec2-state
+mode: "ecs" # ecs, ecr, ec2-state
 
 ec2:
   action: "stop" # start,stop
@@ -13,26 +13,27 @@ ec2:
 ecr:
   channels-listener-service:
     imageTag: "testing"
-    newTag: "test7"
+    newTag: "test8"
 
 clusters:
   test-logging:
     services:
       channel-listener:
         imageTag: "256"
-    chaincodes:
-      kyc-cc:
-        version: "1.5.2"
-  test2:
-    chaincodes:
-      kyc-cc:
-        version: "1.6.1"
-        deployTag: "1.6.1-1" # optional, if omitted version will be used as deployTag
+#    chaincodes:
+#      kyc-cc:
+#        version: "1.5.2"
+#  test2:
+#    chaincodes:
+#      kyc-cc:
+#        version: "1.6.1"
+#        deployTag: "1.6.1-1" # optional, if omitted version will be used as deployTag
 
 infra:
 
   clusters:
     test-logging:
+      mode: "FARGATE" # FARGATE or EC2. The second one is always used with network_mode=bridge, therefore subnets and securityGroups are not required
       chainPrefix: "qa-"
       chainConfigName: "qa-cluster.json"
       chainCodebuildName: "test-ecsDeployer"
@@ -40,9 +41,10 @@ infra:
       subnets:
         - "subnet-e28792ab"
       securityGroups:
-        - "sg-07b3c57a6b63a0ccc"
+        - "sg-08c44e1aeb8e660c5"
       clusterVersionsKey: "test-msVersions"
     test2:
+      mode: "FARGATE"
       chainPrefix: "qa2-"
       chainConfigName: "qa2-cluster.json"
       chainCodebuildName: "test-ecsDeployer"
@@ -60,10 +62,10 @@ infra:
 
   services:
     channel-listener:
-      name: "channelListener"
+      name: "channel-listener"
       containerName: "channel-listener"
       imageName: "channels-listener-service"
-      migrations: false
+      migrations: true
       lb: false
       forever: true
 

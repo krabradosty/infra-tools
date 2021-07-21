@@ -165,12 +165,22 @@ func (s *RunDBMigrationsState) UpdateState(ctx context.Context) DeployState {
 	count := int32(1)
 	rCtx, cancel := context.WithTimeout(ctx, time.Duration(gConf.HttpRequestTimeout)*time.Second)
 	defer cancel()
+
+	var networkConfiguration *awsECSTypes.NetworkConfiguration
+	if gConf.Infra.Clusters[s.context.Cluster].Mode == awsECSTypes.LaunchTypeFargate {
+		networkConfiguration = &awsECSTypes.NetworkConfiguration{
+			AwsvpcConfiguration: &awsECSTypes.AwsVpcConfiguration{
+				Subnets:        gConf.Infra.Clusters[s.context.Cluster].Subnets,
+				SecurityGroups: gConf.Infra.Clusters[s.context.Cluster].SecurityGroups,
+			},
+		}
+	}
 	output, err := s.context.ECSClient.RunTask(rCtx, &awsECS.RunTaskInput{
 		Cluster:              &s.context.Cluster,
 		TaskDefinition:       &fullName,
 		Count:                &count,
 		EnableECSManagedTags: true,
-		LaunchType:           awsECSTypes.LaunchTypeFargate,
+		LaunchType:           gConf.Infra.Clusters[s.context.Cluster].Mode,
 		PropagateTags:        awsECSTypes.PropagateTagsTaskDefinition,
 		StartedBy:            &startedBy,
 		Overrides: &awsECSTypes.TaskOverride{
@@ -183,12 +193,7 @@ func (s *RunDBMigrationsState) UpdateState(ctx context.Context) DeployState {
 				},
 			},
 		},
-		NetworkConfiguration: &awsECSTypes.NetworkConfiguration{
-			AwsvpcConfiguration: &awsECSTypes.AwsVpcConfiguration{
-				Subnets:        gConf.Infra.Clusters[s.context.Cluster].Subnets,
-				SecurityGroups: gConf.Infra.Clusters[s.context.Cluster].SecurityGroups,
-			},
-		},
+		NetworkConfiguration: networkConfiguration,
 	})
 
 	if err != nil {
