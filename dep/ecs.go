@@ -274,14 +274,14 @@ func (s *WaitTaskCompletedState) UpdateState(ctx context.Context) DeployState {
 	}
 	// happens when task failed to start
 	if containerInfo.ExitCode == nil {
-		log.Errorf("db migrations task failed for service %s", fullName)
+		log.Errorf("db migrations task failed for service %s, exit code: nil", fullName)
 		return &ServiceFailureState{
 			ReasonErr: errors.New("ecs_task_failed"),
 			context:   s.context,
 		}
 	}
 	if *containerInfo.ExitCode != 0 {
-		log.Errorf("db migrations task failed for service %s", fullName)
+		log.Errorf("db migrations task failed for service %s, exit code: %d", fullName, *containerInfo.ExitCode)
 		return &ServiceFailureState{
 			ReasonErr: errors.New("ecs_task_failed"),
 			context:   s.context,
