@@ -259,13 +259,15 @@ func (s *WaitTaskCompletedState) UpdateState(ctx context.Context) DeployState {
 		s.WaitDelay = calcDelay(s.WaitDelay, gConf.ECSStates.Validation.MinDelay)
 		return s
 	}
-	var containerInfo *awsECSTypes.Container
+	var containerInfo awsECSTypes.Container
 	for _, container := range output.Tasks[0].Containers {
 		if *container.Name == gConf.Infra.Services[s.context.ServiceKey].ContainerName {
-			containerInfo = &container
+			containerInfo = container
+			break
 		}
 	}
-	if containerInfo == nil {
+	// it happens when no container was found
+	if containerInfo.Name == nil {
 		log.Errorf("There is no required container in db migrations task for service %s", fullName)
 		return &ServiceFailureState{
 			ReasonErr: errors.New("ecs_task_no_container"),
