@@ -3,7 +3,7 @@ package dep
 import (
 	"context"
 	"errors"
-	"github.com/Optherium/ecs-deployer/config"
+	"github.com/Optherium/ecs-deployer/deployer/config"
 	awsECS "github.com/aws/aws-sdk-go-v2/service/ecs"
 	awsECSTypes "github.com/aws/aws-sdk-go-v2/service/ecs/types"
 	"sync"
@@ -13,7 +13,7 @@ import (
 
 func TestExecutionSuccess(t *testing.T) {
 	ctx := context.Background()
-	config.LoadConfig(ctx, "./assets_test/")
+	config.LoadDeployerConfig(ctx, "./assets_test/")
 	t.Log("Initializing")
 	awsEcsClient := NewMockBuilder().SetDescribeTaskDefinition(MockBuilderSetOptionSuccess).
 		SetDescribeTasks(MockBuilderSetOptionSuccess).SetRegisterTaskDefinition(MockBuilderSetOptionSuccess).
@@ -43,7 +43,7 @@ func TestExecutionSuccess(t *testing.T) {
 
 func TestExecutionError(t *testing.T) {
 	ctx := context.Background()
-	config.LoadConfig(ctx, "./assets_test/")
+	config.LoadDeployerConfig(ctx, "./assets_test/")
 	t.Log("Initializing")
 	awsEcsClient := NewMockBuilder().SetDescribeTaskDefinition(MockBuilderSetOptionError).
 		SetDescribeTasks(MockBuilderSetOptionSuccess).SetRegisterTaskDefinition(MockBuilderSetOptionSuccess).
@@ -73,7 +73,7 @@ func TestExecutionError(t *testing.T) {
 
 func TestExecutionFailureInMigrationRun(t *testing.T) {
 	ctx := context.Background()
-	gConf := config.LoadConfig(ctx, "./assets_test/")
+	gConf := config.LoadDeployerConfig(ctx, "./assets_test/")
 
 	t.Log("Initializing")
 	awsEcsClient := NewMockBuilder().SetDescribeTaskDefinition(MockBuilderSetOptionSuccess).

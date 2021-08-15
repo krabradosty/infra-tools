@@ -1,0 +1,19 @@
+syntax = "proto3";
+
+option go_package = "ecs-deployer/devenv/controller";
+
+package controller;
+
+service Controller {
+  rpc LaunchInstance (LaunchRequest) returns (LaunchReply) {}
+}
+
+message LaunchRequest {
+  string name = 1;
+}
+
+message LaunchReply {
+  string name = 1;
+  string id = 2;
+  string ip = 3;
+}

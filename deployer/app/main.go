@@ -3,9 +3,10 @@ package main
 import (
 	"context"
 	"fmt"
-	"github.com/Optherium/ecs-deployer/config"
-	control "github.com/Optherium/ecs-deployer/control"
+	"github.com/Optherium/ecs-deployer/deployer/config"
+	"github.com/Optherium/ecs-deployer/deployer/control"
 	log "github.com/sirupsen/logrus"
+	"os"
 )
 
 func init() {
@@ -17,7 +18,10 @@ func init() {
 
 func main() {
 	ctx := context.Background()
-	conf := config.LoadConfig(ctx, "./")
+	conf, err := config.LoadDeployerConfig(ctx, "./")
+	if err != nil {
+		os.Exit(1)
+	}
 	log.Debug("Config: ", conf)
 
 	ctrl, err := control.GetRunController(conf.Mode, ctx)

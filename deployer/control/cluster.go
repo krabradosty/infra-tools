@@ -2,8 +2,8 @@ package control
 
 import (
 	"context"
-	"github.com/Optherium/ecs-deployer/config"
-	"github.com/Optherium/ecs-deployer/dep"
+	"github.com/Optherium/ecs-deployer/deployer/config"
+	"github.com/Optherium/ecs-deployer/deployer/dep"
 	log "github.com/sirupsen/logrus"
 	"sync"
 	"time"

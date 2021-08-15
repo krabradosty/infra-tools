@@ -4,7 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
-	"github.com/Optherium/ecs-deployer/config"
+	"github.com/Optherium/ecs-deployer/deployer/config"
 	"github.com/aws/aws-sdk-go-v2/aws"
 	awsConfig "github.com/aws/aws-sdk-go-v2/config"
 	awsCodeBuild "github.com/aws/aws-sdk-go-v2/service/codebuild"

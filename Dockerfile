@@ -5,7 +5,7 @@ RUN apk update && apk add --no-cache git
 WORKDIR /src
 COPY . .
 RUN go mod vendor && go mod verify \
-    && GOOS=linux GOARCH=amd64 go build -ldflags="-w -s" -o /src/bin/app ./
+    && GOOS=linux GOARCH=amd64 go build -ldflags="-w -s" -o /src/bin/app ./deployer/app/main.go
 
 
 FROM alpine:3.13
@@ -23,7 +23,7 @@ RUN adduser \
 
 WORKDIR /src
 COPY --from=builder /src/bin/ ./
-COPY config.yaml ./
+COPY sampleconfig/config.yaml ./
 USER appuser:appuser
 
 CMD ["./app"]

@@ -2,7 +2,7 @@ package ecr
 
 import (
 	"context"
-	"github.com/Optherium/ecs-deployer/config"
+	"github.com/Optherium/ecs-deployer/deployer/config"
 	awsConfig "github.com/aws/aws-sdk-go-v2/config"
 	awsECR "github.com/aws/aws-sdk-go-v2/service/ecr"
 	awsECRTypes "github.com/aws/aws-sdk-go-v2/service/ecr/types"
