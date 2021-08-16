@@ -16,7 +16,7 @@ type ChainStateContext struct {
 	ChainName       string
 	Cluster         string
 	CodeBuildClient *awsCodeBuild.Client
-	buildId         string
+	buildID         string
 }
 
 type ChainState interface {
@@ -55,12 +55,12 @@ func (s *RunBuildState) UpdateState(ctx context.Context) DeployState {
 	log.Debugf("Execution of RunBuildState for chaincode %s of cluster %s", s.context.ChainKey, s.context.Cluster)
 	gConf := config.GetConfig()
 
-	rCtx, cancel := context.WithTimeout(ctx, time.Duration(gConf.HttpRequestTimeout)*time.Second)
+	rCtx, cancel := context.WithTimeout(ctx, time.Duration(gConf.HTTPRequestTimeout)*time.Second)
 	defer cancel()
 
 	ccConfigKey := "CHAINCODE_CONFIG_KEY"
 	ccName := "CHAINCODE_NAME"
-	ccFabricId := "CHAINCODE_FABRIC_ID"
+	ccFabricID := "CHAINCODE_FABRIC_ID"
 	ccVersion := "CHAINCODE_VERSION"
 	ccTag := "CHAINCODE_FABRIC_TAG"
 
@@ -72,7 +72,7 @@ func (s *RunBuildState) UpdateState(ctx context.Context) DeployState {
 	envVars := []awsCodeBuildTypes.EnvironmentVariable{
 		{Type: "PLAINTEXT", Name: &ccConfigKey, Value: &gConf.Infra.Clusters[s.context.Cluster].ChainConfigName},
 		{Type: "PLAINTEXT", Name: &ccName, Value: &gConf.Infra.Chaincodes[s.context.ChainKey].RepoName},
-		{Type: "PLAINTEXT", Name: &ccFabricId, Value: &ccFullName},
+		{Type: "PLAINTEXT", Name: &ccFabricID, Value: &ccFullName},
 		{Type: "PLAINTEXT", Name: &ccVersion, Value: &gConf.Clusters[s.context.Cluster].Chaincodes[s.context.ChainKey].Version},
 		{Type: "PLAINTEXT", Name: &ccTag, Value: &ccTagValue},
 	}
@@ -87,7 +87,7 @@ func (s *RunBuildState) UpdateState(ctx context.Context) DeployState {
 			context:   s.context,
 		}
 	}
-	s.context.buildId = *out.Build.Id
+	s.context.buildID = *out.Build.Id
 	log.Debugf("Codebuild for chaincode %s of cluster %s has been started", s.context.ChainName, s.context.Cluster)
 
 	n := s.Next
@@ -110,10 +110,10 @@ func (s *WaitBuildState) UpdateState(ctx context.Context) DeployState {
 	log.Debugf("Checking build for chaincode %s of cluster %s. First sleep for %v", s.context.ChainName, s.context.Cluster, s.WaitDelay)
 	time.Sleep(time.Duration(s.WaitDelay) * time.Second)
 
-	rCtx, cancel := context.WithTimeout(ctx, time.Duration(gConf.HttpRequestTimeout)*time.Second)
+	rCtx, cancel := context.WithTimeout(ctx, time.Duration(gConf.HTTPRequestTimeout)*time.Second)
 	defer cancel()
 
-	out, err := s.context.CodeBuildClient.BatchGetBuilds(rCtx, &awsCodeBuild.BatchGetBuildsInput{Ids: []string{s.context.buildId}})
+	out, err := s.context.CodeBuildClient.BatchGetBuilds(rCtx, &awsCodeBuild.BatchGetBuildsInput{Ids: []string{s.context.buildID}})
 	if err != nil {
 		log.Errorf("Errors occurred during geting codebuild status for chaincode %s of cluster %s. Error: %v", s.context.ChainName, s.context.Cluster, err)
 		return &ChainFailureState{

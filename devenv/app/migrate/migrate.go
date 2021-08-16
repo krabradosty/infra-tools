@@ -24,11 +24,11 @@ func main() {
 	if conf.Postgres.Ssl {
 		sslmode = "require"
 	}
-	dbUrl := fmt.Sprintf("postgres://%s:%s@%s/%s?sslmode=%s",
+	dbURL := fmt.Sprintf("postgres://%s:%s@%s/%s?sslmode=%s",
 		conf.Postgres.User, conf.Postgres.Password, conf.Postgres.Host, conf.Postgres.Db, sslmode)
 	m, err := migrate.New(
 		"file://domain/data/schema/",
-		dbUrl)
+		dbURL)
 	if err != nil {
 		panic(err)
 	}

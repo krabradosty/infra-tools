@@ -94,8 +94,8 @@ func loadAppConf(ctx context.Context, key string) (*viper.Viper, error) {
 	if len(split) != 2 {
 		return nil, errors.New("env variable CONFIG_APPCONF_KEY has wong format: " + key)
 	}
-	appId := split[0]
-	confId := split[1]
+	appID := split[0]
+	confID := split[1]
 
 	rCtx, cancel := context.WithTimeout(ctx, 3*time.Second)
 	defer cancel()
@@ -109,8 +109,8 @@ func loadAppConf(ctx context.Context, key string) (*viper.Viper, error) {
 	rCtx, cancel = context.WithTimeout(ctx, 3*time.Second)
 	defer cancel()
 	versOut, err := appConfClient.ListHostedConfigurationVersions(rCtx, &awsAppConfSDK.ListHostedConfigurationVersionsInput{
-		ApplicationId:          &appId,
-		ConfigurationProfileId: &confId,
+		ApplicationId:          &appID,
+		ConfigurationProfileId: &confID,
 		MaxResults:             1, // only last one
 	})
 	if err != nil {
@@ -124,8 +124,8 @@ func loadAppConf(ctx context.Context, key string) (*viper.Viper, error) {
 	rCtx, cancel = context.WithTimeout(ctx, 3*time.Second)
 	defer cancel()
 	output, err := appConfClient.GetHostedConfigurationVersion(rCtx, &awsAppConfSDK.GetHostedConfigurationVersionInput{
-		ApplicationId:          &appId,
-		ConfigurationProfileId: &confId,
+		ApplicationId:          &appID,
+		ConfigurationProfileId: &confID,
 		VersionNumber:          confVersion,
 	})
 	if err != nil {

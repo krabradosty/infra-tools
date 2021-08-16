@@ -10,8 +10,8 @@ import (
 
 // server is used to implement helloworld.GreeterServer.
 type Controller struct {
-	shutdown chan os.Signal
 	UnimplementedControllerServer
+	shutdown chan os.Signal
 }
 
 func NewController(sd chan os.Signal) *Controller {

@@ -22,8 +22,8 @@ type RepoInfoStatus string
 
 const (
 	RepoInfoStatusInProgress RepoInfoStatus = "InProgress"
-	RepoInfoStatusFailure                   = "Failure"
-	RepoInfoStatusSuccess                   = "Success"
+	RepoInfoStatusFailure    RepoInfoStatus = "Failure"
+	RepoInfoStatusSuccess    RepoInfoStatus = "Success"
 )
 
 func NewRegistryControl(ctx context.Context) (*RegistryControl, error) {

@@ -16,7 +16,7 @@ type Registry struct {
 func NewRegistry(ctx context.Context) (*Registry, error) {
 	gConf := config.GetConfig()
 
-	rCtx, cancel := context.WithTimeout(ctx, time.Duration(gConf.HttpRequestTimeout)*time.Second)
+	rCtx, cancel := context.WithTimeout(ctx, time.Duration(gConf.HTTPRequestTimeout)*time.Second)
 	defer cancel()
 	awsConf, err := awsConfig.LoadDefaultConfig(rCtx)
 	if err != nil {
@@ -32,7 +32,7 @@ func NewRegistry(ctx context.Context) (*Registry, error) {
 func (c *Registry) TagImage(ctx context.Context, name, tag, newTag string) error {
 
 	gConf := config.GetConfig()
-	rCtx, cancel := context.WithTimeout(ctx, time.Duration(gConf.HttpRequestTimeout)*time.Second)
+	rCtx, cancel := context.WithTimeout(ctx, time.Duration(gConf.HTTPRequestTimeout)*time.Second)
 	defer cancel()
 
 	output, err := c.awsClient.BatchGetImage(rCtx, &awsECR.BatchGetImageInput{
@@ -44,7 +44,7 @@ func (c *Registry) TagImage(ctx context.Context, name, tag, newTag string) error
 	if err != nil {
 		return err
 	}
-	rCtx, cancel = context.WithTimeout(ctx, time.Duration(gConf.HttpRequestTimeout)*time.Second)
+	rCtx, cancel = context.WithTimeout(ctx, time.Duration(gConf.HTTPRequestTimeout)*time.Second)
 	defer cancel()
 	_, err = c.awsClient.PutImage(rCtx, &awsECR.PutImageInput{
 		RepositoryName:         &name,

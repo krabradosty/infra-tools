@@ -17,7 +17,7 @@ type Registry struct {
 func NewRegistry(ctx context.Context) (*Registry, error) {
 	gConf := config.GetConfig()
 
-	rCtx, cancel := context.WithTimeout(ctx, time.Duration(gConf.HttpRequestTimeout)*time.Second)
+	rCtx, cancel := context.WithTimeout(ctx, time.Duration(gConf.HTTPRequestTimeout)*time.Second)
 	defer cancel()
 	awsConf, err := awsConfig.LoadDefaultConfig(rCtx)
 	if err != nil {
@@ -32,7 +32,7 @@ func NewRegistry(ctx context.Context) (*Registry, error) {
 
 func (r *Registry) UpdateInstanceState(ctx context.Context, id, action string) error {
 	gConf := config.GetConfig()
-	rCtx, cancel := context.WithTimeout(ctx, time.Duration(gConf.HttpRequestTimeout)*time.Second)
+	rCtx, cancel := context.WithTimeout(ctx, time.Duration(gConf.HTTPRequestTimeout)*time.Second)
 	defer cancel()
 
 	switch action {
@@ -46,7 +46,6 @@ func (r *Registry) UpdateInstanceState(ctx context.Context, id, action string) e
 		if len(output.StartingInstances) != 1 {
 			return errors.New("fail to start instance, bad response from AWS")
 		}
-		break
 
 	case "stop":
 		output, err := r.awsClient.StopInstances(rCtx, &awsEC2.StopInstancesInput{
@@ -58,7 +57,6 @@ func (r *Registry) UpdateInstanceState(ctx context.Context, id, action string) e
 		if len(output.StoppingInstances) != 1 {
 			return errors.New("fail to stop instance, bad response from AWS")
 		}
-		break
 	default:
 		return errors.New(fmt.Sprintf("Unsupported ec2 action %s", action))
 	}

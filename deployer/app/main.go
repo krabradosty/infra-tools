@@ -24,7 +24,7 @@ func main() {
 	}
 	log.Debug("Config: ", conf)
 
-	ctrl, err := control.GetRunController(conf.Mode, ctx)
+	ctrl, err := control.GetRunController(ctx, conf.Mode)
 	if err != nil {
 		log.Fatal("fatal error to start deploy: ", err)
 	}

@@ -86,7 +86,7 @@ func (s *RegisterTaskDefinitionState) UpdateState(ctx context.Context) DeploySta
 	fullName := globalConf.Infra.Clusters[s.context.Cluster].ServicesPrefix + s.context.ServiceName
 	log.Debugf("Started update state for RegisterTaskDefinitionState of service: %s", fullName)
 
-	rCtx, cancel := context.WithTimeout(ctx, time.Duration(globalConf.HttpRequestTimeout)*time.Second)
+	rCtx, cancel := context.WithTimeout(ctx, time.Duration(globalConf.HTTPRequestTimeout)*time.Second)
 	defer cancel()
 	outputDescribe, err := s.context.ECSClient.DescribeTaskDefinition(rCtx, &awsECS.DescribeTaskDefinitionInput{
 		TaskDefinition: &fullName,
@@ -128,7 +128,7 @@ func (s *RegisterTaskDefinitionState) UpdateState(ctx context.Context) DeploySta
 		TaskRoleArn:             outputDescribe.TaskDefinition.TaskRoleArn,
 		Volumes:                 outputDescribe.TaskDefinition.Volumes,
 	}
-	rCtx, cancel2 := context.WithTimeout(ctx, time.Duration(globalConf.HttpRequestTimeout)*time.Second)
+	rCtx, cancel2 := context.WithTimeout(ctx, time.Duration(globalConf.HTTPRequestTimeout)*time.Second)
 	defer cancel2()
 	outputReg, err := s.context.ECSClient.RegisterTaskDefinition(rCtx, registerTaskDefInput)
 	if err != nil {
@@ -163,7 +163,7 @@ func (s *RunDBMigrationsState) UpdateState(ctx context.Context) DeployState {
 	startedBy := "ecs-deployer"
 	containerName := gConf.Infra.Services[s.context.ServiceKey].ContainerName
 	count := int32(1)
-	rCtx, cancel := context.WithTimeout(ctx, time.Duration(gConf.HttpRequestTimeout)*time.Second)
+	rCtx, cancel := context.WithTimeout(ctx, time.Duration(gConf.HTTPRequestTimeout)*time.Second)
 	defer cancel()
 
 	var networkConfiguration *awsECSTypes.NetworkConfiguration
@@ -234,7 +234,7 @@ func (s *WaitTaskCompletedState) UpdateState(ctx context.Context) DeployState {
 	log.Debugf("Checking is db migrations task completed for service %s. First sleep for %v", fullName, s.WaitDelay)
 	time.Sleep(time.Duration(s.WaitDelay) * time.Second)
 
-	rCtx, cancel := context.WithTimeout(ctx, time.Duration(gConf.HttpRequestTimeout)*time.Second)
+	rCtx, cancel := context.WithTimeout(ctx, time.Duration(gConf.HTTPRequestTimeout)*time.Second)
 	defer cancel()
 	output, err := s.context.ECSClient.DescribeTasks(rCtx, &awsECS.DescribeTasksInput{
 		Cluster: &s.context.Cluster,
@@ -310,7 +310,7 @@ func (s *UpdateServiceState) UpdateState(ctx context.Context) DeployState {
 	gConf := config.GetConfig()
 	fullName := gConf.Infra.Clusters[s.context.Cluster].ServicesPrefix + s.context.ServiceName
 
-	rCtx, cancel := context.WithTimeout(ctx, time.Duration(gConf.HttpRequestTimeout)*time.Second)
+	rCtx, cancel := context.WithTimeout(ctx, time.Duration(gConf.HTTPRequestTimeout)*time.Second)
 	defer cancel()
 	s.context.Details.InitialServiceUpdate = time.Now()
 	_, err := s.context.ECSClient.UpdateService(rCtx, &awsECS.UpdateServiceInput{
@@ -349,7 +349,7 @@ func (s *ValidateServiceState) UpdateState(ctx context.Context) DeployState {
 	log.Infof("Validating service %s state. First wait for %v", fullName, s.WaitDelay)
 	time.Sleep(time.Duration(s.WaitDelay) * time.Second)
 
-	rCtx, cancel := context.WithTimeout(ctx, time.Duration(gConf.HttpRequestTimeout)*time.Second)
+	rCtx, cancel := context.WithTimeout(ctx, time.Duration(gConf.HTTPRequestTimeout)*time.Second)
 	defer cancel()
 	output, err := s.context.ECSClient.DescribeServices(rCtx, &awsECS.DescribeServicesInput{
 		Cluster:  &s.context.Cluster,

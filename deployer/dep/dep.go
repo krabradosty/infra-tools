@@ -39,18 +39,18 @@ type ClusterDeployStatus string
 
 const (
 	ClusterDeployStatusPending    ClusterDeployStatus = "Pending"
-	ClusterDeployStatusInProgress                     = "InProgress"
-	ClusterDeployStatusSuccess                        = "Done"
-	ClusterDeployStatusFailure                        = "Failure"
+	ClusterDeployStatusInProgress ClusterDeployStatus = "InProgress"
+	ClusterDeployStatusSuccess    ClusterDeployStatus = "Done"
+	ClusterDeployStatusFailure    ClusterDeployStatus = "Failure"
 )
 
 type DeployStatus string
 
 const (
 	DeployStatusPending    DeployStatus = "Pending"
-	DeployStatusInProgress              = "InProgress"
-	DeployStatusSuccess                 = "Done"
-	DeployStatusFailure                 = "Failure"
+	DeployStatusInProgress DeployStatus = "InProgress"
+	DeployStatusSuccess    DeployStatus = "Done"
+	DeployStatusFailure    DeployStatus = "Failure"
 )
 
 func NewClusterDeploy(ctx context.Context, name string) (*ClusterDeploy, error) {
@@ -62,7 +62,7 @@ func NewClusterDeploy(ctx context.Context, name string) (*ClusterDeploy, error) 
 	}
 
 	conf := config.GetConfig()
-	rCtx, cancel := context.WithTimeout(ctx, time.Duration(conf.HttpRequestTimeout)*time.Second)
+	rCtx, cancel := context.WithTimeout(ctx, time.Duration(conf.HTTPRequestTimeout)*time.Second)
 	defer cancel()
 	awsConf, err := awsConfig.LoadDefaultConfig(rCtx)
 	if err != nil {
@@ -136,7 +136,7 @@ func (c *ClusterDeploy) updateDeploymentVersionsConfig(ctx context.Context) erro
 		options.Region = globalConfig.Region
 		// Note: standard retry is configured by default
 	})
-	rCtx, cancel := context.WithTimeout(ctx, time.Duration(globalConfig.HttpRequestTimeout)*time.Second)
+	rCtx, cancel := context.WithTimeout(ctx, time.Duration(globalConfig.HTTPRequestTimeout)*time.Second)
 	defer cancel()
 
 	out, err := ssmClient.GetParameter(rCtx, &awsSSM.GetParameterInput{
@@ -174,7 +174,7 @@ func (c *ClusterDeploy) updateDeploymentVersionsConfig(ctx context.Context) erro
 	}
 	updatedVersions := string(b)
 
-	rCtx, cancel = context.WithTimeout(ctx, time.Duration(globalConfig.HttpRequestTimeout)*time.Second)
+	rCtx, cancel = context.WithTimeout(ctx, time.Duration(globalConfig.HTTPRequestTimeout)*time.Second)
 	defer cancel()
 	_, err = ssmClient.PutParameter(rCtx, &awsSSM.PutParameterInput{
 		Name:      &globalConfig.Infra.Clusters[c.Name].ClusterVersionsKey,
@@ -208,13 +208,10 @@ func (dc *DeployContext) Execute(ctx context.Context) {
 	select {
 	case <-done:
 		log.Debugf("Completed execution for deployment %s of cluster %s", dc.Name, dc.Cluster)
-		break
 	case <-ctx.Done():
 		log.Errorf("Timeout of execution for deploment %s of cluster %s: %v", dc.Name, dc.Cluster, ctx.Err())
 		dc.Status = DeployStatusFailure
-		break
 	}
-	return
 }
 
 func execute(ctx context.Context, sc *DeployContext, done chan struct{}) {
@@ -240,7 +237,6 @@ UpdateStateLoop:
 			break UpdateStateLoop
 		default:
 			sc.State = sc.State.UpdateState(ctx)
-			break
 		}
 
 	}

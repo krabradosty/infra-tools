@@ -145,13 +145,10 @@ func (b *MockBuilder) SetRegisterTaskDefinition(o MockBuilderSetOption) *MockBui
 	case MockBuilderSetOptionSuccess:
 		b.mock.registerTaskDefinitionResponse.err = nil
 		b.mock.registerTaskDefinitionResponse.output = successOutput
-		break
 	case MockBuilderSetOptionError:
 		b.mock.registerTaskDefinitionResponse.err = defaultError
 		b.mock.registerTaskDefinitionResponse.output = nil
-		break
 	default:
-		break
 	}
 
 	return b
@@ -176,13 +173,10 @@ func (b *MockBuilder) SetDescribeTaskDefinition(o MockBuilderSetOption) *MockBui
 	case MockBuilderSetOptionSuccess:
 		b.mock.describeTaskDefinitionResponse.err = nil
 		b.mock.describeTaskDefinitionResponse.output = successOutput
-		break
 	case MockBuilderSetOptionError:
 		b.mock.describeTaskDefinitionResponse.err = defaultError
 		b.mock.describeTaskDefinitionResponse.output = nil
-		break
 	default:
-		break
 	}
 
 	return b
@@ -196,13 +190,10 @@ func (b *MockBuilder) SetUpdateService(o MockBuilderSetOption) *MockBuilder {
 	case MockBuilderSetOptionSuccess:
 		b.mock.updateServiceResponse.err = nil
 		b.mock.updateServiceResponse.output = successOutput
-		break
 	case MockBuilderSetOptionError:
 		b.mock.updateServiceResponse.err = defaultError
 		b.mock.updateServiceResponse.output = nil
-		break
 	default:
-		break
 	}
 
 	return b
@@ -221,13 +212,10 @@ func (b *MockBuilder) SetRunTask(o MockBuilderSetOption) *MockBuilder {
 	case MockBuilderSetOptionSuccess:
 		b.mock.runTaskResponse.err = nil
 		b.mock.runTaskResponse.output = successOutput
-		break
 	case MockBuilderSetOptionError:
 		b.mock.runTaskResponse.err = defaultError
 		b.mock.runTaskResponse.output = nil
-		break
 	default:
-		break
 	}
 
 	return b
@@ -265,17 +253,13 @@ func (b *MockBuilder) SetDescribeTasks(o MockBuilderSetOption) *MockBuilder {
 	case MockBuilderSetOptionSuccess:
 		b.mock.describeTasksResponse.err = nil
 		b.mock.describeTasksResponse.output = successOutput
-		break
 	case MockBuilderSetOptionError:
 		b.mock.describeTasksResponse.err = defaultError
 		b.mock.describeTasksResponse.output = nil
-		break
 	case MockBuilderSetOptionFailure:
 		b.mock.describeTasksResponse.err = nil
 		b.mock.describeTasksResponse.output = failureOutput
-		break
 	default:
-		break
 	}
 
 	return b

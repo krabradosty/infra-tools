@@ -22,8 +22,8 @@ type EC2InfoStatus string
 
 const (
 	EC2InfoStatusInProgress EC2InfoStatus = "InProgress"
-	EC2InfoStatusFailure                  = "Failure"
-	EC2InfoStatusSuccess                  = "Success"
+	EC2InfoStatusFailure    EC2InfoStatus = "Failure"
+	EC2InfoStatusSuccess    EC2InfoStatus = "Success"
 )
 
 func NewEC2Control(ctx context.Context) (*EC2Control, error) {
@@ -41,7 +41,7 @@ func NewEC2Control(ctx context.Context) (*EC2Control, error) {
 func (c *EC2Control) Start(ctx context.Context) string {
 	gConf := config.GetConfig()
 	var wg sync.WaitGroup
-	for _, instanceId := range gConf.EC2.InstanceIds {
+	for _, instanceID := range gConf.EC2.InstanceIds {
 		wg.Add(1)
 
 		go func(id string) {
@@ -59,7 +59,7 @@ func (c *EC2Control) Start(ctx context.Context) string {
 				c.instances[id].Status = EC2InfoStatusSuccess
 			}
 			c.mutex.Unlock()
-		}(instanceId)
+		}(instanceID)
 	}
 	wg.Wait()
 	return c.BuildReport()

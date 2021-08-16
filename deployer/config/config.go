@@ -18,7 +18,7 @@ type GlobalConfig struct {
 	ConfigName         string                    `yaml:"name"`
 	Region             string                    `yaml:"region"`
 	Mode               string                    `yaml:"mode"`
-	HttpRequestTimeout int                       `yaml:"httpRequestTimeout"`
+	HTTPRequestTimeout int                       `yaml:"httpRequestTimeout"`
 	ReportInterval     int                       `yaml:"reportInterval"`
 }
 
