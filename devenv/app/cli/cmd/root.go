@@ -30,7 +30,6 @@ func Execute() error {
 
 func init() {
 
-
 }
 
 func initConfig() {

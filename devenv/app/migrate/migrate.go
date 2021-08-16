@@ -12,7 +12,7 @@ import (
 )
 
 func main() {
-	logger, err := log.Init(false);
+	logger, err := log.Init(false)
 	if err != nil {
 		panic(err)
 	}

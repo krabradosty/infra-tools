@@ -5,7 +5,6 @@ import (
 	"go.uber.org/zap"
 )
 
-
 func Init(structured bool) (*zap.SugaredLogger, error) {
 	var err error
 	var l *zap.Logger

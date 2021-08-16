@@ -13,7 +13,10 @@ import (
 
 func TestExecutionSuccess(t *testing.T) {
 	ctx := context.Background()
-	config.LoadDeployerConfig(ctx, "./assets_test/")
+	_, err := config.LoadDeployerConfig(ctx, "./assets_test/config.yaml")
+	if err != nil {
+		panic(err)
+	}
 	t.Log("Initializing")
 	awsEcsClient := NewMockBuilder().SetDescribeTaskDefinition(MockBuilderSetOptionSuccess).
 		SetDescribeTasks(MockBuilderSetOptionSuccess).SetRegisterTaskDefinition(MockBuilderSetOptionSuccess).
@@ -43,7 +46,10 @@ func TestExecutionSuccess(t *testing.T) {
 
 func TestExecutionError(t *testing.T) {
 	ctx := context.Background()
-	config.LoadDeployerConfig(ctx, "./assets_test/")
+	_, err := config.LoadDeployerConfig(ctx, "./assets_test/config.yaml")
+	if err != nil {
+		panic(err)
+	}
 	t.Log("Initializing")
 	awsEcsClient := NewMockBuilder().SetDescribeTaskDefinition(MockBuilderSetOptionError).
 		SetDescribeTasks(MockBuilderSetOptionSuccess).SetRegisterTaskDefinition(MockBuilderSetOptionSuccess).
@@ -73,7 +79,10 @@ func TestExecutionError(t *testing.T) {
 
 func TestExecutionFailureInMigrationRun(t *testing.T) {
 	ctx := context.Background()
-	gConf := config.LoadDeployerConfig(ctx, "./assets_test/")
+	gConf, err := config.LoadDeployerConfig(ctx, "./assets_test/config.yaml")
+	if err != nil {
+		panic(err)
+	}
 
 	t.Log("Initializing")
 	awsEcsClient := NewMockBuilder().SetDescribeTaskDefinition(MockBuilderSetOptionSuccess).

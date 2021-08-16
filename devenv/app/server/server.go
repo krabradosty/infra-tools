@@ -18,7 +18,7 @@ import (
 )
 
 func main() {
-	logger, err := log.Init(false);
+	logger, err := log.Init(false)
 	if err != nil {
 		panic(err)
 	}
@@ -63,7 +63,7 @@ func run(rootCtx context.Context, logger *zap.SugaredLogger) error {
 
 	// ==============================================
 	// Run GRPC Server
-	lis, err := net.Listen("tcp", ":" + strconv.Itoa(gConf.Port))
+	lis, err := net.Listen("tcp", ":"+strconv.Itoa(gConf.Port))
 	if err != nil {
 		return errors.Wrap(err, "fail to start tcp listener")
 	}
@@ -80,10 +80,10 @@ func run(rootCtx context.Context, logger *zap.SugaredLogger) error {
 	// =========================================================================
 	// Shutdown
 	select {
-	case err := <- serverErrors:
+	case err := <-serverErrors:
 		lis.Close()
 		return errors.Wrap(err, "grpc server listen error")
-	case sig := <- shutdown:
+	case sig := <-shutdown:
 		logger.Infof("Starting graceful shutdown, received signal: %v", sig)
 		server.GracefulStop()
 		ctx, cancel := context.WithTimeout(rootCtx, 5000*time.Millisecond)

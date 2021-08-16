@@ -12,8 +12,8 @@ const (
 )
 
 type GlobalConfig struct {
-	Port int `yaml:"port"`
-	Postgres      database.Config   `yaml:"postgres"`
+	Port     int             `yaml:"port"`
+	Postgres database.Config `yaml:"postgres"`
 }
 
 func Load(ctx context.Context, path string) (*GlobalConfig, error) {

@@ -146,15 +146,15 @@ func loadFS(path string) (*viper.Viper, error) {
 	if len(r) < 2 {
 		return nil, errors.New(fmt.Sprintf("bad path to config file: %s", path))
 	}
-	name := r[len(r) - 1]
-	dir := path[0:strings.Index(path, "/" + name)]
-	ext := name[len(name) - 4:]
+	name := r[len(r)-1]
+	dir := path[0:strings.Index(path, "/"+name)]
+	ext := name[len(name)-4:]
 	if ext != "yaml" {
 		return nil, errors.New(fmt.Sprintf("wrong config file extension: %s", name))
 	}
 
 	v := viper.New()
-	v.SetConfigName(name[0:len(name) - 5]) // name of config file (without extension)
+	v.SetConfigName(name[0 : len(name)-5]) // name of config file (without extension)
 	v.SetConfigType("yaml")
 	v.AddConfigPath(dir)
 	if err := v.ReadInConfig(); err != nil {

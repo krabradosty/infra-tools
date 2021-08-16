@@ -18,7 +18,7 @@ func init() {
 
 func main() {
 	ctx := context.Background()
-	conf, err := config.LoadDeployerConfig(ctx, "./")
+	conf, err := config.LoadDeployerConfig(ctx, "./sampleconfig/deployer.yaml")
 	if err != nil {
 		os.Exit(1)
 	}

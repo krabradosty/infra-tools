@@ -17,8 +17,6 @@ const (
 	address = "localhost:50051"
 )
 
-
-
 func initLaunch() *cobra.Command {
 	var launchCmd = &cobra.Command{
 		Use:   "launch [flags] name",
@@ -27,10 +25,10 @@ func initLaunch() *cobra.Command {
 			fmt.Fprintln(os.Stdout, "Prepare to launch ...")
 			err := launch(args[0])
 			if err != nil {
-				fmt.Printf("\nFail\n")
+				fmt.Printf("\nFail")
 				os.Exit(1)
 			}
-			fmt.Println("\nDone\n")
+			fmt.Println("\nDone")
 		},
 		Args: cobra.ExactArgs(1),
 	}
