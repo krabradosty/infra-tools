@@ -1,5 +1,7 @@
 SHELL := /bin/bash
 
+export BIN = "./bin"
+
 export PROJECT = infra
 export POSTGRESQL_URL = "postgres://app:p@ssw0rd@localhost:5432/marketplace?sslmode=disable"
 
@@ -32,3 +34,5 @@ migrate:
 test:
 	go test -v ./...
 
+clean:
+	rm -rf $(BIN)
