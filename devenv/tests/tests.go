@@ -1,15 +1,13 @@
 package tests
 
 import (
-	"bytes"
-	"fmt"
 	"github.com/Optherium/ecs-deployer/foundation/database"
 	"github.com/Optherium/ecs-deployer/foundation/docker"
-	"github.com/golang-migrate/migrate/v4"
+	_ "github.com/golang-migrate/migrate/v4/database/postgres" // required by migrations
+	_ "github.com/golang-migrate/migrate/v4/source/file"       // required by migrations
 	"github.com/jmoiron/sqlx"
-	"io"
-	"os"
 	"testing"
+	"time"
 )
 
 // DBContainer provides configuration for a container to run.
@@ -21,63 +19,40 @@ type DBContainer struct {
 
 // NewUnit creates a test database inside a Docker container. It creates the
 // required table structure but the database is otherwise empty. It returns
-// the database to use as well as a function to call at the end of the test.
-func NewUnit(t *testing.T, dbc DBContainer) (*sqlx.DB, func()) {
-	r, w, _ := os.Pipe()
-	old := os.Stdout
-	os.Stdout = w
-
+// the database to use
+func NewUnit(t *testing.T, dbc DBContainer) *sqlx.DB {
 	c := docker.StartContainer(t, dbc.Image, dbc.Port, dbc.Args...)
-
+	t.Cleanup(func() {
+		docker.StopContainer(t, c.ID)
+	})
 	dbConf := database.Config{
-		User:       "postgres",
-		Password:   "postgres",
-		Host:       c.Host,
+		User:     "postgres",
+		Password: "postgres",
+		Host:     c.Host,
 		Db:       "postgres",
-		Ssl: false,
+		Ssl:      false,
 	}
 	db, err := database.Open(dbConf)
+	t.Cleanup(func() {
+		t.Helper()
+		_ = db.Close()
+	})
 	if err != nil {
 		t.Fatalf("Opening database connection: %v", err)
 	}
 
-	t.Log("Waiting for database to be ready ...")
+	t.Log("Waiting 2 seconds for database to be ready ...")
+	time.Sleep(2 * time.Second)
 
-	sslmode := "disable"
-	if dbConf.Ssl {
-		sslmode = "require"
-	}
-	dbURL := fmt.Sprintf("postgres://%s:%s@%s/%s?sslmode=%s",
-		dbConf.User, dbConf.Password, dbConf.Host, dbConf.Db, sslmode)
-	m, err := migrate.New(
-		"file://devenv/state/schema/",
-		dbURL)
+	done, err := database.Migrate(dbConf, "file://schema/")
 	if err != nil {
-		t.Fatalf("Fail to init db migrations: %v", err)
+		t.Fatalf("Fail ro run migrations: %v", err)
 	}
-	if err := m.Up(); err != nil {
-		if err.Error() != "no change" {
-			t.Fatalf("DB migrations failed: %v", err)
-		} else {
-			fmt.Println("No changes to invoke")
-		}
+	if !done {
+		t.Log("No new migrations to run")
+	} else {
+		t.Log("Migrations completed")
 	}
 
-	// teardown is the function that should be invoked when the caller is done
-	// with the database.
-	teardown := func() {
-		t.Helper()
-		db.Close()
-		docker.StopContainer(t, c.ID)
-
-		w.Close()
-		var buf bytes.Buffer
-		io.Copy(&buf, r)
-		os.Stdout = old
-		fmt.Println("******************** LOGS ********************")
-		fmt.Print(buf.String())
-		fmt.Println("******************** LOGS ********************")
-	}
-
-	return db, teardown
+	return db
 }

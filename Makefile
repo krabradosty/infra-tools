@@ -5,6 +5,8 @@ export BIN = "./bin"
 export PROJECT = infra
 export POSTGRESQL_URL = "postgres://app:p@ssw0rd@localhost:5432/marketplace?sslmode=disable"
 
+all: tidy
+
 tidy:
 	go mod tidy
 	go mod vendor
@@ -32,7 +34,7 @@ migrate:
 	go run ./devenv/app/migrate/migrate.go
 
 test:
-	go test -v ./...
+	go test -cover -v ./...
 
 clean:
 	rm -rf $(BIN)

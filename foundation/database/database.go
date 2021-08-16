@@ -4,6 +4,7 @@ package database
 import (
 	"context"
 	"fmt"
+	"github.com/golang-migrate/migrate/v4"
 	"net/url"
 	"strings"
 
@@ -77,4 +78,29 @@ func Log(query string, args ...interface{}) string {
 	}
 
 	return query
+}
+
+// returns false if no migrations were run (due to no change or error)
+// returns true if migrations completed successfully
+func Migrate(conf Config, path string) (bool, error) {
+	sslmode := "disable"
+	if conf.Ssl {
+		sslmode = "require"
+	}
+	dbURL := fmt.Sprintf("postgres://%s:%s@%s/%s?sslmode=%s",
+		conf.User, conf.Password, conf.Host, conf.Db, sslmode)
+	m, err := migrate.New(
+		path,
+		dbURL)
+	if err != nil {
+		return false, err
+	}
+	if err := m.Up(); err != nil {
+		if err.Error() != "no change" {
+			return false, err
+		}
+		return false, nil
+
+	}
+	return true, nil
 }

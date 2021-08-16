@@ -2,13 +2,12 @@ package main
 
 import (
 	"context"
-	"fmt"
 	"github.com/Optherium/ecs-deployer/devenv/config"
+	"github.com/Optherium/ecs-deployer/foundation/database"
 	"github.com/Optherium/ecs-deployer/foundation/log"
 
-	"github.com/golang-migrate/migrate/v4"
-	_ "github.com/golang-migrate/migrate/v4/database/postgres"
-	_ "github.com/golang-migrate/migrate/v4/source/file"
+	_ "github.com/golang-migrate/migrate/v4/database/postgres" // required by running migrations
+	_ "github.com/golang-migrate/migrate/v4/source/file"       // required by running migrations
 )
 
 func main() {
@@ -20,24 +19,13 @@ func main() {
 	if err != nil {
 		panic(err)
 	}
-	sslmode := "disable"
-	if conf.Postgres.Ssl {
-		sslmode = "require"
-	}
-	dbURL := fmt.Sprintf("postgres://%s:%s@%s/%s?sslmode=%s",
-		conf.Postgres.User, conf.Postgres.Password, conf.Postgres.Host, conf.Postgres.Db, sslmode)
-	m, err := migrate.New(
-		"file://domain/data/schema/",
-		dbURL)
+	done, err := database.Migrate(conf.Postgres, "file://devenv/state/schema/")
 	if err != nil {
 		panic(err)
 	}
-	if err := m.Up(); err != nil {
-		if err.Error() != "no change" {
-			panic(err)
-		} else {
-			logger.Info("No changes to invoke")
-		}
+	if !done {
+		logger.Info("No new changes to apply")
+	} else {
+		logger.Info("Completed")
 	}
-	logger.Info("Completed!")
 }
