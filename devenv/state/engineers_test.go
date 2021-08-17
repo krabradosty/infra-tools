@@ -13,29 +13,29 @@ import (
 	"time"
 )
 
-var dbc = docker.ContainerDef{
+var dbc = &docker.Container{
 	Image:        "postgres:13-alpine",
 	InternalPort: "5432",
 	Args:         []string{"-e", "POSTGRES_PASSWORD=postgres"},
+	Host:         "",
+	ID:           "",
 }
-
-var dbContainer docker.Container
 
 func TestMain(t *testing.M) {
 	var err error
-	dbContainer, err = docker.StartContainer(dbc)
+	err = docker.StartContainer(dbc)
 	if err != nil {
 		panic(err)
 	}
 	fmt.Println("Wait 2 seconds container to start")
 	time.Sleep(2 * time.Second)
-	db, err := tests.NewUnit(dbContainer)
+	db, err := tests.NewUnit(dbc)
 	if err != nil {
 		panic(err)
 	}
 	_ = db.Close()
 	code := t.Run()
-	err = docker.StopContainer(dbContainer.ID)
+	err = docker.StopContainer(dbc.ID)
 	if err != nil {
 		panic(err)
 	}
@@ -47,7 +47,7 @@ func TestEngineer_Create(t *testing.T) {
 	if err != nil {
 		t.Fatal()
 	}
-	db := tests.NewDBConn(t, dbContainer)
+	db := tests.NewDBConn(t, dbc)
 	eng := state.NewEngineer(logger, db)
 
 	t.Run("creating new", func(t *testing.T) {

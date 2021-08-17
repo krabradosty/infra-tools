@@ -14,7 +14,7 @@ import (
 // NewUnit creates a test database inside a Docker container. It creates the
 // required table structure but the database is otherwise empty. It returns
 // the database to use
-func NewUnit(dbc docker.Container) (*sqlx.DB, error) {
+func NewUnit(dbc *docker.Container) (*sqlx.DB, error) {
 	dbConf := database.Config{
 		User:     "postgres",
 		Password: "postgres",
@@ -40,7 +40,7 @@ func NewUnit(dbc docker.Container) (*sqlx.DB, error) {
 	return db, nil
 }
 
-func NewDBConn(t *testing.T, dbc docker.Container) *sqlx.DB {
+func NewDBConn(t *testing.T, dbc *docker.Container) *sqlx.DB {
 	dbConf := database.Config{
 		User:     "postgres",
 		Password: "postgres",

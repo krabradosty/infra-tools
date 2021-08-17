@@ -11,31 +11,26 @@ import (
 	"os/exec"
 )
 
-// ContainerDef provides configuration for a container to run.
-type ContainerDef struct {
+// Container tracks information about the docker container started for tests.
+type Container struct {
 	Image        string
 	InternalPort string
 	Args         []string
-}
-
-// Container tracks information about the docker container started for tests.
-type Container struct {
-	ID   string
-	Host string // IP:Port
+	ID           string
+	Host         string // IP:Port
 }
 
 // StartContainer starts the specified container for running tests.
-func StartContainer(def ContainerDef) (Container, error) {
+func StartContainer(c *Container) error {
 	arg := []string{"run", "-P", "-d"}
-	arg = append(arg, def.Args...)
-	arg = append(arg, def.Image)
-	c := Container{}
+	arg = append(arg, c.Args...)
+	arg = append(arg, c.Image)
 
 	cmd := exec.Command("docker", arg...)
 	var out bytes.Buffer
 	cmd.Stdout = &out
 	if err := cmd.Run(); err != nil {
-		return c, errors.Wrap(err, "couldn't start container")
+		return errors.Wrap(err, "couldn't start container")
 	}
 
 	c.ID = out.String()[:12]
@@ -43,20 +38,20 @@ func StartContainer(def ContainerDef) (Container, error) {
 	out.Reset()
 	cmd.Stdout = &out
 	if err := cmd.Run(); err != nil {
-		return c, errors.Wrap(err, "couldn't inspect container")
+		return errors.Wrap(err, "couldn't inspect container")
 	}
 
 	var doc []map[string]interface{}
 	if err := json.Unmarshal(out.Bytes(), &doc); err != nil {
-		return c, errors.Wrap(err, "couldn't decode container info")
+		return errors.Wrap(err, "couldn't decode container info")
 	}
 
-	h, err := extractIPPort(doc, def.InternalPort)
+	h, err := extractIPPort(doc, c.InternalPort)
 	if err != nil {
-		return c, errors.Wrap(err, "couldn't extract IP and Port of container")
+		return errors.Wrap(err, "couldn't extract IP and Port of container")
 	}
 	c.Host = h
-	return c, nil
+	return nil
 }
 
 // StopContainer stops and removes the specified container.
