@@ -5,10 +5,18 @@ package docker
 import (
 	"bytes"
 	"encoding/json"
+	"fmt"
+	"github.com/pkg/errors"
 	"net"
 	"os/exec"
-	"testing"
 )
+
+// ContainerDef provides configuration for a container to run.
+type ContainerDef struct {
+	Image        string
+	InternalPort string
+	Args         []string
+}
 
 // Container tracks information about the docker container started for tests.
 type Container struct {
@@ -17,84 +25,78 @@ type Container struct {
 }
 
 // StartContainer starts the specified container for running tests.
-func StartContainer(t *testing.T, image string, port string, args ...string) *Container {
+func StartContainer(def ContainerDef) (Container, error) {
 	arg := []string{"run", "-P", "-d"}
-	arg = append(arg, args...)
-	arg = append(arg, image)
+	arg = append(arg, def.Args...)
+	arg = append(arg, def.Image)
+	c := Container{}
 
 	cmd := exec.Command("docker", arg...)
 	var out bytes.Buffer
 	cmd.Stdout = &out
 	if err := cmd.Run(); err != nil {
-		t.Fatalf("could not start container %s: %v", image, err)
+		return c, errors.Wrap(err, "couldn't start container")
 	}
 
-	id := out.String()[:12]
-
-	cmd = exec.Command("docker", "inspect", id)
+	c.ID = out.String()[:12]
+	cmd = exec.Command("docker", "inspect", c.ID) //nolint:gosec
 	out.Reset()
 	cmd.Stdout = &out
 	if err := cmd.Run(); err != nil {
-		t.Fatalf("could not inspect container %s: %v", id, err)
+		return c, errors.Wrap(err, "couldn't inspect container")
 	}
 
 	var doc []map[string]interface{}
 	if err := json.Unmarshal(out.Bytes(), &doc); err != nil {
-		t.Fatalf("could not decode json: %v", err)
+		return c, errors.Wrap(err, "couldn't decode container info")
 	}
 
-	ip, randPort := extractIPPort(t, doc, port)
-
-	c := Container{
-		ID:   id,
-		Host: net.JoinHostPort(ip, randPort),
+	h, err := extractIPPort(doc, def.InternalPort)
+	if err != nil {
+		return c, errors.Wrap(err, "couldn't extract IP and Port of container")
 	}
-
-	t.Logf("Image:       %s", image)
-	t.Logf("ContainerID: %s", c.ID)
-	t.Logf("Host:        %s", c.Host)
-
-	return &c
+	c.Host = h
+	return c, nil
 }
 
 // StopContainer stops and removes the specified container.
-func StopContainer(t *testing.T, id string) {
+func StopContainer(id string) error {
 	if err := exec.Command("docker", "stop", id).Run(); err != nil {
-		t.Fatalf("could not stop container: %v", err)
+		return errors.Wrap(err, "couldn't stop container")
 	}
-	t.Log("Stopped:", id)
 
 	if err := exec.Command("docker", "rm", id, "-v").Run(); err != nil {
-		t.Fatalf("could not remove container: %v", err)
+		return errors.Wrap(err, "couldn't remove container")
 	}
-	t.Log("Removed:", id)
+	return nil
 }
 
 // DumpContainerLogs outputs logs from the running docker container.
-func DumpContainerLogs(t *testing.T, id string) {
+func DumpContainerLogs(id string) error {
 	out, err := exec.Command("docker", "logs", id).CombinedOutput()
 	if err != nil {
-		t.Fatalf("could not log container: %v", err)
+		return errors.Wrap(err, "couldn't get container logs")
 	}
-	t.Logf("Logs for %s\n%s:", id, out)
+	fmt.Printf("Logs for %s\n%s:", id, out)
+	return nil
 }
 
-func extractIPPort(t *testing.T, doc []map[string]interface{}, port string) (string, string) {
+func extractIPPort(doc []map[string]interface{}, port string) (string, error) {
 	nw, exists := doc[0]["NetworkSettings"]
 	if !exists {
-		t.Fatal("could not get network settings")
+		return "", errors.New("could not get network settings")
 	}
 	ports, exists := nw.(map[string]interface{})["Ports"]
 	if !exists {
-		t.Fatal("could not get network ports settings")
+		return "", errors.New("could not get network port settings")
 	}
 	tcp, exists := ports.(map[string]interface{})[port+"/tcp"]
 	if !exists {
-		t.Fatal("could not get network ports/tcp settings")
+		return "", errors.New("could not get network port/tcp settings")
 	}
 	list, exists := tcp.([]interface{})
 	if !exists {
-		t.Fatal("could not get network ports/tcp list settings")
+		return "", errors.New("could not get network ports/tcp list settings")
 	}
 
 	var hostIP string
@@ -102,7 +104,7 @@ func extractIPPort(t *testing.T, doc []map[string]interface{}, port string) (str
 	for _, l := range list {
 		data, exists := l.(map[string]interface{})
 		if !exists {
-			t.Fatal("could not get network ports/tcp list data")
+			return "", errors.New("could not get network ports/tcp list data")
 		}
 		hostIP = data["HostIp"].(string)
 		if hostIP != "::" {
@@ -110,5 +112,5 @@ func extractIPPort(t *testing.T, doc []map[string]interface{}, port string) (str
 		}
 	}
 
-	return hostIP, hostPort
+	return net.JoinHostPort(hostIP, hostPort), nil
 }
