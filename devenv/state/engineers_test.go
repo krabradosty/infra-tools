@@ -50,15 +50,51 @@ func TestEngineer_Create(t *testing.T) {
 	db := tests.NewDBConn(t, dbc)
 	eng := state.NewEngineer(logger, db)
 
-	t.Run("creating new", func(t *testing.T) {
-		{
-			err := eng.Create(context.TODO(), "kevin p", "kevin@test.com", "kevin1987")
+	var testCases = []struct {
+		name     string
+		email    string
+		password string
+	}{
+		{name: "kevin a", email: "kevin_a@test.com", password: "kevin1987"},
+		{name: "kevin b", email: "kevin_b@test.com", password: "kevin1988"},
+		{name: "kevin c", email: "kevin_c@test.com", password: "kevin1989"},
+	}
+	t.Run("new", func(t *testing.T) {
+		for _, c := range testCases {
+			err := eng.Create(context.TODO(), c.name, c.email, c.password)
 			require.Nil(t, err, "fail to create identity with proper parameters")
-
-		}
-		{
-			err := eng.Create(context.TODO(), "kevin p", "kevin@test.com", "kevin1987")
-			require.NotNil(t, err, "should fail with error due to duplicate email")
 		}
 	})
+
+	t.Run("duplicate", func(t *testing.T) {
+		err := eng.Create(context.TODO(), testCases[0].name, testCases[0].email, testCases[0].password)
+		require.NotNil(t, err, "should fail with error due to duplicate email")
+	})
+}
+
+func TestEngineer_Authenticate(t *testing.T) {
+	logger, err := log.Init(false)
+	if err != nil {
+		t.Fatal()
+	}
+	db := tests.NewDBConn(t, dbc)
+	eng := state.NewEngineer(logger, db)
+
+	name := "kevin auth"
+	email := "kevin_auth@test.com"
+	password := "strong_1989"
+	err = eng.Create(context.TODO(), name, email, password)
+	require.Nil(t, err, "fail to create identity")
+
+	ok, err := eng.Authenticate(context.TODO(), email, password)
+	require.Nil(t, err, "should not fail with error")
+	require.True(t, ok, "authentication should pass")
+
+	ok, err = eng.Authenticate(context.TODO(), email, "wrong_password")
+	require.Nil(t, err, "should not fail with error")
+	require.False(t, ok, "authentication should not pass")
+
+	ok, err = eng.Authenticate(context.TODO(), "wrong_email", password)
+	require.Nil(t, err, "should not fail with error")
+	require.False(t, ok, "authentication should not pass")
 }
