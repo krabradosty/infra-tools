@@ -8,40 +8,37 @@ import (
 	"go.uber.org/zap"
 )
 
-type Engineer struct {
+type Engineers struct {
 	logger *zap.SugaredLogger
 	db     *sqlx.DB
 }
 
-func NewEngineer(l *zap.SugaredLogger, db *sqlx.DB) *Engineer {
-	return &Engineer{logger: l, db: db}
+func NewEngineers(l *zap.SugaredLogger, db *sqlx.DB) *Engineers {
+	return &Engineers{logger: l, db: db}
 }
 
-func (e Engineer) Create(ctx context.Context, name, email, password string) error {
+func (e Engineers) Create(ctx context.Context, name, email, password string) (int, error) {
 
-	r, err := e.db.ExecContext(ctx,
-		"INSERT INTO engineers (name, email, password) VALUES ($1, $2, crypt($3, gen_salt('bf', 8)))",
+	var id int
+	err := e.db.GetContext(ctx, &id,
+		"INSERT INTO engineers (name, email, password) VALUES ($1, $2, crypt($3, gen_salt('bf', 8))) RETURNING id",
 		name, email, password)
 	if err != nil {
-		return errors.Wrap(err, "create new engineer query")
+		return id, errors.Wrap(err, "create new engineer query failed")
 	}
-	n, err := r.RowsAffected()
-	if err != nil {
-		return errors.Wrap(err, "create new engineer RowsAffected")
-	}
-	e.logger.Debugf("Create new engineer ended successfully, number of inserted rows: %d", n)
-	return nil
+	e.logger.Debugw("Create new engineer ended successfully ", "engineer_id", id)
+	return id, nil
 }
 
 // returns true if identity passed authentication
 // false if not
 // error if something went wrong
-func (e Engineer) Authenticate(ctx context.Context, email, password string) (bool, error) {
-	rows := e.db.QueryRowContext(ctx,
+func (e Engineers) Authenticate(ctx context.Context, email, password string) (bool, error) {
+	row := e.db.QueryRowContext(ctx,
 		"SELECT id FROM engineers WHERE email = lower($1) AND password = crypt($2, password)",
 		email, password)
 	var id int
-	if err := rows.Scan(&id); err != nil {
+	if err := row.Scan(&id); err != nil {
 		if err == sql.ErrNoRows {
 			return false, nil
 		}

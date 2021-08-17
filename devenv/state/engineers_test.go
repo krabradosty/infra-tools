@@ -17,8 +17,8 @@ var dbc = &docker.Container{
 	Image:        "postgres:13-alpine",
 	InternalPort: "5432",
 	Args:         []string{"-e", "POSTGRES_PASSWORD=postgres"},
-	Host:         "",
-	ID:           "",
+	Host:         "", // will be filled during startup, see TestMain
+	ID:           "", //
 }
 
 func TestMain(t *testing.M) {
@@ -48,7 +48,7 @@ func TestEngineer_Create(t *testing.T) {
 		t.Fatal()
 	}
 	db := tests.NewDBConn(t, dbc)
-	eng := state.NewEngineer(logger, db)
+	eng := state.NewEngineers(logger, db)
 
 	var testCases = []struct {
 		name     string
@@ -61,13 +61,13 @@ func TestEngineer_Create(t *testing.T) {
 	}
 	t.Run("new", func(t *testing.T) {
 		for _, c := range testCases {
-			err := eng.Create(context.TODO(), c.name, c.email, c.password)
+			_, err := eng.Create(context.TODO(), c.name, c.email, c.password)
 			require.Nil(t, err, "fail to create identity with proper parameters")
 		}
 	})
 
 	t.Run("duplicate", func(t *testing.T) {
-		err := eng.Create(context.TODO(), testCases[0].name, testCases[0].email, testCases[0].password)
+		_, err := eng.Create(context.TODO(), testCases[0].name, testCases[0].email, testCases[0].password)
 		require.NotNil(t, err, "should fail with error due to duplicate email")
 	})
 }
@@ -78,12 +78,12 @@ func TestEngineer_Authenticate(t *testing.T) {
 		t.Fatal()
 	}
 	db := tests.NewDBConn(t, dbc)
-	eng := state.NewEngineer(logger, db)
+	eng := state.NewEngineers(logger, db)
 
 	name := "kevin auth"
 	email := "kevin_auth@test.com"
 	password := "strong_1989"
-	err = eng.Create(context.TODO(), name, email, password)
+	_, err = eng.Create(context.TODO(), name, email, password)
 	require.Nil(t, err, "fail to create identity")
 
 	ok, err := eng.Authenticate(context.TODO(), email, password)

@@ -1,4 +1,4 @@
-CREATE TYPE instance_state AS ENUM ('initialized', 'running', 'terminated', 'stopped', 'failed');
+CREATE TYPE instance_state AS ENUM ('initialized', 'provisioned', 'running', 'terminated', 'stopped', 'failed');
 
 CREATE TABLE IF NOT EXISTS engineers (
      id serial PRIMARY KEY,
@@ -9,10 +9,12 @@ CREATE TABLE IF NOT EXISTS engineers (
 
 CREATE TABLE IF NOT EXISTS instances (
    id serial PRIMARY KEY,
-   aws_id TEXT NOT NULL UNIQUE,
+   aws_id TEXT UNIQUE,
    name TEXT NOT NULL UNIQUE,
    private_ip TEXT,
    state instance_state NOT NULL,
-   employee_id serial NOT NULL REFERENCES engineers(id),
-   date_created TIMESTAMP DEFAULT NOW()
+   owner serial NOT NULL REFERENCES engineers(id),
+   date_created TIMESTAMP NOT NULL DEFAULT NOW()
 );
+
+CREATE INDEX index_instances_engineerid ON instances(owner);
