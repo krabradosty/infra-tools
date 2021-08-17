@@ -20,7 +20,7 @@ const (
 func initLaunch() *cobra.Command {
 	var launchCmd = &cobra.Command{
 		Use:   "launch [flags] name",
-		Short: "launch new development environment",
+		Short: "Launch new development environment",
 		Run: func(cmd *cobra.Command, args []string) {
 			fmt.Fprintln(os.Stdout, "Prepare to launch ...")
 			err := launch(args[0])
@@ -32,7 +32,7 @@ func initLaunch() *cobra.Command {
 		},
 		Args: cobra.ExactArgs(1),
 	}
-	launchCmd.LocalFlags().StringP("type", "t", "t3.large", "type of EC2 instance")
+	launchCmd.Flags().StringP("type", "t", "t3.large", "type of EC2 instance")
 	if err := viper.BindPFlag("type", launchCmd.LocalFlags().Lookup("type")); err != nil {
 		panic(err)
 	}

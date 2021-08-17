@@ -11,7 +11,7 @@ var (
 	cfgFile string
 
 	rootCmd = &cobra.Command{
-		Use:   "cli",
+		Use:   "devenv-cli",
 		Short: "A CLI for DynEnv Controller",
 		Long:  `devenv is a tool to control dynamic development environments`,
 	}
@@ -24,6 +24,8 @@ func Execute() error {
 	rootCmd.CompletionOptions.DisableDefaultCmd = true
 
 	rootCmd.AddCommand(initLaunch())
+	rootCmd.AddCommand(initList())
+	rootCmd.AddCommand(initTerminate())
 	rootCmd.AddCommand(initVersion())
 	return rootCmd.Execute()
 }

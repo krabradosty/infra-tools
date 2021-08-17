@@ -1,9 +1,14 @@
 package main
 
-import "github.com/Optherium/ecs-deployer/devenv/app/cli/cmd"
+import (
+	"fmt"
+	"github.com/Optherium/ecs-deployer/devenv/app/cli/cmd"
+	"os"
+)
 
 func main() {
 	if err := cmd.Execute(); err != nil {
-		panic(err)
+		fmt.Println(err)
+		os.Exit(1)
 	}
 }
