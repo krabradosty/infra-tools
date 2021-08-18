@@ -1,6 +1,7 @@
 package tests
 
 import (
+	_ "embed" // Calls init function.
 	"fmt"
 	"github.com/Optherium/ecs-deployer/foundation/database"
 	"github.com/Optherium/ecs-deployer/foundation/docker"
@@ -11,23 +12,29 @@ import (
 	"testing"
 )
 
-// NewUnit creates a test database inside a Docker container. It creates the
-// required table structure but the database is otherwise empty. It returns
-// the database to use
+var (
+	//go:embed queries/wipeout.sql
+	wipeoutQuery string
+)
+
+var defaultDBConf = database.Config{
+	User:     "postgres",
+	Password: "postgres",
+	Host:     "",
+	Db:       "postgres",
+	Ssl:      false,
+}
+
+// NewUnit creates a test database connection and runs migrations
 func NewUnit(dbc *docker.Container) (*sqlx.DB, error) {
-	dbConf := database.Config{
-		User:     "postgres",
-		Password: "postgres",
-		Host:     dbc.Host,
-		Db:       "postgres",
-		Ssl:      false,
-	}
-	db, err := database.Open(dbConf)
+	conf := defaultDBConf
+	conf.Host = dbc.Host
+	db, err := database.Open(conf)
 	if err != nil {
 		return nil, errors.Wrap(err, "fail to open database connection")
 	}
 
-	done, err := database.Migrate(dbConf, "file://schema/")
+	done, err := database.Migrate(conf, "file://schema/")
 	if err != nil {
 		return nil, errors.Wrap(err, "fail to run database migrations")
 	}
@@ -41,14 +48,9 @@ func NewUnit(dbc *docker.Container) (*sqlx.DB, error) {
 }
 
 func NewDBConn(t *testing.T, dbc *docker.Container) *sqlx.DB {
-	dbConf := database.Config{
-		User:     "postgres",
-		Password: "postgres",
-		Host:     dbc.Host,
-		Db:       "postgres",
-		Ssl:      false,
-	}
-	db, err := database.Open(dbConf)
+	conf := defaultDBConf
+	conf.Host = dbc.Host
+	db, err := database.Open(conf)
 	t.Cleanup(func() {
 		_ = db.Close()
 	})
@@ -56,4 +58,20 @@ func NewDBConn(t *testing.T, dbc *docker.Container) *sqlx.DB {
 		t.Fatal("fail to open database connection", err)
 	}
 	return db
+}
+
+func WipeOutDB(t *testing.T, dbc *docker.Container) {
+	conf := defaultDBConf
+	conf.Host = dbc.Host
+	db, err := database.Open(conf)
+	t.Cleanup(func() {
+		_ = db.Close()
+	})
+	if err != nil {
+		t.Fatal("fail to open database connection", err)
+	}
+	_, err = db.Exec(wipeoutQuery)
+	if err != nil {
+		t.Fatal("fail to execute wipeout query", err)
+	}
 }

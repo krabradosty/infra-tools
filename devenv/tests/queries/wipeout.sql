@@ -1,0 +1,2 @@
+TRUNCATE engineers CASCADE;
+TRUNCATE instances CASCADE;

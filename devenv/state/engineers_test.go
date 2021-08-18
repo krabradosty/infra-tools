@@ -70,6 +70,8 @@ func TestEngineer_Create(t *testing.T) {
 		_, err := eng.Create(context.TODO(), testCases[0].name, testCases[0].email, testCases[0].password)
 		require.NotNil(t, err, "should fail with error due to duplicate email")
 	})
+
+	tests.WipeOutDB(t, dbc)
 }
 
 func TestEngineer_Authenticate(t *testing.T) {
@@ -97,4 +99,6 @@ func TestEngineer_Authenticate(t *testing.T) {
 	ok, err = eng.Authenticate(context.TODO(), "wrong_email", password)
 	require.Nil(t, err, "should not fail with error")
 	require.False(t, ok, "authentication should not pass")
+
+	tests.WipeOutDB(t, dbc)
 }

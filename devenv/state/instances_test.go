@@ -5,6 +5,7 @@ import (
 	"github.com/Optherium/ecs-deployer/devenv/state"
 	"github.com/Optherium/ecs-deployer/devenv/tests"
 	"github.com/Optherium/ecs-deployer/foundation/log"
+	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 	"testing"
 )
@@ -23,9 +24,19 @@ func TestInstances_List(t *testing.T) {
 
 	id, err := eng.Create(context.TODO(), name, email, password)
 	require.Nil(t, err, "fail to create engineer")
-	_, err = inst.Init(context.TODO(), "feature-1", id)
+	instID, err := inst.Init(context.TODO(), "feature-1", id)
 	require.Nil(t, err, "fail to init new instance")
-
 	_, err = inst.List(context.TODO(), id)
 	require.Nil(t, err, "fail to list instances")
+	err = inst.AddDetails(context.TODO(), instID, "i-sdsd123sd123", "10.1.1.12")
+	require.Nil(t, err, "fail to add instance details")
+	_, err = inst.List(context.TODO(), id)
+	require.Nil(t, err, "fail to list instances")
+	err = inst.UpdateState(context.TODO(), instID, "terminated")
+	require.Nil(t, err, "fail to update instance state")
+	l, err := inst.List(context.TODO(), id)
+	require.Nil(t, err, "fail to list instances")
+	assert.Equal(t, 1, len(l), "wrong size of the list of instances")
+
+	tests.WipeOutDB(t, dbc)
 }
