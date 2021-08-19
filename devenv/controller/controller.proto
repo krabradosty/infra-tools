@@ -6,6 +6,7 @@ package controller;
 
 service Controller {
   rpc LaunchInstance (LaunchRequest) returns (LaunchReply) {}
+  rpc TerminateInstance (TerminateRequest) returns (TerminateReply) {}
 }
 
 message LaunchRequest {
@@ -16,4 +17,12 @@ message LaunchReply {
   string name = 1;
   string id = 2;
   string ip = 3;
+}
+
+message TerminateRequest {
+  string id = 1;
+}
+
+message TerminateReply {
+
 }

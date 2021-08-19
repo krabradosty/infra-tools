@@ -1,7 +1,19 @@
 port: 55601
 postgres:
   host: "localhost:5432"
-  db: "opt_customers"
-  user: "development_user"
-  password: "therium@11bell"
+  db: "postgres"
+  user: "postgres"
+  password: "postgres"
   ssl: false
+ec2:
+  region: eu-west-1
+  type: t3.micro
+  ami: ami-02df9ea15c1778c9c
+  subnets:
+    - subnet-4cde9317
+  sg:
+    - sg-08c44e1aeb8e660c5
+  iam: arn:aws:iam::381432494051:instance-profile/dev-server
+  key: development-ireland
+  tags:
+    env: testdev

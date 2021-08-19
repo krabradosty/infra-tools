@@ -6,6 +6,9 @@ import (
 	"github.com/Optherium/ecs-deployer/devenv/controller"
 	"github.com/Optherium/ecs-deployer/foundation/database"
 	"github.com/Optherium/ecs-deployer/foundation/log"
+	awsConfig "github.com/aws/aws-sdk-go-v2/config"
+	awsEC2SDK "github.com/aws/aws-sdk-go-v2/service/ec2"
+
 	"github.com/pkg/errors"
 	"go.uber.org/zap"
 	"google.golang.org/grpc"
@@ -23,7 +26,7 @@ func main() {
 		panic(err)
 	}
 
-	if err := run(context.Background(), logger); err != nil {
+	if err = run(context.Background(), logger); err != nil {
 		logger.Error("Server fail: ", err)
 		os.Exit(1)
 	}
@@ -47,12 +50,10 @@ func run(rootCtx context.Context, logger *zap.SugaredLogger) error {
 
 	// =========================================================================
 	// Start Database
-
 	db, err := database.Open(gConf.Postgres)
 	if err != nil {
 		return errors.Wrap(err, "connection to postgres")
 	}
-	// TODO !? defer can block the goroutine, because Close() has no timeouts
 	defer func() {
 		logger.Infof("Database Stopping : %s", gConf.Postgres.Host)
 		if err := db.Close(); err != nil {
@@ -61,27 +62,39 @@ func run(rootCtx context.Context, logger *zap.SugaredLogger) error {
 	}()
 	logger.Info("Database is initialized")
 
+	// =========================================================================
+	// AWS SDK
+	ctx, cancel = context.WithTimeout(rootCtx, 3*time.Second)
+	defer cancel()
+	awsConf, err := awsConfig.LoadDefaultConfig(ctx)
+	if err != nil {
+		return errors.Wrap(err, "load aws config")
+	}
+	awsEC2 := awsEC2SDK.NewFromConfig(awsConf, func(options *awsEC2SDK.Options) {
+		options.Region = gConf.EC2.Region
+	})
+
 	// ==============================================
 	// Run GRPC Server
-	lis, err := net.Listen("tcp", ":"+strconv.Itoa(gConf.Port))
+	listner, err := net.Listen("tcp", ":"+strconv.Itoa(gConf.Port))
 	if err != nil {
 		return errors.Wrap(err, "fail to start tcp listener")
 	}
 	server := grpc.NewServer()
-	controllerServer := controller.NewController(shutdown)
+	controllerServer := controller.NewController(db, logger.With("module", "controller"), shutdown, awsEC2, gConf.EC2)
 	controller.RegisterControllerServer(server, controllerServer)
 	// Channel to listen for errors coming from the listener.
 	serverErrors := make(chan error, 1)
 	go func() {
-		logger.Infof("GRPC server has been initialized on %s", lis.Addr())
-		serverErrors <- server.Serve(lis)
+		logger.Infof("GRPC server has been initialized on %s", listner.Addr())
+		serverErrors <- server.Serve(listner)
 	}()
 
 	// =========================================================================
 	// Shutdown
 	select {
 	case err := <-serverErrors:
-		lis.Close()
+		listner.Close()
 		return errors.Wrap(err, "grpc server listen error")
 	case sig := <-shutdown:
 		logger.Infof("Starting graceful shutdown, received signal: %v", sig)

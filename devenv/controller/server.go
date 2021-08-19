@@ -2,32 +2,130 @@ package controller
 
 import (
 	"context"
-	"fmt"
+	"github.com/Optherium/ecs-deployer/devenv/config"
+	"github.com/Optherium/ecs-deployer/devenv/state"
+	awsEC2SDK "github.com/aws/aws-sdk-go-v2/service/ec2"
+	awsEC2SDKTypes "github.com/aws/aws-sdk-go-v2/service/ec2/types"
+	"github.com/jmoiron/sqlx"
+	"go.uber.org/zap"
+	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/metadata"
+	"google.golang.org/grpc/status"
 	"os"
-	"time"
+	"strconv"
 )
 
 // server is used to implement helloworld.GreeterServer.
 type Controller struct {
 	UnimplementedControllerServer
-	shutdown chan os.Signal
+	instancesDB *state.Instances
+	logger      *zap.SugaredLogger
+	shutdown    chan os.Signal
+	awsEC2      *awsEC2SDK.Client
+	ec2Conf     config.EC2Config
 }
 
-func NewController(sd chan os.Signal) *Controller {
-	return &Controller{shutdown: sd}
+func NewController(db *sqlx.DB, l *zap.SugaredLogger, sd chan os.Signal, sdk *awsEC2SDK.Client, ec2c config.EC2Config) *Controller {
+	return &Controller{
+		instancesDB: state.NewInstances(l.With("submodule", "db_engineers"), db),
+		shutdown:    sd,
+		logger:      l,
+		awsEC2:      sdk,
+		ec2Conf:     ec2c,
+	}
 }
 
 func (c *Controller) LaunchInstance(ctx context.Context, req *LaunchRequest) (*LaunchReply, error) {
 	md, _ := metadata.FromIncomingContext(ctx)
-	fmt.Println("request meta: ", md)
-	fmt.Println("request Name: ", req.Name)
-	time.Sleep(6 * time.Second)
-	if ctx.Err() != nil {
-		fmt.Println(ctx.Err())
-		return nil, ctx.Err()
+	c.logger.Debugf("LaunchInstance: request meta: %v", md)
+	instName := req.GetName()
+	instID, err := c.instancesDB.Init(ctx, instName, 1)
+	if err != nil {
+		c.logger.Error("Fail to init instance in database", err)
+		return nil, status.New(codes.Internal, "internal error").Err()
 	}
-	return &LaunchReply{Name: req.Name, Ip: "1.1.1.1", Id: "001"}, nil
+	var count int32 = 1
+	nameTag := "Name"
+	tags := []awsEC2SDKTypes.Tag{
+		{Key: &nameTag, Value: &instName},
+	}
+	for k, v := range c.ec2Conf.Tags {
+		local := v
+		tags = append(tags, awsEC2SDKTypes.Tag{Key: &k, Value: &local})
+	}
+	out, err := c.awsEC2.RunInstances(ctx, &awsEC2SDK.RunInstancesInput{
+		MaxCount: &count,
+		MinCount: &count,
+		IamInstanceProfile: &awsEC2SDKTypes.IamInstanceProfileSpecification{
+			Arn: &c.ec2Conf.IAM,
+		},
+		ImageId:          &c.ec2Conf.AMI,
+		InstanceType:     awsEC2SDKTypes.InstanceType(c.ec2Conf.Type),
+		SecurityGroupIds: c.ec2Conf.SG,
+		SubnetId:         &c.ec2Conf.Subnets[0],
+		TagSpecifications: []awsEC2SDKTypes.TagSpecification{
+			{
+				ResourceType: awsEC2SDKTypes.ResourceTypeInstance,
+				Tags:         tags,
+			},
+		},
+		UserData: nil,
+	})
+	if err != nil {
+		c.logger.Error("Fail to RunInstances in AWS", err)
+		return nil, status.New(codes.Internal, "internal error").Err()
+	}
+	if len(out.Instances) != 1 {
+		c.logger.Errorf("Unxecpected answer for RunInstances: got response with %d instances", len(out.Instances))
+		st := status.New(codes.Internal, "internal error")
+		return nil, st.Err()
+	}
+	privIP := *out.Instances[0].PrivateIpAddress
+	awsID := *out.Instances[0].InstanceId
+	err = c.instancesDB.AddDetails(ctx, instID, awsID, privIP)
+	if err != nil {
+		c.logger.Error("Fail to add details for launched instance")
+		return nil, status.New(codes.Internal, "internal error").Err()
+	}
+	//if ctx.Err() != nil {
+	//	fmt.Println(ctx.Err())
+	//	return nil, ctx.Err()
+	//}
+	return &LaunchReply{Name: req.Name, Ip: privIP, Id: strconv.Itoa(instID)}, nil
+}
+
+func (c *Controller) TerminateInstance(ctx context.Context, req *TerminateRequest) (*TerminateReply, error) {
+	c.logger.Debugf("Got terminate instance request")
+	instID, err := strconv.Atoi(req.GetId())
+	if err != nil {
+		c.logger.Debug("Bad instance id:", req.GetId())
+		return nil, status.New(codes.InvalidArgument, "bad request").Err()
+	}
+	info, err := c.instancesDB.Get(ctx, instID)
+	if err != nil {
+		c.logger.Error("Fail to get information about instance", err)
+		return nil, err
+	}
+
+	out, err := c.awsEC2.TerminateInstances(ctx, &awsEC2SDK.TerminateInstancesInput{
+		InstanceIds: []string{info.AwsID.String},
+	})
+	if err != nil {
+		c.logger.Error("Fail to terminate instance in aws", err)
+		c.instancesDB.UpdateState(ctx, instID, "failed") //nolint:errcheck
+		return nil, err
+	}
+	if len(out.TerminatingInstances) != 1 {
+		c.logger.Error("Fail to terminate instance, bad answer from aws. Number of terminated instances: ", len(out.TerminatingInstances))
+		c.instancesDB.UpdateState(ctx, instID, "failed") //nolint:errcheck
+		return nil, err
+	}
+
+	err = c.instancesDB.UpdateState(ctx, instID, "terminated")
+	if err != nil {
+		c.logger.Error("Fail to update state of terminated instance", err)
+	}
+	return new(TerminateReply), nil
 }
 
 func (c *Controller) GracefulShutdown(ctx context.Context) error {

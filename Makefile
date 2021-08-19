@@ -3,7 +3,7 @@ SHELL := /bin/bash
 export BIN = "./bin"
 
 export PROJECT = infra
-export POSTGRESQL_URL = "postgres://app:p@ssw0rd@localhost:5432/marketplace?sslmode=disable"
+export POSTGRESQL_URL = "postgres://postgres:postgres@localhost:5432/postgres?sslmode=disable"
 
 all: tidy
 
@@ -28,13 +28,17 @@ devenv:
 	go run ./devenv/server/server.go
 
 migrate-cli:
-	migrate -database ${POSTGRESQL_URL} -path domain/data/schema up
+	migrate -database ${POSTGRESQL_URL} -path ./devenv/state/schema up
 
 migrate:
 	go run ./devenv/app/migrate/migrate.go
 
 test:
-	go test -cover -v ./...
+	go test -cover -v ./devenv/state ./deployer/dep/
 
 clean:
 	rm -rf $(BIN)
+
+build:
+	go build -o $(BIN)/deployer/ ./deployer/app/...
+	go build -o $(BIN)/devenv/ ./devenv/app/...

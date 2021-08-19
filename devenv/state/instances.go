@@ -74,6 +74,17 @@ func (inst Instances) UpdateState(ctx context.Context, id int, state string) err
 	return nil
 }
 
+func (inst Instances) Get(ctx context.Context, id int) (*InstanceInfo, error) {
+	instInfo := new(InstanceInfo)
+	err := inst.db.GetContext(ctx, instInfo,
+		`SELECT instances.id as id, instances.name as name, aws_id, private_ip, email as owner_email  FROM instances INNER JOIN engineers ON instances.owner = engineers.id
+		WHERE instances.id = $1`, id)
+	if err != nil {
+		return nil, errors.Wrap(err, "Get instance query failed")
+	}
+	return instInfo, nil
+}
+
 func (inst Instances) List(ctx context.Context, engineerID int) ([]InstanceInfo, error) {
 	info := make([]InstanceInfo, 0, 1)
 	err := inst.db.SelectContext(ctx, &info,

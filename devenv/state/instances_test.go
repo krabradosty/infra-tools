@@ -22,19 +22,21 @@ func TestInstances_List(t *testing.T) {
 	email := "kevin_instance@test.com"
 	password := "strong_1989"
 
-	id, err := eng.Create(context.TODO(), name, email, password)
+	engineerID, err := eng.Create(context.TODO(), name, email, password)
 	require.Nil(t, err, "fail to create engineer")
-	instID, err := inst.Init(context.TODO(), "feature-1", id)
+	instID, err := inst.Init(context.TODO(), "feature-1", engineerID)
 	require.Nil(t, err, "fail to init new instance")
-	_, err = inst.List(context.TODO(), id)
+	_, err = inst.List(context.TODO(), engineerID)
 	require.Nil(t, err, "fail to list instances")
+	_, err = inst.Get(context.TODO(), instID)
+	require.Nil(t, err, "fail to get instance")
 	err = inst.AddDetails(context.TODO(), instID, "i-sdsd123sd123", "10.1.1.12")
 	require.Nil(t, err, "fail to add instance details")
-	_, err = inst.List(context.TODO(), id)
+	_, err = inst.List(context.TODO(), engineerID)
 	require.Nil(t, err, "fail to list instances")
 	err = inst.UpdateState(context.TODO(), instID, "terminated")
 	require.Nil(t, err, "fail to update instance state")
-	l, err := inst.List(context.TODO(), id)
+	l, err := inst.List(context.TODO(), engineerID)
 	require.Nil(t, err, "fail to list instances")
 	assert.Equal(t, 1, len(l), "wrong size of the list of instances")
 
