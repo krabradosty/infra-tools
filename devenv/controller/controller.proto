@@ -28,6 +28,7 @@ message LaunchReply {
 
 message TerminateRequest {
   string id = 1 [(validator.field) = {length_gt: 0}];
+  EngineerIdentity identity = 2 [(validator.field) = {msg_exists : true}];
 }
 
 message TerminateReply {

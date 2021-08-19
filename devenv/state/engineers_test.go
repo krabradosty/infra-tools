@@ -88,17 +88,17 @@ func TestEngineer_Authenticate(t *testing.T) {
 	_, err = eng.Create(context.TODO(), name, email, password)
 	require.Nil(t, err, "fail to create identity")
 
-	ok, err := eng.Authenticate(context.TODO(), email, password)
+	id, err := eng.Authenticate(context.TODO(), email, password)
 	require.Nil(t, err, "should not fail with error")
-	require.True(t, ok, "authentication should pass")
+	require.NotEqual(t, -1, id, "authentication should pass")
 
-	ok, err = eng.Authenticate(context.TODO(), email, "wrong_password")
+	id, err = eng.Authenticate(context.TODO(), email, "wrong_password")
 	require.Nil(t, err, "should not fail with error")
-	require.False(t, ok, "authentication should not pass")
+	require.Equal(t, -1, id, "authentication should not pass")
 
-	ok, err = eng.Authenticate(context.TODO(), "wrong_email", password)
+	id, err = eng.Authenticate(context.TODO(), "wrong_email", password)
 	require.Nil(t, err, "should not fail with error")
-	require.False(t, ok, "authentication should not pass")
+	require.Equal(t, -1, id, "authentication should not pass")
 
 	tests.WipeOutDB(t, dbc)
 }

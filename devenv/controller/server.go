@@ -20,6 +20,7 @@ import (
 type Controller struct {
 	UnimplementedControllerServer
 	instancesDB *state.Instances
+	engineersDB *state.Engineers
 	logger      *zap.SugaredLogger
 	shutdown    chan os.Signal
 	awsEC2      *awsEC2SDK.Client
@@ -29,6 +30,7 @@ type Controller struct {
 func NewController(db *sqlx.DB, l *zap.SugaredLogger, sd chan os.Signal, sdk *awsEC2SDK.Client, ec2c config.EC2Config) *Controller {
 	return &Controller{
 		instancesDB: state.NewInstances(l.With("submodule", "db_engineers"), db),
+		engineersDB: state.NewEngineers(l.With("submodule", "db_instances"), db),
 		shutdown:    sd,
 		logger:      l,
 		awsEC2:      sdk,
@@ -43,9 +45,13 @@ func (c *Controller) LaunchInstance(ctx context.Context, req *LaunchRequest) (*L
 	if err != nil {
 		return nil, err
 	}
+	engID, err := c.authenticate(ctx, req.GetIdentity())
+	if err != nil {
+		return nil, err
+	}
 
 	instName := req.GetName()
-	instID, err := c.instancesDB.Init(ctx, instName, 1)
+	instID, err := c.instancesDB.Init(ctx, instName, engID)
 	if err != nil {
 		c.logger.Error("Fail to init instance in database", err)
 		return nil, status.New(codes.Internal, "internal error").Err()
@@ -106,6 +112,11 @@ func (c *Controller) TerminateInstance(ctx context.Context, req *TerminateReques
 	if err != nil {
 		return nil, err
 	}
+	_, err = c.authenticate(ctx, req.GetIdentity())
+	if err != nil {
+		return nil, err
+	}
+
 	instID, err := strconv.Atoi(req.GetId())
 	if err != nil {
 		c.logger.Debug("Bad instance id:", req.GetId())
@@ -141,4 +152,16 @@ func (c *Controller) TerminateInstance(ctx context.Context, req *TerminateReques
 func (c *Controller) GracefulShutdown(ctx context.Context) error {
 	// TODO
 	return nil
+}
+
+func (c *Controller) authenticate(ctx context.Context, identity *EngineerIdentity) (int, error) {
+	id, err := c.engineersDB.Authenticate(ctx, identity.Email, identity.Secret)
+	if err != nil {
+		c.logger.Debug("Fail to authenticate engineer")
+		return id, err
+	}
+	if id == -1 {
+		return id, status.New(codes.Unauthenticated, "authentication failed").Err()
+	}
+	return id, nil
 }

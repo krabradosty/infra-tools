@@ -46,6 +46,14 @@ func (this *TerminateRequest) Validate() error {
 	if !(len(this.Id) > 0) {
 		return github_com_mwitkow_go_proto_validators.FieldError("Id", fmt.Errorf(`value '%v' must have a length greater than '0'`, this.Id))
 	}
+	if nil == this.Identity {
+		return github_com_mwitkow_go_proto_validators.FieldError("Identity", fmt.Errorf("message must exist"))
+	}
+	if this.Identity != nil {
+		if err := github_com_mwitkow_go_proto_validators.CallValidatorIfExists(this.Identity); err != nil {
+			return github_com_mwitkow_go_proto_validators.FieldError("Identity", err)
+		}
+	}
 	return nil
 }
 func (this *TerminateReply) Validate() error {

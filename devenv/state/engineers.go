@@ -30,19 +30,19 @@ func (e Engineers) Create(ctx context.Context, name, email, password string) (in
 	return id, nil
 }
 
-// returns true if identity passed authentication
-// false if not
+// returns id (int) if identity passed authentication
+// -1 if not
 // error if something went wrong
-func (e Engineers) Authenticate(ctx context.Context, email, password string) (bool, error) {
-	row := e.db.QueryRowContext(ctx,
+func (e Engineers) Authenticate(ctx context.Context, email, password string) (int, error) {
+	var id int
+	err := e.db.GetContext(ctx, &id,
 		"SELECT id FROM engineers WHERE email = lower($1) AND password = crypt($2, password)",
 		email, password)
-	var id int
-	if err := row.Scan(&id); err != nil {
+	if err != nil {
 		if err == sql.ErrNoRows {
-			return false, nil
+			return -1, nil
 		}
-		return false, errors.Wrap(err, "authenticate engineer")
+		return -1, errors.Wrap(err, "authenticate engineer")
 	}
-	return true, nil
+	return id, nil
 }
