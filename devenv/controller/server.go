@@ -7,6 +7,7 @@ import (
 	awsEC2SDK "github.com/aws/aws-sdk-go-v2/service/ec2"
 	awsEC2SDKTypes "github.com/aws/aws-sdk-go-v2/service/ec2/types"
 	"github.com/jmoiron/sqlx"
+	_ "github.com/mwitkow/go-proto-validators" // required to compile proto
 	"go.uber.org/zap"
 	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/metadata"
@@ -37,7 +38,12 @@ func NewController(db *sqlx.DB, l *zap.SugaredLogger, sd chan os.Signal, sdk *aw
 
 func (c *Controller) LaunchInstance(ctx context.Context, req *LaunchRequest) (*LaunchReply, error) {
 	md, _ := metadata.FromIncomingContext(ctx)
-	c.logger.Debugf("LaunchInstance: request meta: %v", md)
+	c.logger.Debugf("Got LaunchInstance request, meta: %v", md)
+	err := req.Validate()
+	if err != nil {
+		return nil, err
+	}
+
 	instName := req.GetName()
 	instID, err := c.instancesDB.Init(ctx, instName, 1)
 	if err != nil {
@@ -95,7 +101,11 @@ func (c *Controller) LaunchInstance(ctx context.Context, req *LaunchRequest) (*L
 }
 
 func (c *Controller) TerminateInstance(ctx context.Context, req *TerminateRequest) (*TerminateReply, error) {
-	c.logger.Debugf("Got terminate instance request")
+	c.logger.Debugf("Got TerminateInstance request")
+	err := req.Validate()
+	if err != nil {
+		return nil, err
+	}
 	instID, err := strconv.Atoi(req.GetId())
 	if err != nil {
 		c.logger.Debug("Bad instance id:", req.GetId())

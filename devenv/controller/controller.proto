@@ -1,4 +1,5 @@
 syntax = "proto3";
+import "github.com/mwitkow/go-proto-validators/validator.proto";
 
 option go_package = "ecs-deployer/devenv/controller";
 
@@ -10,7 +11,13 @@ service Controller {
 }
 
 message LaunchRequest {
-  string name = 1;
+  string name = 1 [(validator.field) = {length_gt: 2}];
+  EngineerIdentity identity = 2 [(validator.field) = {msg_exists : true}];
+}
+
+message EngineerIdentity {
+  string email = 1 [(validator.field) = {length_gt: 3}];
+  string secret = 2 [(validator.field) = {length_gt: 3}];
 }
 
 message LaunchReply {
@@ -20,7 +27,7 @@ message LaunchReply {
 }
 
 message TerminateRequest {
-  string id = 1;
+  string id = 1 [(validator.field) = {length_gt: 0}];
 }
 
 message TerminateReply {
