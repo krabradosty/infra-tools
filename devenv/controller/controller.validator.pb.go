@@ -59,3 +59,27 @@ func (this *TerminateRequest) Validate() error {
 func (this *TerminateReply) Validate() error {
 	return nil
 }
+func (this *ListRequest) Validate() error {
+	if nil == this.Identity {
+		return github_com_mwitkow_go_proto_validators.FieldError("Identity", fmt.Errorf("message must exist"))
+	}
+	if this.Identity != nil {
+		if err := github_com_mwitkow_go_proto_validators.CallValidatorIfExists(this.Identity); err != nil {
+			return github_com_mwitkow_go_proto_validators.FieldError("Identity", err)
+		}
+	}
+	return nil
+}
+func (this *ListReply) Validate() error {
+	for _, item := range this.Instances {
+		if item != nil {
+			if err := github_com_mwitkow_go_proto_validators.CallValidatorIfExists(item); err != nil {
+				return github_com_mwitkow_go_proto_validators.FieldError("Instances", err)
+			}
+		}
+	}
+	return nil
+}
+func (this *InstanceInfo) Validate() error {
+	return nil
+}

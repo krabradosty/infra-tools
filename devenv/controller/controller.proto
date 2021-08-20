@@ -8,6 +8,7 @@ package controller;
 service Controller {
   rpc LaunchInstance (LaunchRequest) returns (LaunchReply) {}
   rpc TerminateInstance (TerminateRequest) returns (TerminateReply) {}
+  rpc ListInstances (ListRequest) returns (ListReply) {}
 }
 
 message LaunchRequest {
@@ -33,4 +34,21 @@ message TerminateRequest {
 
 message TerminateReply {
 
+}
+
+message ListRequest {
+  EngineerIdentity identity = 1 [(validator.field) = {msg_exists : true}];
+}
+
+message ListReply {
+  repeated InstanceInfo instances = 1;
+}
+
+message InstanceInfo {
+  string id = 1;
+  string name = 2;
+  string awsID = 3;
+  string ip = 4;
+  string owner = 5;
+  string state = 6;
 }

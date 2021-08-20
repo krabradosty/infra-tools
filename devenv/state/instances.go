@@ -20,6 +20,7 @@ type InstanceInfo struct {
 	AwsID      sql.NullString `db:"aws_id"`
 	PrivateIP  sql.NullString `db:"private_ip"`
 	OwnerEmail string         `db:"owner_email"`
+	State      string         `db:"state"`
 }
 
 func NewInstances(l *zap.SugaredLogger, db *sqlx.DB) *Instances {
@@ -88,7 +89,7 @@ func (inst Instances) Get(ctx context.Context, id int) (*InstanceInfo, error) {
 func (inst Instances) List(ctx context.Context, engineerID int) ([]InstanceInfo, error) {
 	info := make([]InstanceInfo, 0, 1)
 	err := inst.db.SelectContext(ctx, &info,
-		`SELECT instances.id as id, instances.name as name, aws_id, private_ip, email as owner_email  FROM instances INNER JOIN engineers ON instances.owner = engineers.id
+		`SELECT instances.id as id, instances.name as name, aws_id, private_ip, email as owner_email, "state" FROM instances INNER JOIN engineers ON instances.owner = engineers.id
 		WHERE engineers.id = $1`, engineerID)
 	if err != nil {
 		return nil, errors.Wrap(err, "List instances query failed")

@@ -2,6 +2,8 @@ package cmd
 
 import (
 	"context"
+	"fmt"
+	"github.com/Optherium/ecs-deployer/devenv/controller"
 	"github.com/pkg/errors"
 	"github.com/spf13/cobra"
 	"github.com/spf13/viper"
@@ -9,6 +11,8 @@ import (
 	"os"
 	"time"
 )
+
+type CommandHandler func(context.Context, controller.ControllerClient, string, chan string, chan error)
 
 var (
 	// Used for flags.
@@ -54,12 +58,60 @@ func initConfig() {
 	cobra.CheckErr(viper.ReadInConfig())
 }
 
-func setupConnection(address string) (*grpc.ClientConn, error) {
+func run(h CommandHandler, arg string) {
+	out, err := execute(h, arg)
+	if err != nil {
+		fmt.Printf("\rfail: %s\n", err.Error())
+		os.Exit(1)
+	}
+	fmt.Printf("\r%s\n", out)
+}
+
+func execute(h CommandHandler, arg string) (string, error) {
 	ctx, cancel := context.WithTimeout(context.Background(), 1*time.Second)
 	defer cancel()
-	conn, err := grpc.DialContext(ctx, address, grpc.WithInsecure() /*, grpc.WithBlock()*/)
+	conn, err := grpc.DialContext(ctx, viper.GetString("devenv_address"), grpc.WithInsecure() /*, grpc.WithBlock()*/)
 	if err != nil {
-		return nil, errors.Wrap(err, "can not connect to server")
+		return "nil", errors.Wrap(err, "can not connect to server")
 	}
-	return conn, nil
+	defer conn.Close()
+
+	ctrlClient := controller.NewControllerClient(conn)
+	ctx, cancel = context.WithTimeout(context.Background(), time.Duration(viper.GetInt("req_timeout"))*time.Second)
+	defer cancel()
+
+	errDone := make(chan error)
+	done := make(chan string)
+	go h(ctx, ctrlClient, arg, done, errDone)
+
+	spinnerStop := make(chan struct{})
+	go func() {
+		spinner := [8]string{"⣾", "⣽", "⣻", "⢿", "⡿", "⣟", "⣯", "⣷"}
+		j := 0
+		ticker := time.NewTicker(250 * time.Millisecond)
+	outer:
+		for i := 0; i < 100; i++ {
+			if j > 7 {
+				j = 0
+			}
+			select {
+			case <-spinnerStop:
+				break outer
+			case <-ticker.C:
+				fmt.Printf("\r%s", spinner[j])
+				j++
+			}
+		}
+		ticker.Stop()
+
+	}()
+
+	select {
+	case out := <-done:
+		close(spinnerStop)
+		return out, nil
+	case e := <-errDone:
+		close(spinnerStop)
+		return "", e
+	}
 }

@@ -1,4 +1,4 @@
 devenv_address: "localhost:55601"
 email: "dima@test.ru"
 secret: "dima_18"
-req_timeout: 10 #seconds
+req_timeout: 30 #seconds

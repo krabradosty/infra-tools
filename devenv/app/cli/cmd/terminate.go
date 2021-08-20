@@ -1,9 +1,12 @@
 package cmd
 
 import (
+	"context"
 	"fmt"
+	"github.com/Optherium/ecs-deployer/devenv/controller"
+	"github.com/pkg/errors"
 	"github.com/spf13/cobra"
-	"os"
+	"github.com/spf13/viper"
 )
 
 func initTerminate() *cobra.Command {
@@ -11,13 +14,7 @@ func initTerminate() *cobra.Command {
 		Use:   "terminate [flags] id",
 		Short: "Terminate development environment",
 		Run: func(cmd *cobra.Command, args []string) {
-			fmt.Fprintln(os.Stdout, "Prepare to terminate ...")
-			err := terminate(args[0])
-			if err != nil {
-				fmt.Printf("\nFail")
-				os.Exit(1)
-			}
-			fmt.Println("\nDone")
+			run(terminateHandler, args[0])
 		},
 		Args: cobra.ExactArgs(1),
 	}
@@ -25,6 +22,16 @@ func initTerminate() *cobra.Command {
 	return terminateCmd
 }
 
-func terminate(id string) error {
-	return nil
+func terminateHandler(ctx context.Context, c controller.ControllerClient, id string, done chan string, errDone chan error) {
+	_, err := c.TerminateInstance(ctx, &controller.TerminateRequest{Id: id, Identity: &controller.EngineerIdentity{
+		Email:  viper.GetString("email"),
+		Secret: viper.GetString("secret"),
+	}})
+	if err != nil {
+		errDone <- errors.Wrap(err, "terminate instance")
+		close(errDone)
+	} else {
+		done <- fmt.Sprintf("id: %s", id)
+		close(done)
+	}
 }

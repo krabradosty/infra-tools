@@ -20,6 +20,7 @@ const _ = grpc.SupportPackageIsVersion7
 type ControllerClient interface {
 	LaunchInstance(ctx context.Context, in *LaunchRequest, opts ...grpc.CallOption) (*LaunchReply, error)
 	TerminateInstance(ctx context.Context, in *TerminateRequest, opts ...grpc.CallOption) (*TerminateReply, error)
+	ListInstances(ctx context.Context, in *ListRequest, opts ...grpc.CallOption) (*ListReply, error)
 }
 
 type controllerClient struct {
@@ -48,12 +49,22 @@ func (c *controllerClient) TerminateInstance(ctx context.Context, in *TerminateR
 	return out, nil
 }
 
+func (c *controllerClient) ListInstances(ctx context.Context, in *ListRequest, opts ...grpc.CallOption) (*ListReply, error) {
+	out := new(ListReply)
+	err := c.cc.Invoke(ctx, "/controller.Controller/ListInstances", in, out, opts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
 // ControllerServer is the server API for Controller service.
 // All implementations must embed UnimplementedControllerServer
 // for forward compatibility
 type ControllerServer interface {
 	LaunchInstance(context.Context, *LaunchRequest) (*LaunchReply, error)
 	TerminateInstance(context.Context, *TerminateRequest) (*TerminateReply, error)
+	ListInstances(context.Context, *ListRequest) (*ListReply, error)
 	mustEmbedUnimplementedControllerServer()
 }
 
@@ -66,6 +77,9 @@ func (UnimplementedControllerServer) LaunchInstance(context.Context, *LaunchRequ
 }
 func (UnimplementedControllerServer) TerminateInstance(context.Context, *TerminateRequest) (*TerminateReply, error) {
 	return nil, status.Errorf(codes.Unimplemented, "method TerminateInstance not implemented")
+}
+func (UnimplementedControllerServer) ListInstances(context.Context, *ListRequest) (*ListReply, error) {
+	return nil, status.Errorf(codes.Unimplemented, "method ListInstances not implemented")
 }
 func (UnimplementedControllerServer) mustEmbedUnimplementedControllerServer() {}
 
@@ -116,6 +130,24 @@ func _Controller_TerminateInstance_Handler(srv interface{}, ctx context.Context,
 	return interceptor(ctx, in, info, handler)
 }
 
+func _Controller_ListInstances_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(ListRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(ControllerServer).ListInstances(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: "/controller.Controller/ListInstances",
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(ControllerServer).ListInstances(ctx, req.(*ListRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
 // Controller_ServiceDesc is the grpc.ServiceDesc for Controller service.
 // It's only intended for direct use with grpc.RegisterService,
 // and not to be introspected or modified (even as a copy)
@@ -130,6 +162,10 @@ var Controller_ServiceDesc = grpc.ServiceDesc{
 		{
 			MethodName: "TerminateInstance",
 			Handler:    _Controller_TerminateInstance_Handler,
+		},
+		{
+			MethodName: "ListInstances",
+			Handler:    _Controller_ListInstances_Handler,
 		},
 	},
 	Streams:  []grpc.StreamDesc{},

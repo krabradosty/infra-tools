@@ -1,10 +1,12 @@
 package cmd
 
 import (
+	"context"
 	"fmt"
+	"github.com/Optherium/ecs-deployer/devenv/controller"
+	"github.com/pkg/errors"
 	"github.com/spf13/cobra"
 	"github.com/spf13/viper"
-	"os"
 )
 
 func initList() *cobra.Command {
@@ -12,13 +14,7 @@ func initList() *cobra.Command {
 		Use:   "list [flags]",
 		Short: "List development environments",
 		Run: func(cmd *cobra.Command, args []string) {
-			fmt.Fprintln(os.Stdout, "Prepare to list ...")
-			err := list()
-			if err != nil {
-				fmt.Printf("\nFail")
-				os.Exit(1)
-			}
-			fmt.Println("\nDone")
+			run(listHandler, "")
 		},
 		//Args: cobra.ExactArgs(0),
 	}
@@ -29,6 +25,20 @@ func initList() *cobra.Command {
 	return listCmd
 }
 
-func list() error {
-	return nil
+func listHandler(ctx context.Context, c controller.ControllerClient, id string, done chan string, errDone chan error) {
+	res, err := c.ListInstances(ctx, &controller.ListRequest{Identity: &controller.EngineerIdentity{
+		Email:  viper.GetString("email"),
+		Secret: viper.GetString("secret"),
+	}})
+	if err != nil {
+		errDone <- errors.Wrap(err, "list instances")
+		close(errDone)
+	} else {
+		out := ""
+		for _, v := range res.Instances {
+			out += fmt.Sprintf("%s\t%s\t%s\t%s\t%s\t%s\n", v.Id, v.Name, v.AwsID, v.Ip, v.Owner, v.State)
+		}
+		done <- out
+		close(done)
+	}
 }

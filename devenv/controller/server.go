@@ -149,6 +149,37 @@ func (c *Controller) TerminateInstance(ctx context.Context, req *TerminateReques
 	return new(TerminateReply), nil
 }
 
+func (c *Controller) ListInstances(ctx context.Context, req *ListRequest) (*ListReply, error) {
+	c.logger.Debugf("Got ListInstances request")
+	err := req.Validate()
+	if err != nil {
+		return nil, err
+	}
+	id, err := c.authenticate(ctx, req.GetIdentity())
+	if err != nil {
+		return nil, err
+	}
+	list, err := c.instancesDB.List(ctx, id)
+	if err != nil {
+		c.logger.Error("Fail to list instances", err)
+		return nil, err
+	}
+	res := &ListReply{
+		Instances: make([]*InstanceInfo, 0),
+	}
+	for _, v := range list {
+		res.Instances = append(res.Instances, &InstanceInfo{
+			Id:    v.ID,
+			Name:  v.Name,
+			AwsID: v.AwsID.String,
+			Ip:    v.PrivateIP.String,
+			Owner: v.OwnerEmail,
+			State: v.State,
+		})
+	}
+	return res, nil
+}
+
 func (c *Controller) GracefulShutdown(ctx context.Context) error {
 	// TODO
 	return nil
