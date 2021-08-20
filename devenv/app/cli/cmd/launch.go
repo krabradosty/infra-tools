@@ -4,17 +4,11 @@ import (
 	"context"
 	"fmt"
 	"github.com/Optherium/ecs-deployer/devenv/controller"
+	"github.com/pkg/errors"
 	"github.com/spf13/cobra"
 	"github.com/spf13/viper"
-	"google.golang.org/grpc"
-	"google.golang.org/grpc/metadata"
-	"google.golang.org/grpc/status"
 	"os"
 	"time"
-)
-
-const (
-	address = "localhost:50051"
 )
 
 func initLaunch() *cobra.Command {
@@ -22,13 +16,12 @@ func initLaunch() *cobra.Command {
 		Use:   "launch [flags] name",
 		Short: "Launch new development environment",
 		Run: func(cmd *cobra.Command, args []string) {
-			fmt.Fprintln(os.Stdout, "Prepare to launch ...")
-			err := launch(args[0])
+			out, err := launch(args[0])
 			if err != nil {
-				fmt.Printf("\nFail")
+				fmt.Printf("\rfail: %s\n", err.Error())
 				os.Exit(1)
 			}
-			fmt.Println("\nDone")
+			fmt.Printf("\r%s\n", out)
 		},
 		Args: cobra.ExactArgs(1),
 	}
@@ -39,49 +32,60 @@ func initLaunch() *cobra.Command {
 	return launchCmd
 }
 
-func launch(name string) error {
-	// Set up a connection to the server.
-	ctx, cancel := context.WithTimeout(context.Background(), 1*time.Second)
-	defer cancel()
-	conn, err := grpc.DialContext(ctx, address, grpc.WithInsecure() /*, grpc.WithBlock()*/)
+func launch(name string) (string, error) {
+	conn, err := setupConnection(viper.GetString("devenv_address"))
 	if err != nil {
-		fmt.Printf("did not connect: %v", err)
-		return err
+		return "", err
 	}
-	fmt.Println("Dial done: ", conn.GetState())
 	defer conn.Close()
+	c := controller.NewControllerClient(conn)
+	ctx, cancel := context.WithTimeout(context.Background(), time.Duration(viper.GetInt("req_timeout"))*time.Second)
+	defer cancel()
 
-	done := make(chan error)
+	errDone := make(chan error)
+	done := make(chan string)
 	go func() {
-		c := controller.NewControllerClient(conn)
-		ctx, cancel = context.WithTimeout(context.Background(), 10*time.Second)
-		defer cancel()
-		var header metadata.MD
-		r, err := c.LaunchInstance(ctx, &controller.LaunchRequest{Name: name}, grpc.Header(&header))
+		r, err := c.LaunchInstance(ctx, &controller.LaunchRequest{Name: name, Identity: &controller.EngineerIdentity{
+			Email:  viper.GetString("email"),
+			Secret: viper.GetString("secret"),
+		}})
 		if err != nil {
-			st := status.Convert(err)
-			fmt.Printf("could not launch. Status code: %s %v \n", st.Code(), err)
-			done <- err
+			errDone <- errors.Wrap(err, "launch instance")
+			close(errDone)
 		} else {
-			fmt.Fprintf(os.Stdout, "launch success: %v \n", r)
+			done <- fmt.Sprintf("id: %s\t ip:%s", r.Id, r.Ip)
+			close(done)
 		}
-		close(done)
 	}()
+
+	spinnerStop := make(chan struct{})
 	go func() {
 		spinner := [8]string{"⣾", "⣽", "⣻", "⢿", "⡿", "⣟", "⣯", "⣷"}
 		j := 0
+		ticker := time.NewTicker(250 * time.Millisecond)
+	outer:
 		for i := 0; i < 100; i++ {
 			if j > 7 {
 				j = 0
 			}
-			time.Sleep(250 * time.Millisecond)
-			//fmt.Println(spinner[j])
-			fmt.Printf("\r%s", spinner[j])
-			j++
+			select {
+			case <-spinnerStop:
+				break outer
+			case <-ticker.C:
+				fmt.Printf("\r%s", spinner[j])
+				j++
+			}
 		}
+		ticker.Stop()
 
 	}()
-	finalErr := <-done
-	time.Sleep(3 * time.Second)
-	return finalErr
+
+	select {
+	case out := <-done:
+		close(spinnerStop)
+		return out, nil
+	case e := <-errDone:
+		close(spinnerStop)
+		return "", e
+	}
 }
