@@ -2,11 +2,12 @@ package cmd
 
 import (
 	"context"
-	"fmt"
 	"github.com/Optherium/ecs-deployer/devenv/controller"
+	"github.com/olekukonko/tablewriter"
 	"github.com/pkg/errors"
 	"github.com/spf13/cobra"
 	"github.com/spf13/viper"
+	"strings"
 )
 
 func initList() *cobra.Command {
@@ -34,11 +35,18 @@ func listHandler(ctx context.Context, c controller.ControllerClient, id string, 
 		errDone <- errors.Wrap(err, "list instances")
 		close(errDone)
 	} else {
-		out := ""
+		tableString := &strings.Builder{}
+		table := tablewriter.NewWriter(tableString)
+		table.SetHeader([]string{"ID", "Name", "AWS ID", "IP", "State", "Owner"})
+		table.SetCenterSeparator("")
+		table.SetColumnSeparator("")
+		table.SetRowSeparator("")
+		table.SetAlignment(tablewriter.ALIGN_RIGHT)
 		for _, v := range res.Instances {
-			out += fmt.Sprintf("%s\t%s\t%s\t%s\t%s\t%s\n", v.Id, v.Name, v.AwsID, v.Ip, v.Owner, v.State)
+			table.Append([]string{v.Id, v.Name, v.AwsID, v.Ip, v.State, v.Owner})
 		}
-		done <- out
+		table.Render()
+		done <- tableString.String()
 		close(done)
 	}
 }
