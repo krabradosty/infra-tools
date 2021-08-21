@@ -3,7 +3,7 @@ package cmd
 import (
 	"context"
 	"fmt"
-	"github.com/Optherium/ecs-deployer/devenv/controller"
+	"github.com/Optherium/ecs-deployer/devenv/rpc/controller"
 	"github.com/pkg/errors"
 	"github.com/spf13/cobra"
 	"github.com/spf13/viper"

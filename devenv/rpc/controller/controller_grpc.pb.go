@@ -169,5 +169,5 @@ var Controller_ServiceDesc = grpc.ServiceDesc{
 		},
 	},
 	Streams:  []grpc.StreamDesc{},
-	Metadata: "devenv/controller/controller.proto",
+	Metadata: "devenv/rpc/controller/controller.proto",
 }

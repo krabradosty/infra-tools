@@ -2,7 +2,7 @@ package cmd
 
 import (
 	"context"
-	"github.com/Optherium/ecs-deployer/devenv/controller"
+	"github.com/Optherium/ecs-deployer/devenv/rpc/controller"
 	"github.com/olekukonko/tablewriter"
 	"github.com/pkg/errors"
 	"github.com/spf13/cobra"

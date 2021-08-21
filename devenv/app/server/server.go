@@ -3,7 +3,8 @@ package main
 import (
 	"context"
 	"github.com/Optherium/ecs-deployer/devenv/config"
-	"github.com/Optherium/ecs-deployer/devenv/controller"
+	"github.com/Optherium/ecs-deployer/devenv/rpc"
+	"github.com/Optherium/ecs-deployer/devenv/rpc/controller"
 	"github.com/Optherium/ecs-deployer/foundation/database"
 	"github.com/Optherium/ecs-deployer/foundation/log"
 	awsConfig "github.com/aws/aws-sdk-go-v2/config"
@@ -81,7 +82,7 @@ func run(rootCtx context.Context, logger *zap.SugaredLogger) error {
 		return errors.Wrap(err, "fail to start tcp listener")
 	}
 	server := grpc.NewServer()
-	controllerServer := controller.NewController(db, logger.With("module", "controller"), shutdown, awsEC2, gConf.EC2, gConf.Engineer)
+	controllerServer := rpc.NewController(db, logger.With("module", "controller"), shutdown, awsEC2, gConf.EC2, gConf.Engineer)
 	controller.RegisterControllerServer(server, controllerServer)
 	// Channel to listen for errors coming from the listener.
 	serverErrors := make(chan error, 1)

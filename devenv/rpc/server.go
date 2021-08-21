@@ -1,8 +1,9 @@
-package controller
+package rpc
 
 import (
 	"context"
 	"github.com/Optherium/ecs-deployer/devenv/config"
+	"github.com/Optherium/ecs-deployer/devenv/rpc/controller"
 	"github.com/Optherium/ecs-deployer/devenv/state"
 	awsEC2SDK "github.com/aws/aws-sdk-go-v2/service/ec2"
 	awsEC2SDKTypes "github.com/aws/aws-sdk-go-v2/service/ec2/types"
@@ -18,7 +19,7 @@ import (
 
 // server is used to implement helloworld.GreeterServer.
 type Controller struct {
-	UnimplementedControllerServer
+	controller.UnimplementedControllerServer
 	instancesDB *state.Instances
 	engineersDB *state.Engineers
 	logger      *zap.SugaredLogger
@@ -40,7 +41,7 @@ func NewController(db *sqlx.DB, l *zap.SugaredLogger, sd chan os.Signal, sdk *aw
 	}
 }
 
-func (c *Controller) LaunchInstance(ctx context.Context, req *LaunchRequest) (*LaunchReply, error) {
+func (c *Controller) LaunchInstance(ctx context.Context, req *controller.LaunchRequest) (*controller.LaunchReply, error) {
 	md, _ := metadata.FromIncomingContext(ctx)
 	c.logger.Debugf("Got LaunchInstance request, meta: %v", md)
 	err := req.Validate()
@@ -58,7 +59,8 @@ func (c *Controller) LaunchInstance(ctx context.Context, req *LaunchRequest) (*L
 		return nil, status.New(codes.Internal, "internal error").Err()
 	}
 	if count >= c.engConf.InstanceLimit {
-		return nil, status.New(codes.ResourceExhausted, "exceeded limit of running instances").Err()
+		s := status.New(codes.ResourceExhausted, "exceeded limit of running instances")
+		return nil, s.Err()
 	}
 
 	instName := req.GetName()
@@ -115,10 +117,10 @@ func (c *Controller) LaunchInstance(ctx context.Context, req *LaunchRequest) (*L
 	//	fmt.Println(ctx.Err())
 	//	return nil, ctx.Err()
 	//}
-	return &LaunchReply{Name: req.Name, Ip: privIP, Id: strconv.Itoa(instID)}, nil
+	return &controller.LaunchReply{Name: req.Name, Ip: privIP, Id: strconv.Itoa(instID)}, nil
 }
 
-func (c *Controller) TerminateInstance(ctx context.Context, req *TerminateRequest) (*TerminateReply, error) {
+func (c *Controller) TerminateInstance(ctx context.Context, req *controller.TerminateRequest) (*controller.TerminateReply, error) {
 	c.logger.Debugf("Got TerminateInstance request")
 	err := req.Validate()
 	if err != nil {
@@ -158,10 +160,10 @@ func (c *Controller) TerminateInstance(ctx context.Context, req *TerminateReques
 	if err != nil {
 		c.logger.Error("Fail to update state of terminated instance", err)
 	}
-	return new(TerminateReply), nil
+	return new(controller.TerminateReply), nil
 }
 
-func (c *Controller) ListInstances(ctx context.Context, req *ListRequest) (*ListReply, error) {
+func (c *Controller) ListInstances(ctx context.Context, req *controller.ListRequest) (*controller.ListReply, error) {
 	c.logger.Debugf("Got ListInstances request")
 	err := req.Validate()
 	if err != nil {
@@ -176,11 +178,11 @@ func (c *Controller) ListInstances(ctx context.Context, req *ListRequest) (*List
 		c.logger.Error("Fail to list instances", err)
 		return nil, err
 	}
-	res := &ListReply{
-		Instances: make([]*InstanceInfo, 0),
+	res := &controller.ListReply{
+		Instances: make([]*controller.InstanceInfo, 0),
 	}
 	for _, v := range list {
-		res.Instances = append(res.Instances, &InstanceInfo{
+		res.Instances = append(res.Instances, &controller.InstanceInfo{
 			Id:    v.ID,
 			Name:  v.Name,
 			AwsID: v.AwsID.String,
@@ -197,7 +199,7 @@ func (c *Controller) GracefulShutdown(ctx context.Context) error {
 	return nil
 }
 
-func (c *Controller) authenticate(ctx context.Context, identity *EngineerIdentity) (int, error) {
+func (c *Controller) authenticate(ctx context.Context, identity *controller.EngineerIdentity) (int, error) {
 	id, err := c.engineersDB.Authenticate(ctx, identity.Email, identity.Secret)
 	if err != nil {
 		c.logger.Debug("Fail to authenticate engineer")
