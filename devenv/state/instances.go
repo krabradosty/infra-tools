@@ -96,3 +96,12 @@ func (inst Instances) List(ctx context.Context, engineerID int) ([]InstanceInfo,
 	}
 	return info, nil
 }
+
+func (inst Instances) CountRunning(ctx context.Context, engineerID int) (int, error) {
+	var count int
+	err := inst.db.GetContext(ctx, &count, "SELECT COUNT(id) FROM instances WHERE owner = $1 and state IN ('running', 'provisioned', 'initialized', 'failed')", engineerID)
+	if err != nil {
+		return 0, err
+	}
+	return count, nil
+}

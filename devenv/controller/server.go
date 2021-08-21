@@ -25,9 +25,10 @@ type Controller struct {
 	shutdown    chan os.Signal
 	awsEC2      *awsEC2SDK.Client
 	ec2Conf     config.EC2Config
+	engConf     config.EngineerConfig
 }
 
-func NewController(db *sqlx.DB, l *zap.SugaredLogger, sd chan os.Signal, sdk *awsEC2SDK.Client, ec2c config.EC2Config) *Controller {
+func NewController(db *sqlx.DB, l *zap.SugaredLogger, sd chan os.Signal, sdk *awsEC2SDK.Client, ec2c config.EC2Config, engConf config.EngineerConfig) *Controller {
 	return &Controller{
 		instancesDB: state.NewInstances(l.With("submodule", "db_engineers"), db),
 		engineersDB: state.NewEngineers(l.With("submodule", "db_instances"), db),
@@ -35,6 +36,7 @@ func NewController(db *sqlx.DB, l *zap.SugaredLogger, sd chan os.Signal, sdk *aw
 		logger:      l,
 		awsEC2:      sdk,
 		ec2Conf:     ec2c,
+		engConf:     engConf,
 	}
 }
 
@@ -50,13 +52,22 @@ func (c *Controller) LaunchInstance(ctx context.Context, req *LaunchRequest) (*L
 		return nil, err
 	}
 
+	count, err := c.instancesDB.CountRunning(ctx, engID)
+	if err != nil {
+		c.logger.Error("Fail to count instances in database", err)
+		return nil, status.New(codes.Internal, "internal error").Err()
+	}
+	if count >= c.engConf.InstanceLimit {
+		return nil, status.New(codes.ResourceExhausted, "exceeded limit of running instances").Err()
+	}
+
 	instName := req.GetName()
 	instID, err := c.instancesDB.Init(ctx, instName, engID)
 	if err != nil {
 		c.logger.Error("Fail to init instance in database", err)
 		return nil, status.New(codes.Internal, "internal error").Err()
 	}
-	var count int32 = 1
+	var num int32 = 1
 	nameTag := "Name"
 	tags := []awsEC2SDKTypes.Tag{
 		{Key: &nameTag, Value: &instName},
@@ -66,8 +77,8 @@ func (c *Controller) LaunchInstance(ctx context.Context, req *LaunchRequest) (*L
 		tags = append(tags, awsEC2SDKTypes.Tag{Key: &k, Value: &local})
 	}
 	out, err := c.awsEC2.RunInstances(ctx, &awsEC2SDK.RunInstancesInput{
-		MaxCount: &count,
-		MinCount: &count,
+		MaxCount: &num,
+		MinCount: &num,
 		IamInstanceProfile: &awsEC2SDKTypes.IamInstanceProfileSpecification{
 			Arn: &c.ec2Conf.IAM,
 		},
@@ -99,6 +110,7 @@ func (c *Controller) LaunchInstance(ctx context.Context, req *LaunchRequest) (*L
 		c.logger.Error("Fail to add details for launched instance")
 		return nil, status.New(codes.Internal, "internal error").Err()
 	}
+	//TODO do I need to check it?
 	//if ctx.Err() != nil {
 	//	fmt.Println(ctx.Err())
 	//	return nil, ctx.Err()
