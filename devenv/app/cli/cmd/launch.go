@@ -4,9 +4,11 @@ import (
 	"context"
 	"fmt"
 	"github.com/Optherium/ecs-deployer/devenv/rpc/controller"
+	"github.com/Optherium/ecs-deployer/devenv/rpc/errdetails"
 	"github.com/pkg/errors"
 	"github.com/spf13/cobra"
 	"github.com/spf13/viper"
+	"google.golang.org/grpc/status"
 )
 
 func initLaunch() *cobra.Command {
@@ -31,7 +33,17 @@ func launchHandler(ctx context.Context, c controller.ControllerClient, name stri
 		Secret: viper.GetString("secret"),
 	}})
 	if err != nil {
-		errDone <- errors.Wrap(err, "launch instance")
+		st := status.Convert(err)
+		info := "launch instance"
+		for _, detail := range st.Details() {
+			switch t := detail.(type) {
+			case *errdetails.QuotaFailure:
+				for _, violation := range t.GetViolations() {
+					info += ": " + violation.GetDescription()
+				}
+			}
+		}
+		errDone <- errors.Wrap(err, info)
 		close(errDone)
 	} else {
 		done <- fmt.Sprintf("id: %s\t ip: %s", r.Id, r.Ip)

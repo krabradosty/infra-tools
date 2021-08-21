@@ -22,6 +22,7 @@ proto_original:
 	protoc --go_out=. --go_opt=paths=source_relative --go-grpc_out=. --go-grpc_opt=paths=source_relative devenv/rpc/controller/controller.proto
 proto:
 	protoc --proto_path=./vendor --proto_path=. --go_out=paths=source_relative:. --go-grpc_out=paths=source_relative:. --govalidators_out=paths=source_relative:. devenv/rpc/controller/controller.proto
+	protoc --proto_path=./vendor --proto_path=. --go_out=paths=source_relative:. --go-grpc_out=paths=source_relative:. --govalidators_out=paths=source_relative:. devenv/rpc/errdetails/errdetails.proto
 
 deployer:
 	go run ./deployer/app/main.go

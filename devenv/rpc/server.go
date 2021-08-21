@@ -4,6 +4,7 @@ import (
 	"context"
 	"github.com/Optherium/ecs-deployer/devenv/config"
 	"github.com/Optherium/ecs-deployer/devenv/rpc/controller"
+	"github.com/Optherium/ecs-deployer/devenv/rpc/errdetails"
 	"github.com/Optherium/ecs-deployer/devenv/state"
 	awsEC2SDK "github.com/aws/aws-sdk-go-v2/service/ec2"
 	awsEC2SDKTypes "github.com/aws/aws-sdk-go-v2/service/ec2/types"
@@ -60,7 +61,14 @@ func (c *Controller) LaunchInstance(ctx context.Context, req *controller.LaunchR
 	}
 	if count >= c.engConf.InstanceLimit {
 		s := status.New(codes.ResourceExhausted, "exceeded limit of running instances")
-		return nil, s.Err()
+		sd, err := s.WithDetails(&errdetails.QuotaFailure{Violations: []*errdetails.QuotaFailure_Violation{
+			{Subject: "instance_number", Description: "limit is " + strconv.Itoa(c.engConf.InstanceLimit)},
+		}})
+		if err != nil {
+			c.logger.Error("Fail to add details to grpc status", err)
+			return nil, s.Err()
+		}
+		return nil, sd.Err()
 	}
 
 	instName := req.GetName()

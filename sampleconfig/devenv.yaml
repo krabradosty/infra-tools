@@ -1,6 +1,6 @@
 port: 55601
 engineer:
-  instance_limit: 5
+  instance_limit: 0
 postgres:
   host: "localhost:5432"
   db: "postgres"
