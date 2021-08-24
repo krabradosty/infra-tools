@@ -25,12 +25,17 @@ type Controller struct {
 	engineersDB *state.Engineers
 	logger      *zap.SugaredLogger
 	shutdown    chan os.Signal
-	awsEC2      *awsEC2SDK.Client
+	awsEC2      EC2Runner
 	ec2Conf     config.EC2Config
 	engConf     config.EngineerConfig
 }
 
-func NewController(db *sqlx.DB, l *zap.SugaredLogger, sd chan os.Signal, sdk *awsEC2SDK.Client, ec2c config.EC2Config, engConf config.EngineerConfig) *Controller {
+type EC2Runner interface {
+	RunInstances(context.Context, *awsEC2SDK.RunInstancesInput, ...func(*awsEC2SDK.Options)) (*awsEC2SDK.RunInstancesOutput, error)
+	TerminateInstances(context.Context, *awsEC2SDK.TerminateInstancesInput, ...func(*awsEC2SDK.Options)) (*awsEC2SDK.TerminateInstancesOutput, error)
+}
+
+func NewController(db *sqlx.DB, l *zap.SugaredLogger, sd chan os.Signal, sdk EC2Runner, ec2c config.EC2Config, engConf config.EngineerConfig) *Controller {
 	return &Controller{
 		instancesDB: state.NewInstances(l.With("submodule", "db_engineers"), db),
 		engineersDB: state.NewEngineers(l.With("submodule", "db_instances"), db),
