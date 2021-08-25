@@ -29,7 +29,7 @@ func TestMain(t *testing.M) {
 	}
 	fmt.Println("Wait 2 seconds container to start")
 	time.Sleep(2 * time.Second)
-	db, err := tests.NewUnit(dbc)
+	db, err := tests.InitDB(dbc, "schema/")
 	if err != nil {
 		panic(err)
 	}

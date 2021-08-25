@@ -25,8 +25,8 @@ var defaultDBConf = database.Config{
 	Ssl:      false,
 }
 
-// NewUnit creates a test database connection and runs migrations
-func NewUnit(dbc *docker.Container) (*sqlx.DB, error) {
+// InitDB creates a test database connection and runs migrations
+func InitDB(dbc *docker.Container, schemaPath string) (*sqlx.DB, error) {
 	conf := defaultDBConf
 	conf.Host = dbc.Host
 	db, err := database.Open(conf)
@@ -34,7 +34,7 @@ func NewUnit(dbc *docker.Container) (*sqlx.DB, error) {
 		return nil, errors.Wrap(err, "fail to open database connection")
 	}
 
-	done, err := database.Migrate(conf, "file://schema/")
+	done, err := database.Migrate(conf, fmt.Sprintf("file://%s", schemaPath))
 	if err != nil {
 		return nil, errors.Wrap(err, "fail to run database migrations")
 	}
