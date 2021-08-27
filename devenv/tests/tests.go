@@ -21,7 +21,7 @@ var defaultDBConf = database.Config{
 	User:     "postgres",
 	Password: "postgres",
 	Host:     "",
-	Db:       "postgres",
+	DB:       "postgres",
 	Ssl:      false,
 }
 

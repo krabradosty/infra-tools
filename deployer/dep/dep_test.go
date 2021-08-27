@@ -222,7 +222,6 @@ func (b *MockBuilder) SetRunTask(o MockBuilderSetOption) *MockBuilder {
 }
 
 func (b *MockBuilder) SetDescribeTasks(o MockBuilderSetOption) *MockBuilder {
-
 	defaultError := errors.New("err_describe_task")
 	stoppedStatus := "STOPPED"
 	runningStatus := "RUNNING"
@@ -294,12 +293,10 @@ func (c *AwsEcsClientMock) RegisterTaskDefinition(context.Context, *awsECS.Regis
 
 func (c *AwsEcsClientMock) DescribeTaskDefinition(context.Context, *awsECS.DescribeTaskDefinitionInput, ...func(*awsECS.Options)) (*awsECS.DescribeTaskDefinitionOutput, error) {
 	return c.describeTaskDefinitionResponse.output, c.describeTaskDefinitionResponse.err
-
 }
 
 func (c *AwsEcsClientMock) UpdateService(context.Context, *awsECS.UpdateServiceInput, ...func(*awsECS.Options)) (*awsECS.UpdateServiceOutput, error) {
 	return c.updateServiceResponse.output, c.updateServiceResponse.err
-
 }
 func (c *AwsEcsClientMock) RunTask(context.Context, *awsECS.RunTaskInput, ...func(*awsECS.Options)) (*awsECS.RunTaskOutput, error) {
 	return c.runTaskResponse.output, c.runTaskResponse.err

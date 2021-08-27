@@ -4,9 +4,9 @@ run:
 linters:
   disable-all: true
   enable:
-    #- bodyclose
+    - bodyclose
     - deadcode
-    #- depguard
+    - depguard
     #- dogsled
     #- dupl
     - errcheck
@@ -22,7 +22,7 @@ linters:
     - golint
     #- gomnd
     #- goprintffuncname
-    #- gosec
+    - gosec
     #- gosimple
     - govet
     - ineffassign
@@ -31,18 +31,18 @@ linters:
     - maligned
     - megacheck
     #- misspell
-    #- nakedret
-    #- noctx
-    #- nolintlint
-    #- rowserrcheck
-    #- scopelint
-    #- staticcheck
+    - nakedret
+    - noctx
+    - nolintlint
+    - rowserrcheck
+    - scopelint
+    - staticcheck
     - structcheck
-    #- stylecheck
-    #- typecheck
+    - stylecheck
+    - typecheck
     - unconvert
-    #- unparam
-    #- unused
+    - unparam
+    - unused
     - varcheck
-    #- whitespace
+    - whitespace
   fast: false

@@ -238,7 +238,6 @@ UpdateStateLoop:
 		default:
 			sc.State = sc.State.UpdateState(ctx)
 		}
-
 	}
 	close(done)
 }

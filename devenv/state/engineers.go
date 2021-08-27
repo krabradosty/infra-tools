@@ -18,7 +18,6 @@ func NewEngineers(l *zap.SugaredLogger, db *sqlx.DB) *Engineers {
 }
 
 func (e Engineers) Create(ctx context.Context, name, email, password string) (int, error) {
-
 	var id int
 	err := e.db.GetContext(ctx, &id,
 		"INSERT INTO engineers (name, email, password) VALUES ($1, $2, crypt($3, gen_salt('bf', 8))) RETURNING id",

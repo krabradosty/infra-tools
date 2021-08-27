@@ -15,7 +15,6 @@ import (
 )
 
 func LoadConfig(ctx context.Context, path string) (*viper.Viper, error) {
-
 	var err error
 	s3Key := os.Getenv("CONFIG_S3_PATH")
 	appConfKey := os.Getenv("CONFIG_APPCONF_KEY")

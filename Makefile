@@ -37,7 +37,7 @@ migrate:
 	go run ./devenv/app/migrate/migrate.go
 
 test:
-	GOMAXPROCS=4 go test -cover -parallel 4 -v ./devenv/state ./deployer/dep/ ./devenv/rpc
+	GOMAXPROCS=4 go test -cover -parallel 4 -v ./devenv/state ./devenv/rpc ./deployer/dep
 
 clean:
 	rm -rf $(BIN)

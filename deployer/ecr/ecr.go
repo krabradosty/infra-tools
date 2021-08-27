@@ -30,7 +30,6 @@ func NewRegistry(ctx context.Context) (*Registry, error) {
 }
 
 func (c *Registry) TagImage(ctx context.Context, name, tag, newTag string) error {
-
 	gConf := config.GetConfig()
 	rCtx, cancel := context.WithTimeout(ctx, time.Duration(gConf.HTTPRequestTimeout)*time.Second)
 	defer cancel()

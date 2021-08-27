@@ -103,7 +103,6 @@ func execute(h CommandHandler, arg string) (string, error) {
 			}
 		}
 		ticker.Stop()
-
 	}()
 
 	select {

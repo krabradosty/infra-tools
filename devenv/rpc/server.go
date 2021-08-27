@@ -88,8 +88,9 @@ func (c *Controller) LaunchInstance(ctx context.Context, req *controller.LaunchR
 		{Key: &nameTag, Value: &instName},
 	}
 	for k, v := range c.ec2Conf.Tags {
-		local := v
-		tags = append(tags, awsEC2SDKTypes.Tag{Key: &k, Value: &local})
+		key := k
+		value := v
+		tags = append(tags, awsEC2SDKTypes.Tag{Key: &key, Value: &value})
 	}
 	out, err := c.awsEC2.RunInstances(ctx, &awsEC2SDK.RunInstancesInput{
 		MaxCount: &num,

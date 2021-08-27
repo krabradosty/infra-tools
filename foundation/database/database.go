@@ -14,7 +14,7 @@ import (
 
 type Config struct {
 	Host     string `yaml:"host"`
-	Db       string `yaml:"db"`
+	DB       string `yaml:"db"`
 	User     string `yaml:"user"`
 	Password string `yaml:"password"`
 	Ssl      bool   `yaml:"ssl"`
@@ -35,7 +35,7 @@ func Open(cfg Config) (*sqlx.DB, error) {
 		Scheme:   "postgres",
 		User:     url.UserPassword(cfg.User, cfg.Password),
 		Host:     cfg.Host,
-		Path:     cfg.Db,
+		Path:     cfg.DB,
 		RawQuery: q.Encode(),
 	}
 
@@ -51,7 +51,6 @@ func Open(cfg Config) (*sqlx.DB, error) {
 // StatusCheck returns nil if it can successfully talk to the database. It
 // returns a non-nil error otherwise.
 func StatusCheck(ctx context.Context, db *sqlx.DB) error {
-
 	// Run a simple query to determine connectivity. The db has a "Ping" method
 	// but it can false-positive when it was previously able to talk to the
 	// database but the database has since gone away. Running this query forces a
@@ -94,7 +93,7 @@ func Migrate(conf Config, path string) (bool, error) {
 		sslmode = "require"
 	}
 	dbURL := fmt.Sprintf("postgres://%s:%s@%s/%s?sslmode=%s",
-		conf.User, conf.Password, conf.Host, conf.Db, sslmode)
+		conf.User, conf.Password, conf.Host, conf.DB, sslmode)
 	m, err := migrate.New(
 		path,
 		dbURL)
@@ -106,7 +105,6 @@ func Migrate(conf Config, path string) (bool, error) {
 			return false, err
 		}
 		return false, nil
-
 	}
 	return true, nil
 }
