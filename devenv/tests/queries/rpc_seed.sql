@@ -1,0 +1,1 @@
+INSERT INTO engineers (id, name, email, password) VALUES (10001, 'Test RPC Engineer', 'rpc@test.com', crypt('test', gen_salt('bf', 8)))

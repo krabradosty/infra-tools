@@ -161,12 +161,18 @@ func (c *Controller) TerminateInstance(ctx context.Context, req *controller.Term
 	})
 	if err != nil {
 		c.logger.Error("Fail to terminate instance in aws", err)
-		c.instancesDB.UpdateState(ctx, instID, "failed") //nolint:errcheck
+		err := c.instancesDB.UpdateState(ctx, instID, "failed")
+		if err != nil {
+			c.logger.Error("Fail to update instance state to failed: ", instID)
+		}
 		return nil, err
 	}
 	if len(out.TerminatingInstances) != 1 {
 		c.logger.Error("Fail to terminate instance, bad answer from aws. Number of terminated instances: ", len(out.TerminatingInstances))
-		c.instancesDB.UpdateState(ctx, instID, "failed") //nolint:errcheck
+		err := c.instancesDB.UpdateState(ctx, instID, "failed")
+		if err != nil {
+			c.logger.Error("Fail to update instance state to failed: ", instID)
+		}
 		return nil, err
 	}
 

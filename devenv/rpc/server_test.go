@@ -9,10 +9,11 @@ import (
 	"github.com/Optherium/ecs-deployer/devenv/tests"
 	"github.com/Optherium/ecs-deployer/foundation/docker"
 	"github.com/Optherium/ecs-deployer/foundation/log"
-	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
 	"go.uber.org/zap"
 	"google.golang.org/grpc"
 	"google.golang.org/grpc/test/bufconn"
+	"math/rand"
 	"net"
 	"os"
 	"sync"
@@ -31,6 +32,7 @@ var dbc = &docker.Container{
 var lis *bufconn.Listener
 
 func TestMain(t *testing.M) {
+	rand.Seed(time.Now().UnixNano())
 	var err error
 	err = docker.StartContainer(dbc)
 	if err != nil {
@@ -59,12 +61,18 @@ func TestServer(t *testing.T) {
 	}
 	var wg sync.WaitGroup
 	wg.Add(1)
-	ctrlClient := prepareServerTest(t, &wg, logger)
-
+	ctrlClient := prepareServerTest(t, &wg, logger, tests.NewAwsEC2Mock(false, false))
+	tests.SeedRPCDB(t, dbc)
 	// test cases
-	_, err = ctrlClient.LaunchInstance(context.TODO(), &controller.LaunchRequest{})
-	assert.NotNil(t, err, "LaunchInstance should fail")
-
+	id := &controller.EngineerIdentity{Email: "rpc@test.com", Secret: "test"}
+	lOut, err := ctrlClient.LaunchInstance(context.TODO(), &controller.LaunchRequest{Name: "fake-name-1", Identity: id})
+	fmt.Println(err)
+	require.Nil(t, err, "LaunchInstance should not fail")
+	listOut, err := ctrlClient.ListInstances(context.TODO(), &controller.ListRequest{Identity: id})
+	require.Nil(t, err, "ListInstance should not fail")
+	require.Equal(t, 1, len(listOut.Instances))
+	_, err = ctrlClient.TerminateInstance(context.TODO(), &controller.TerminateRequest{Id: lOut.Id, Identity: id})
+	require.Nil(t, err, "TerminateInstance should not fail")
 	// terminate rpc server and wait
 	lis.Close()
 	wg.Wait()
@@ -74,13 +82,24 @@ func bufDialer(ctx context.Context, address string) (net.Conn, error) {
 	return lis.Dial()
 }
 
-func prepareServerTest(t *testing.T, wg *sync.WaitGroup, logger *zap.SugaredLogger) controller.ControllerClient {
+func prepareServerTest(t *testing.T, wg *sync.WaitGroup, logger *zap.SugaredLogger, ec2Mock rpc.EC2Runner) controller.ControllerClient {
 	// server setup
 	shutdown := make(chan os.Signal, 1)
 	db := tests.NewDBConn(t, dbc)
 	lis = bufconn.Listen(1024)
 	s := grpc.NewServer()
-	controllerServer := rpc.NewController(db, logger.With("module", "controller"), shutdown, nil, config.EC2Config{}, config.EngineerConfig{})
+	controllerServer := rpc.NewController(db, logger.With("module", "controller"), shutdown, ec2Mock, config.EC2Config{
+		Region:  "string",
+		Type:    "string",
+		AMI:     "string",
+		Subnets: []string{"string"},
+		SG:      []string{"string"},
+		IAM:     "string",
+		KeyName: "string",
+		Tags:    map[string]string{"tag": "tag"},
+	}, config.EngineerConfig{
+		InstanceLimit: 5,
+	})
 	controller.RegisterControllerServer(s, controllerServer)
 	go func() {
 		err := s.Serve(lis)

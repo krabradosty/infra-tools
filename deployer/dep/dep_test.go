@@ -113,12 +113,12 @@ func TestExecutionFailureInMigrationRun(t *testing.T) {
 	}
 }
 
-type MockBuilder struct {
+type AWSECSMockBuilder struct {
 	mock *AwsEcsClientMock
 }
 
-func NewMockBuilder() *MockBuilder {
-	return &MockBuilder{mock: &AwsEcsClientMock{}}
+func NewMockBuilder() *AWSECSMockBuilder {
+	return &AWSECSMockBuilder{mock: &AwsEcsClientMock{}}
 }
 
 type MockBuilderSetOption int
@@ -129,11 +129,11 @@ const (
 	MockBuilderSetOptionFailure
 )
 
-func (b *MockBuilder) GetMock() *AwsEcsClientMock {
+func (b *AWSECSMockBuilder) GetMock() *AwsEcsClientMock {
 	return b.mock
 }
 
-func (b *MockBuilder) SetRegisterTaskDefinition(o MockBuilderSetOption) *MockBuilder {
+func (b *AWSECSMockBuilder) SetRegisterTaskDefinition(o MockBuilderSetOption) *AWSECSMockBuilder {
 	defaultError := errors.New("err_register_task_definition")
 	successOutput := &awsECS.RegisterTaskDefinitionOutput{
 		TaskDefinition: &awsECSTypes.TaskDefinition{
@@ -154,7 +154,7 @@ func (b *MockBuilder) SetRegisterTaskDefinition(o MockBuilderSetOption) *MockBui
 	return b
 }
 
-func (b *MockBuilder) SetDescribeTaskDefinition(o MockBuilderSetOption) *MockBuilder {
+func (b *AWSECSMockBuilder) SetDescribeTaskDefinition(o MockBuilderSetOption) *AWSECSMockBuilder {
 	fakeImage := "fake-service-1:tag2"
 	fakeContainerName := "fake-container-name"
 	defaultError := errors.New("err_describe_task_definition")
@@ -182,7 +182,7 @@ func (b *MockBuilder) SetDescribeTaskDefinition(o MockBuilderSetOption) *MockBui
 	return b
 }
 
-func (b *MockBuilder) SetUpdateService(o MockBuilderSetOption) *MockBuilder {
+func (b *AWSECSMockBuilder) SetUpdateService(o MockBuilderSetOption) *AWSECSMockBuilder {
 	defaultError := errors.New("err_update_service")
 	successOutput := &awsECS.UpdateServiceOutput{}
 
@@ -199,7 +199,7 @@ func (b *MockBuilder) SetUpdateService(o MockBuilderSetOption) *MockBuilder {
 	return b
 }
 
-func (b *MockBuilder) SetRunTask(o MockBuilderSetOption) *MockBuilder {
+func (b *AWSECSMockBuilder) SetRunTask(o MockBuilderSetOption) *AWSECSMockBuilder {
 	fakeTaskArn := "fake.task.arn"
 	defaultError := errors.New("err_run_task")
 	successOutput := &awsECS.RunTaskOutput{
@@ -221,7 +221,7 @@ func (b *MockBuilder) SetRunTask(o MockBuilderSetOption) *MockBuilder {
 	return b
 }
 
-func (b *MockBuilder) SetDescribeTasks(o MockBuilderSetOption) *MockBuilder {
+func (b *AWSECSMockBuilder) SetDescribeTasks(o MockBuilderSetOption) *AWSECSMockBuilder {
 	defaultError := errors.New("err_describe_task")
 	stoppedStatus := "STOPPED"
 	runningStatus := "RUNNING"
