@@ -67,28 +67,32 @@ func NewDBConn(t *testing.T, dbc *docker.Container) *sqlx.DB {
 	return db
 }
 
-func WipeOutDB(t *testing.T, dbc *docker.Container) {
-	executeDBQuery(t, dbc, wipeoutQuery)
+func WipeOutDB(dbc *docker.Container) error {
+	return executeDBQuery(dbc, wipeoutQuery)
 }
 
-func SeedRPCDB(t *testing.T, dbc *docker.Container) {
-	executeDBQuery(t, dbc, rpcSeedQuery)
+func SeedRPCDB(dbc *docker.Container) error {
+	return executeDBQuery(dbc, rpcSeedQuery)
 }
 
-func executeDBQuery(t *testing.T, dbc *docker.Container, query string) {
+func executeDBQuery(dbc *docker.Container, query string) error {
 	conf := defaultDBConf
 	conf.Host = dbc.Host
 	db, err := database.Open(conf)
-	t.Cleanup(func() {
-		_ = db.Close()
-	})
+	defer func() {
+		err := db.Close()
+		if err != nil {
+			fmt.Println("Fail to close db connection: ", err)
+		}
+	}()
 	if err != nil {
-		t.Fatal("fail to open database connection", err)
+		return errors.Wrap(err, "fail to open database connection")
 	}
 	_, err = db.Exec(query)
 	if err != nil {
-		t.Fatal("fail to execute wipeout query", err)
+		return errors.Wrap(err, "fail to execute query")
 	}
+	return nil
 }
 
 func NewAwsEC2Mock(runInstancesError, terminateInstancesError bool) *AwsEC2ClientMock {

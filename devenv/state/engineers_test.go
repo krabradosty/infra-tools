@@ -71,7 +71,10 @@ func TestEngineer_Create(t *testing.T) {
 		require.NotNil(t, err, "should fail with error due to duplicate email")
 	})
 
-	tests.WipeOutDB(t, dbc)
+	err = tests.WipeOutDB(dbc)
+	if err != nil {
+		t.Error("Fail to wipe out db", err)
+	}
 }
 
 func TestEngineer_Authenticate(t *testing.T) {
@@ -100,5 +103,8 @@ func TestEngineer_Authenticate(t *testing.T) {
 	require.Nil(t, err, "should not fail with error")
 	require.Equal(t, -1, id, "authentication should not pass")
 
-	tests.WipeOutDB(t, dbc)
+	err = tests.WipeOutDB(dbc)
+	if err != nil {
+		t.Error("Fail to wipe out db", err)
+	}
 }

@@ -44,6 +44,10 @@ func TestMain(t *testing.M) {
 	if err != nil {
 		panic(err)
 	}
+	err = tests.SeedRPCDB(dbc)
+	if err != nil {
+		panic(err)
+	}
 	_ = db.Close()
 	code := t.Run()
 	err = docker.StopContainer(dbc.ID)
@@ -62,7 +66,6 @@ func TestServer(t *testing.T) {
 	var wg sync.WaitGroup
 	wg.Add(1)
 	ctrlClient := prepareServerTest(t, &wg, logger, tests.NewAwsEC2Mock(false, false))
-	tests.SeedRPCDB(t, dbc)
 	// test cases
 	id := &controller.EngineerIdentity{Email: "rpc@test.com", Secret: "test"}
 	lOut, err := ctrlClient.LaunchInstance(context.TODO(), &controller.LaunchRequest{Name: "fake-name-1", Identity: id})

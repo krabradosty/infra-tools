@@ -63,5 +63,8 @@ func TestInstances(t *testing.T) {
 	count, err = inst.CountRunning(context.TODO(), fakeEngineerID)
 	require.Nil(t, err, "fail to count instances")
 	assert.Equal(t, 0, count, "wrong number of running instances")
-	tests.WipeOutDB(t, dbc)
+	err = tests.WipeOutDB(dbc)
+	if err != nil {
+		t.Error("Fail to wipe out db", err)
+	}
 }
