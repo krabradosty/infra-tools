@@ -138,7 +138,7 @@ func (s *RegisterTaskDefinitionState) UpdateState(ctx context.Context) DeploySta
 			context:   s.context,
 		}
 	}
-	log.Debugf("Registed new revision for service: %s:%d", fullName, outputReg.TaskDefinition.Revision)
+	log.Debugf("Registered new revision for service: %s:%d", fullName, outputReg.TaskDefinition.Revision)
 
 	tdRevision := fullName + ":" + strconv.FormatInt(int64(outputReg.TaskDefinition.Revision), 10)
 	s.context.Details.TaskDefRevision = tdRevision
@@ -389,7 +389,7 @@ func (s *ValidateServiceState) UpdateState(ctx context.Context) DeployState {
 		}
 
 		if strings.Contains(*event.Message, "has reached a steady state") {
-			log.Infof("Recived \"reached a steady state\" event for %s service", fullName)
+			log.Infof("Received \"reached a steady state\" event for %s service", fullName)
 			break
 		}
 	}

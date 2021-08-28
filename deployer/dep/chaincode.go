@@ -115,7 +115,7 @@ func (s *WaitBuildState) UpdateState(ctx context.Context) DeployState {
 
 	out, err := s.context.CodeBuildClient.BatchGetBuilds(rCtx, &awsCodeBuild.BatchGetBuildsInput{Ids: []string{s.context.buildID}})
 	if err != nil {
-		log.Errorf("Errors occurred during geting codebuild status for chaincode %s of cluster %s. Error: %v", s.context.ChainName, s.context.Cluster, err)
+		log.Errorf("Errors occurred during getting codebuild status for chaincode %s of cluster %s. Error: %v", s.context.ChainName, s.context.Cluster, err)
 		return &ChainFailureState{
 			ReasonErr: err,
 			context:   s.context,

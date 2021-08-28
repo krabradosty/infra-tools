@@ -77,7 +77,7 @@ func run(rootCtx context.Context, logger *zap.SugaredLogger) error {
 
 	// ==============================================
 	// Run GRPC Server
-	listner, err := net.Listen("tcp", ":"+strconv.Itoa(gConf.Port))
+	listener, err := net.Listen("tcp", ":"+strconv.Itoa(gConf.Port))
 	if err != nil {
 		return errors.Wrap(err, "fail to start tcp listener")
 	}
@@ -87,15 +87,15 @@ func run(rootCtx context.Context, logger *zap.SugaredLogger) error {
 	// Channel to listen for errors coming from the listener.
 	serverErrors := make(chan error, 1)
 	go func() {
-		logger.Infof("GRPC server has been initialized on %s", listner.Addr())
-		serverErrors <- server.Serve(listner)
+		logger.Infof("GRPC server has been initialized on %s", listener.Addr())
+		serverErrors <- server.Serve(listener)
 	}()
 
 	// =========================================================================
 	// Shutdown
 	select {
 	case err := <-serverErrors:
-		listner.Close()
+		listener.Close()
 		return errors.Wrap(err, "grpc server listen error")
 	case sig := <-shutdown:
 		logger.Infof("Starting graceful shutdown, received signal: %v", sig)

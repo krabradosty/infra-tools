@@ -10,6 +10,7 @@ import (
 	"github.com/Optherium/ecs-deployer/foundation/docker"
 	"github.com/Optherium/ecs-deployer/foundation/log"
 	"github.com/stretchr/testify/assert"
+	"go.uber.org/zap"
 	"google.golang.org/grpc"
 	"google.golang.org/grpc/test/bufconn"
 	"net"
@@ -51,10 +52,29 @@ func TestMain(t *testing.M) {
 }
 
 func TestServer(t *testing.T) {
+	// prepare
 	logger, err := log.Init(false)
 	if err != nil {
 		t.Fatal()
 	}
+	var wg sync.WaitGroup
+	wg.Add(1)
+	ctrlClient := prepareServerTest(t, &wg, logger)
+
+	// test cases
+	_, err = ctrlClient.LaunchInstance(context.TODO(), &controller.LaunchRequest{})
+	assert.NotNil(t, err, "LaunchInstance should fail")
+
+	// terminate rpc server and wait
+	lis.Close()
+	wg.Wait()
+}
+
+func bufDialer(ctx context.Context, address string) (net.Conn, error) {
+	return lis.Dial()
+}
+
+func prepareServerTest(t *testing.T, wg *sync.WaitGroup, logger *zap.SugaredLogger) controller.ControllerClient {
 	// server setup
 	shutdown := make(chan os.Signal, 1)
 	db := tests.NewDBConn(t, dbc)
@@ -62,8 +82,6 @@ func TestServer(t *testing.T) {
 	s := grpc.NewServer()
 	controllerServer := rpc.NewController(db, logger.With("module", "controller"), shutdown, nil, config.EC2Config{}, config.EngineerConfig{})
 	controller.RegisterControllerServer(s, controllerServer)
-	var wg sync.WaitGroup
-	wg.Add(1)
 	go func() {
 		err := s.Serve(lis)
 		if err != nil {
@@ -71,24 +89,12 @@ func TestServer(t *testing.T) {
 		}
 		wg.Done()
 	}()
-
-	// client setup
-	conn, err := grpc.DialContext(context.TODO(), "stub", grpc.WithContextDialer(bufDialer), grpc.WithInsecure())
+	// client set up
+	conn, err := grpc.DialContext(context.TODO(), "", grpc.WithContextDialer(bufDialer), grpc.WithInsecure())
 	if err != nil {
 		t.Fatal(err)
 	}
 	ctrlClient := controller.NewControllerClient(conn)
-	_, err = ctrlClient.LaunchInstance(context.TODO(), &controller.LaunchRequest{})
-	assert.NotNil(t, err, "LaunchInstance should fail")
 
-	func() {
-		conn.Close()
-		s.GracefulStop()
-		lis.Close()
-	}()
-	wg.Wait()
-}
-
-func bufDialer(ctx context.Context, address string) (net.Conn, error) {
-	return lis.Dial()
+	return ctrlClient
 }

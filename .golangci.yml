@@ -16,21 +16,21 @@ linters:
     #- gochecknoinits
     - goconst
     #- gocritic
-    #- gocyclo
-    #- gofmt
+    - gocyclo
+    - gofmt
     #- goimports
     - golint
     #- gomnd
-    #- goprintffuncname
+    - goprintffuncname
     - gosec
-    #- gosimple
+    - gosimple
     - govet
     - ineffassign
     - interfacer
     #- lll
     - maligned
     - megacheck
-    #- misspell
+    - misspell
     - nakedret
     - noctx
     - nolintlint
