@@ -73,7 +73,7 @@ func TestEngineer_Create(t *testing.T) {
 
 	err = tests.WipeOutDB(dbc)
 	if err != nil {
-		t.Error("Fail to wipe out db", err)
+		t.Fatal("Fail to wipe out db", err)
 	}
 }
 
@@ -105,6 +105,6 @@ func TestEngineer_Authenticate(t *testing.T) {
 
 	err = tests.WipeOutDB(dbc)
 	if err != nil {
-		t.Error("Fail to wipe out db", err)
+		t.Fatal("Fail to wipe out db", err)
 	}
 }

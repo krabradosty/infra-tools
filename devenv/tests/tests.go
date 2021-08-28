@@ -22,6 +22,8 @@ var (
 	wipeoutQuery string
 	//go:embed queries/rpc_seed.sql
 	rpcSeedQuery string
+	//go:embed queries/clean_instances.sql
+	cleanInstancesQuery string
 )
 
 var defaultDBConf = database.Config{
@@ -69,6 +71,10 @@ func NewDBConn(t *testing.T, dbc *docker.Container) *sqlx.DB {
 
 func WipeOutDB(dbc *docker.Container) error {
 	return executeDBQuery(dbc, wipeoutQuery)
+}
+
+func CleanInstances(dbc *docker.Container) error {
+	return executeDBQuery(dbc, cleanInstancesQuery)
 }
 
 func SeedRPCDB(dbc *docker.Container) error {

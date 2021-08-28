@@ -112,10 +112,12 @@ func (c *Controller) LaunchInstance(ctx context.Context, req *controller.LaunchR
 	})
 	if err != nil {
 		c.logger.Error("Fail to RunInstances in AWS", err)
+		c.failInstance(ctx, instID)
 		return nil, status.New(codes.Internal, "internal error").Err()
 	}
 	if len(out.Instances) != 1 {
 		c.logger.Errorf("Unxecpected answer for RunInstances: got response with %d instances", len(out.Instances))
+		c.failInstance(ctx, instID)
 		st := status.New(codes.Internal, "internal error")
 		return nil, st.Err()
 	}
@@ -124,13 +126,9 @@ func (c *Controller) LaunchInstance(ctx context.Context, req *controller.LaunchR
 	err = c.instancesDB.AddDetails(ctx, instID, awsID, privIP)
 	if err != nil {
 		c.logger.Error("Fail to add details for launched instance")
+		c.failInstance(ctx, instID)
 		return nil, status.New(codes.Internal, "internal error").Err()
 	}
-	//TODO do I need to check it?
-	//if ctx.Err() != nil {
-	//	fmt.Println(ctx.Err())
-	//	return nil, ctx.Err()
-	//}
 	return &controller.LaunchReply{Name: req.Name, Ip: privIP, Id: strconv.Itoa(instID)}, nil
 }
 
@@ -160,19 +158,13 @@ func (c *Controller) TerminateInstance(ctx context.Context, req *controller.Term
 		InstanceIds: []string{info.AwsID.String},
 	})
 	if err != nil {
-		c.logger.Error("Fail to terminate instance in aws", err)
-		err := c.instancesDB.UpdateState(ctx, instID, "failed")
-		if err != nil {
-			c.logger.Error("Fail to update instance state to failed: ", instID)
-		}
+		c.logger.Error("Fail to terminate instance in aws ", err)
+		c.failInstance(ctx, instID)
 		return nil, err
 	}
 	if len(out.TerminatingInstances) != 1 {
 		c.logger.Error("Fail to terminate instance, bad answer from aws. Number of terminated instances: ", len(out.TerminatingInstances))
-		err := c.instancesDB.UpdateState(ctx, instID, "failed")
-		if err != nil {
-			c.logger.Error("Fail to update instance state to failed: ", instID)
-		}
+		c.failInstance(ctx, instID)
 		return nil, err
 	}
 
@@ -229,4 +221,11 @@ func (c *Controller) authenticate(ctx context.Context, identity *controller.Engi
 		return id, status.New(codes.Unauthenticated, "authentication failed").Err()
 	}
 	return id, nil
+}
+
+func (c *Controller) failInstance(ctx context.Context, instID int) {
+	dbErr := c.instancesDB.UpdateState(ctx, instID, "failed")
+	if dbErr != nil {
+		c.logger.Error("Fail to update instance state to failed: ", instID, dbErr)
+	}
 }
