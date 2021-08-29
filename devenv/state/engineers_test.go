@@ -2,53 +2,49 @@ package state_test
 
 import (
 	"context"
-	"fmt"
 	"github.com/Optherium/ecs-deployer/devenv/state"
 	"github.com/Optherium/ecs-deployer/devenv/tests"
 	"github.com/Optherium/ecs-deployer/foundation/docker"
 	"github.com/Optherium/ecs-deployer/foundation/log"
 	"github.com/stretchr/testify/require"
+	"go.uber.org/zap"
 	"os"
 	"testing"
-	"time"
 )
 
-var dbc = &docker.Container{
+var postgres = docker.ContainerDef{
 	Image:        "postgres:13-alpine",
 	InternalPort: "5432",
 	Args:         []string{"-e", "POSTGRES_PASSWORD=postgres"},
-	Host:         "", // will be filled during startup, see TestMain
-	ID:           "", //
+}
+
+var testState struct {
+	pgc    docker.Container
+	logger *zap.SugaredLogger
 }
 
 func TestMain(t *testing.M) {
-	var err error
-	err = docker.StartContainer(dbc)
+	// set up
+	l, err := log.Init(false)
 	if err != nil {
 		panic(err)
 	}
-	fmt.Println("Wait 2 seconds container to start")
-	time.Sleep(2 * time.Second)
-	db, err := tests.InitDB(dbc, "schema/")
+	testState.logger = l
+	c, dbTeardown, err := tests.InitDB(postgres, "schema/")
 	if err != nil {
 		panic(err)
 	}
-	_ = db.Close()
+	testState.pgc = c
+	// run tests
 	code := t.Run()
-	err = docker.StopContainer(dbc.ID)
-	if err != nil {
-		panic(err)
-	}
+	// clean up
+	dbTeardown()
 	os.Exit(code)
 }
 
 func TestEngineer_Create(t *testing.T) {
-	logger, err := log.Init(false)
-	if err != nil {
-		t.Fatal()
-	}
-	db := tests.NewDBConn(t, dbc)
-	eng := state.NewEngineers(logger, db)
+	db := tests.NewDBConn(t, testState.pgc.Host)
+	eng := state.NewEngineers(testState.logger, db)
 
 	var testCases = []struct {
 		name     string
@@ -71,24 +67,20 @@ func TestEngineer_Create(t *testing.T) {
 		require.NotNil(t, err, "should fail with error due to duplicate email")
 	})
 
-	err = tests.WipeOutDB(dbc)
+	err := tests.WipeOutDB(testState.pgc.Host)
 	if err != nil {
 		t.Fatal("Fail to wipe out db", err)
 	}
 }
 
 func TestEngineer_Authenticate(t *testing.T) {
-	logger, err := log.Init(false)
-	if err != nil {
-		t.Fatal()
-	}
-	db := tests.NewDBConn(t, dbc)
-	eng := state.NewEngineers(logger, db)
+	db := tests.NewDBConn(t, testState.pgc.Host)
+	eng := state.NewEngineers(testState.logger, db)
 
 	name := "kevin auth"
 	email := "kevin_auth@test.com"
 	password := "strong_1989"
-	_, err = eng.Create(context.TODO(), name, email, password)
+	_, err := eng.Create(context.TODO(), name, email, password)
 	require.Nil(t, err, "fail to create identity")
 
 	id, err := eng.Authenticate(context.TODO(), email, password)
@@ -103,7 +95,7 @@ func TestEngineer_Authenticate(t *testing.T) {
 	require.Nil(t, err, "should not fail with error")
 	require.Equal(t, -1, id, "authentication should not pass")
 
-	err = tests.WipeOutDB(dbc)
+	err = tests.WipeOutDB(testState.pgc.Host)
 	if err != nil {
 		t.Fatal("Fail to wipe out db", err)
 	}

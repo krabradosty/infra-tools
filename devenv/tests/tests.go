@@ -15,6 +15,7 @@ import (
 	"github.com/pkg/errors"
 	"math/rand"
 	"testing"
+	"time"
 )
 
 var (
@@ -35,30 +36,36 @@ var defaultDBConf = database.Config{
 }
 
 // InitDB creates a test database connection and runs migrations
-func InitDB(dbc *docker.Container, schemaPath string) (*sqlx.DB, error) {
-	conf := defaultDBConf
-	conf.Host = dbc.Host
-	db, err := database.Open(conf)
+func InitDB(cDef docker.ContainerDef, schemaPath string) (docker.Container, func(), error) {
+	container, err := docker.StartContainer(cDef)
 	if err != nil {
-		return nil, errors.Wrap(err, "fail to open database connection")
+		return container, nil, err
 	}
-
+	teardown := func() {
+		err = docker.StopContainer(container.ID)
+		if err != nil {
+			panic(err)
+		}
+	}
+	fmt.Println("Wait 2 seconds container to start")
+	time.Sleep(2 * time.Second)
+	conf := defaultDBConf
+	conf.Host = container.Host
 	done, err := database.Migrate(conf, fmt.Sprintf("file://%s", schemaPath))
 	if err != nil {
-		return nil, errors.Wrap(err, "fail to run database migrations")
+		return container, nil, errors.Wrap(err, "fail to run database migrations")
 	}
 	if !done {
 		fmt.Println("No new migrations to run")
 	} else {
 		fmt.Println("Migrations completed")
 	}
-
-	return db, nil
+	return container, teardown, nil
 }
 
-func NewDBConn(t *testing.T, dbc *docker.Container) *sqlx.DB {
+func NewDBConn(t *testing.T, host string) *sqlx.DB {
 	conf := defaultDBConf
-	conf.Host = dbc.Host
+	conf.Host = host
 	db, err := database.Open(conf)
 	t.Cleanup(func() {
 		_ = db.Close()
@@ -69,21 +76,21 @@ func NewDBConn(t *testing.T, dbc *docker.Container) *sqlx.DB {
 	return db
 }
 
-func WipeOutDB(dbc *docker.Container) error {
-	return executeDBQuery(dbc, wipeoutQuery)
+func WipeOutDB(host string) error {
+	return executeDBQuery(host, wipeoutQuery)
 }
 
-func CleanInstances(dbc *docker.Container) error {
-	return executeDBQuery(dbc, cleanInstancesQuery)
+func CleanInstances(host string) error {
+	return executeDBQuery(host, cleanInstancesQuery)
 }
 
-func SeedRPCDB(dbc *docker.Container) error {
-	return executeDBQuery(dbc, rpcSeedQuery)
+func SeedRPCDB(host string) error {
+	return executeDBQuery(host, rpcSeedQuery)
 }
 
-func executeDBQuery(dbc *docker.Container, query string) error {
+func executeDBQuery(host string, query string) error {
 	conf := defaultDBConf
-	conf.Host = dbc.Host
+	conf.Host = host
 	db, err := database.Open(conf)
 	defer func() {
 		err := db.Close()

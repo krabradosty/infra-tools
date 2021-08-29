@@ -2,7 +2,6 @@ package rpc_test
 
 import (
 	"context"
-	"fmt"
 	"github.com/Optherium/ecs-deployer/devenv/config"
 	"github.com/Optherium/ecs-deployer/devenv/rpc"
 	"github.com/Optherium/ecs-deployer/devenv/rpc/controller"
@@ -21,82 +20,79 @@ import (
 	"time"
 )
 
-var dbc = &docker.Container{
+var postgres = docker.ContainerDef{
 	Image:        "postgres:13-alpine",
 	InternalPort: "5432",
 	Args:         []string{"-e", "POSTGRES_PASSWORD=postgres"},
-	Host:         "", // will be filled during startup, see TestMain
-	ID:           "", //
 }
 
-var engineerID = &controller.EngineerIdentity{Email: "rpc@test.com", Secret: "test"}
-
-var lis *bufconn.Listener
+var testState = struct {
+	pgc        docker.Container
+	engineerID *controller.EngineerIdentity
+	lis        *bufconn.Listener
+	logger     *zap.SugaredLogger
+}{
+	engineerID: &controller.EngineerIdentity{Email: "rpc@test.com", Secret: "test"},
+}
 
 func TestMain(t *testing.M) {
+	//set up
 	rand.Seed(time.Now().UnixNano())
 	var err error
-	err = docker.StartContainer(dbc)
+	l, err := log.Init(false)
 	if err != nil {
 		panic(err)
 	}
-	fmt.Println("Wait 2 seconds container to start")
-	time.Sleep(2 * time.Second)
-	db, err := tests.InitDB(dbc, "../state/schema/")
+	testState.logger = l
+	c, dbTeardown, err := tests.InitDB(postgres, "../state/schema/")
 	if err != nil {
 		panic(err)
 	}
-	err = tests.SeedRPCDB(dbc)
+	testState.pgc = c
+	err = tests.SeedRPCDB(testState.pgc.Host)
 	if err != nil {
 		panic(err)
 	}
-	_ = db.Close()
+	// run tests
 	code := t.Run()
-	err = docker.StopContainer(dbc.ID)
-	if err != nil {
-		panic(err)
-	}
+	// clean up
+	dbTeardown()
 	os.Exit(code)
 }
 
 func TestServer(t *testing.T) {
-	// prepare
-	logger, err := log.Init(false)
-	if err != nil {
-		t.Fatal()
-	}
 	t.Run("Can launch and terminate", func(t *testing.T) {
 		var wg sync.WaitGroup
 		wg.Add(1)
-		ctrlClient := prepareServerTest(t, &wg, logger, tests.NewAwsEC2Mock(false, false))
+		ctrlClient := prepareServerTest(t, &wg, testState.logger, tests.NewAwsEC2Mock(false, false))
 		// test cases
-		l1Out, err := ctrlClient.LaunchInstance(context.TODO(), &controller.LaunchRequest{Name: "fake-name-1", Identity: engineerID})
+		l1Out, err := ctrlClient.LaunchInstance(context.TODO(), &controller.LaunchRequest{Name: "fake-name-1", Identity: testState.engineerID})
 		require.Nil(t, err, "LaunchInstance should not fail")
-		list1Out, err := ctrlClient.ListInstances(context.TODO(), &controller.ListRequest{Identity: engineerID})
+		list1Out, err := ctrlClient.ListInstances(context.TODO(), &controller.ListRequest{Identity: testState.engineerID})
 		require.Nil(t, err, "ListInstance should not fail")
 		require.Equal(t, 1, len(list1Out.Instances))
-		l2Out, err := ctrlClient.LaunchInstance(context.TODO(), &controller.LaunchRequest{Name: "fake-name-11", Identity: engineerID})
+		l2Out, err := ctrlClient.LaunchInstance(context.TODO(), &controller.LaunchRequest{Name: "fake-name-11", Identity: testState.engineerID})
 		require.Nil(t, err, "LaunchInstance should not fail")
-		list2Out, err := ctrlClient.ListInstances(context.TODO(), &controller.ListRequest{Identity: engineerID})
+		list2Out, err := ctrlClient.ListInstances(context.TODO(), &controller.ListRequest{Identity: testState.engineerID})
 		require.Nil(t, err, "ListInstance should not fail")
 		require.Equal(t, 2, len(list2Out.Instances))
 		for _, v := range list2Out.Instances {
 			require.Equal(t, "running", v.State)
 		}
-		_, err = ctrlClient.TerminateInstance(context.TODO(), &controller.TerminateRequest{Id: l1Out.Id, Identity: engineerID})
+		_, err = ctrlClient.TerminateInstance(context.TODO(), &controller.TerminateRequest{Id: l1Out.Id, Identity: testState.engineerID})
 		require.Nil(t, err, "TerminateInstance should not fail")
-		_, err = ctrlClient.TerminateInstance(context.TODO(), &controller.TerminateRequest{Id: l2Out.Id, Identity: engineerID})
+		_, err = ctrlClient.TerminateInstance(context.TODO(), &controller.TerminateRequest{Id: l2Out.Id, Identity: testState.engineerID})
 		require.Nil(t, err, "TerminateInstance should not fail")
-		list3Out, err := ctrlClient.ListInstances(context.TODO(), &controller.ListRequest{Identity: engineerID})
+		list3Out, err := ctrlClient.ListInstances(context.TODO(), &controller.ListRequest{Identity: testState.engineerID})
 		require.Nil(t, err, "ListInstance should not fail")
 		require.Equal(t, 2, len(list3Out.Instances))
 		for _, v := range list3Out.Instances {
 			require.Equal(t, "terminated", v.State)
 		}
 		// terminate rpc server and wait
-		lis.Close()
+		testState.lis.Close()
 		wg.Wait()
-		err = tests.CleanInstances(dbc)
+		err = tests.CleanInstances(testState.pgc.Host)
 		if err != nil {
 			t.Fatal("Fail to clean instances: ", err)
 		}
@@ -105,24 +101,24 @@ func TestServer(t *testing.T) {
 	t.Run("Can launch and fail to terminate", func(t *testing.T) {
 		var wg sync.WaitGroup
 		wg.Add(1)
-		ctrlClient := prepareServerTest(t, &wg, logger, tests.NewAwsEC2Mock(false, true))
+		ctrlClient := prepareServerTest(t, &wg, testState.logger, tests.NewAwsEC2Mock(false, true))
 		// test cases
-		lOut, err := ctrlClient.LaunchInstance(context.TODO(), &controller.LaunchRequest{Name: "fake-name-2", Identity: engineerID})
+		lOut, err := ctrlClient.LaunchInstance(context.TODO(), &controller.LaunchRequest{Name: "fake-name-2", Identity: testState.engineerID})
 		require.Nil(t, err, "LaunchInstance should not fail")
-		list1Out, err := ctrlClient.ListInstances(context.TODO(), &controller.ListRequest{Identity: engineerID})
+		list1Out, err := ctrlClient.ListInstances(context.TODO(), &controller.ListRequest{Identity: testState.engineerID})
 		require.Nil(t, err, "ListInstance should not fail")
 		require.Equal(t, 1, len(list1Out.Instances))
 		require.Equal(t, "running", list1Out.Instances[0].State)
-		_, err = ctrlClient.TerminateInstance(context.TODO(), &controller.TerminateRequest{Id: lOut.Id, Identity: engineerID})
+		_, err = ctrlClient.TerminateInstance(context.TODO(), &controller.TerminateRequest{Id: lOut.Id, Identity: testState.engineerID})
 		require.NotNil(t, err, "TerminateInstance should fail")
-		list2Out, err := ctrlClient.ListInstances(context.TODO(), &controller.ListRequest{Identity: engineerID})
+		list2Out, err := ctrlClient.ListInstances(context.TODO(), &controller.ListRequest{Identity: testState.engineerID})
 		require.Nil(t, err, "ListInstance should not fail")
 		require.Equal(t, 1, len(list2Out.Instances))
 		require.Equal(t, "failed", list2Out.Instances[0].State)
 		// terminate rpc server and wait
-		lis.Close()
+		testState.lis.Close()
 		wg.Wait()
-		err = tests.CleanInstances(dbc)
+		err = tests.CleanInstances(testState.pgc.Host)
 		if err != nil {
 			t.Fatal("Fail to clean instances: ", err)
 		}
@@ -131,20 +127,20 @@ func TestServer(t *testing.T) {
 	t.Run("Can't launch", func(t *testing.T) {
 		var wg sync.WaitGroup
 		wg.Add(1)
-		ctrlClient := prepareServerTest(t, &wg, logger, tests.NewAwsEC2Mock(true, false))
+		ctrlClient := prepareServerTest(t, &wg, testState.logger, tests.NewAwsEC2Mock(true, false))
 		// test cases
-		_, err := ctrlClient.LaunchInstance(context.TODO(), &controller.LaunchRequest{Name: "fake-name-3", Identity: engineerID})
+		_, err := ctrlClient.LaunchInstance(context.TODO(), &controller.LaunchRequest{Name: "fake-name-3", Identity: testState.engineerID})
 		require.NotNil(t, err, "LaunchInstance should fail")
-		list1Out, err := ctrlClient.ListInstances(context.TODO(), &controller.ListRequest{Identity: engineerID})
+		list1Out, err := ctrlClient.ListInstances(context.TODO(), &controller.ListRequest{Identity: testState.engineerID})
 		require.Nil(t, err, "ListInstance should not fail")
 		require.Equal(t, 1, len(list1Out.Instances))
 		require.Equal(t, "failed", list1Out.Instances[0].State)
-		_, err = ctrlClient.TerminateInstance(context.TODO(), &controller.TerminateRequest{Id: "100001", Identity: engineerID})
+		_, err = ctrlClient.TerminateInstance(context.TODO(), &controller.TerminateRequest{Id: "100001", Identity: testState.engineerID})
 		require.NotNil(t, err, "TerminateInstance should fail")
 		// terminate rpc server and wait
-		lis.Close()
+		testState.lis.Close()
 		wg.Wait()
-		err = tests.CleanInstances(dbc)
+		err = tests.CleanInstances(testState.pgc.Host)
 		if err != nil {
 			t.Fatal("Fail to clean instances: ", err)
 		}
@@ -153,15 +149,15 @@ func TestServer(t *testing.T) {
 	t.Run("Fails due to client mistake", func(t *testing.T) {
 		var wg sync.WaitGroup
 		wg.Add(1)
-		ctrlClient := prepareServerTest(t, &wg, logger, tests.NewAwsEC2Mock(false, false))
+		ctrlClient := prepareServerTest(t, &wg, testState.logger, tests.NewAwsEC2Mock(false, false))
 		// test cases
-		_, err = ctrlClient.TerminateInstance(context.TODO(), &controller.TerminateRequest{Id: "fake", Identity: engineerID})
+		_, err := ctrlClient.TerminateInstance(context.TODO(), &controller.TerminateRequest{Id: "fake", Identity: testState.engineerID})
 		require.NotNil(t, err, "TerminateInstance should fail")
-		_, err = ctrlClient.TerminateInstance(context.TODO(), &controller.TerminateRequest{Id: "99999999", Identity: engineerID})
+		_, err = ctrlClient.TerminateInstance(context.TODO(), &controller.TerminateRequest{Id: "99999999", Identity: testState.engineerID})
 		require.NotNil(t, err, "TerminateInstance should fail")
-		_, err = ctrlClient.LaunchInstance(context.TODO(), &controller.LaunchRequest{Name: "fake-name-4", Identity: engineerID})
+		_, err = ctrlClient.LaunchInstance(context.TODO(), &controller.LaunchRequest{Name: "fake-name-4", Identity: testState.engineerID})
 		require.Nil(t, err, "LaunchInstance should not fail")
-		_, err = ctrlClient.LaunchInstance(context.TODO(), &controller.LaunchRequest{Name: "fake-name-4", Identity: engineerID})
+		_, err = ctrlClient.LaunchInstance(context.TODO(), &controller.LaunchRequest{Name: "fake-name-4", Identity: testState.engineerID})
 		require.NotNil(t, err, "LaunchInstance should fail")
 		_, err = ctrlClient.LaunchInstance(context.TODO(), &controller.LaunchRequest{Name: "fake-name-5",
 			Identity: &controller.EngineerIdentity{Email: "fake", Secret: "fake"}})
@@ -170,9 +166,9 @@ func TestServer(t *testing.T) {
 			Identity: &controller.EngineerIdentity{Email: "fake", Secret: "fake"}})
 		require.NotNil(t, err, "ListInstance should fail")
 		// terminate rpc server and wait
-		lis.Close()
+		testState.lis.Close()
 		wg.Wait()
-		err = tests.CleanInstances(dbc)
+		err = tests.CleanInstances(testState.pgc.Host)
 		if err != nil {
 			t.Fatal("Fail to clean instances: ", err)
 		}
@@ -180,14 +176,14 @@ func TestServer(t *testing.T) {
 }
 
 func bufDialer(ctx context.Context, address string) (net.Conn, error) {
-	return lis.Dial()
+	return testState.lis.Dial()
 }
 
 func prepareServerTest(t *testing.T, wg *sync.WaitGroup, logger *zap.SugaredLogger, ec2Mock rpc.EC2Runner) controller.ControllerClient {
 	// server setup
 	shutdown := make(chan os.Signal, 1)
-	db := tests.NewDBConn(t, dbc)
-	lis = bufconn.Listen(1024)
+	db := tests.NewDBConn(t, testState.pgc.Host)
+	testState.lis = bufconn.Listen(1024)
 	s := grpc.NewServer()
 	controllerServer := rpc.NewController(db, logger.With("module", "controller"), shutdown, ec2Mock, config.EC2Config{
 		Region:  "string",
@@ -203,7 +199,7 @@ func prepareServerTest(t *testing.T, wg *sync.WaitGroup, logger *zap.SugaredLogg
 	})
 	controller.RegisterControllerServer(s, controllerServer)
 	go func() {
-		err := s.Serve(lis)
+		err := s.Serve(testState.lis)
 		if err != nil {
 			t.Log("GRPC server terminated: ", err)
 		}
@@ -215,6 +211,5 @@ func prepareServerTest(t *testing.T, wg *sync.WaitGroup, logger *zap.SugaredLogg
 		t.Fatal(err)
 	}
 	ctrlClient := controller.NewControllerClient(conn)
-
 	return ctrlClient
 }

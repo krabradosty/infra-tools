@@ -4,20 +4,15 @@ import (
 	"context"
 	"github.com/Optherium/ecs-deployer/devenv/state"
 	"github.com/Optherium/ecs-deployer/devenv/tests"
-	"github.com/Optherium/ecs-deployer/foundation/log"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 	"testing"
 )
 
 func TestInstances(t *testing.T) {
-	logger, err := log.Init(false)
-	if err != nil {
-		t.Fatal()
-	}
-	db := tests.NewDBConn(t, dbc)
-	eng := state.NewEngineers(logger, db)
-	inst := state.NewInstances(logger, db)
+	db := tests.NewDBConn(t, testState.pgc.Host)
+	eng := state.NewEngineers(testState.logger, db)
+	inst := state.NewInstances(testState.logger, db)
 	name := "kevin instance"
 	email := "kevin_instance@test.com"
 	password := "strong_1989"
@@ -63,7 +58,7 @@ func TestInstances(t *testing.T) {
 	count, err = inst.CountRunning(context.TODO(), fakeEngineerID)
 	require.Nil(t, err, "fail to count instances")
 	assert.Equal(t, 0, count, "wrong number of running instances")
-	err = tests.WipeOutDB(dbc)
+	err = tests.WipeOutDB(testState.pgc.Host)
 	if err != nil {
 		t.Fatal("Fail to wipe out db", err)
 	}
