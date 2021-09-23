@@ -31,8 +31,8 @@ infra:
       forever: true
 
 ecsStates:
-  updateTimeout: 5 # seconds
+  updateTimeout: 2 # seconds
   validation:
-    initialDelay: 2 # seconds
+    initialDelay: 1 # seconds
     minDelay: 1
     initialDelayLB: 180
