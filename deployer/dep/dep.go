@@ -148,16 +148,16 @@ func (c *ClusterDeploy) updateDeploymentVersionsConfig(ctx context.Context) erro
 
 	for _, dep := range c.ServiceDeploys {
 		if dep.GetStatus() == DeployStatusSuccess {
-			newVersion := globalConfig.Clusters[c.Name].Services[dep.GetConfigKey()].ImageTag // Name is in Upper Case here
+			newVersion := globalConfig.Ecs.Services[dep.GetConfigKey()].ImageTag // Name is in Upper Case here
 			versions[dep.GetName()] = newVersion
 		}
 	}
 
 	for _, dep := range c.ChainDeploys {
 		if dep.GetStatus() == DeployStatusSuccess {
-			newVersion := globalConfig.Clusters[c.Name].Chaincodes[dep.GetConfigKey()].Version
-			if globalConfig.Clusters[c.Name].Chaincodes[dep.GetConfigKey()].DeployTag != "" {
-				newVersion = globalConfig.Clusters[c.Name].Chaincodes[dep.GetConfigKey()].DeployTag
+			newVersion := globalConfig.Ecs.Chaincodes[dep.GetConfigKey()].Version
+			if globalConfig.Ecs.Chaincodes[dep.GetConfigKey()].DeployTag != "" {
+				newVersion = globalConfig.Ecs.Chaincodes[dep.GetConfigKey()].DeployTag
 			}
 			versions[dep.GetName()] = newVersion
 		}

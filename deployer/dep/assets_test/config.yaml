@@ -7,11 +7,12 @@ ecr:
     imageTag: "testing"
     newTag: "test6"
 
-clusters:
-  fake-cluster-1:
-    services:
-      fake-service-1:
-        imageTag: "tag1"
+ecs:
+  targets:
+    - fake-cluster-1
+  services:
+    fake-service-1:
+      imageTag: "tag1"
 
 infra:
   clusters:

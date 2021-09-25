@@ -15,19 +15,15 @@ ecr:
     imageTag: "testing"
     newTag: "test8"
 
-clusters:
-  test-logging:
-    services:
-      channel-listener:
-        imageTag: "257"
-#    chaincodes:
-#      kyc-cc:
-#        version: "1.5.2"
-#  test2:
-#    chaincodes:
-#      kyc-cc:
-#        version: "1.6.1"
-#        deployTag: "1.6.1-1" # optional, if omitted version will be used as deployTag
+ecs:
+  targets:
+    - test-logging
+  services:
+    channel-listener:
+      imageTag: "258"
+#  chaincodes:
+#    kyc-cc:
+#      version: "1.5.2"
 
 infra:
 

@@ -9,81 +9,82 @@ import (
 )
 
 type GlobalConfig struct {
-	Clusters           map[string]*ClusterConfig `yaml:"clusters"`
-	Ecr                map[string]*EcrRepoConfig `yaml:"ecr"`
-	EC2                EC2Config                 `yaml:"ec2"`
-	Infra              *InfraConfig              `yaml:"infra"`
-	ECSStates          *StatesConfig             `yaml:"ecsStates"`
-	ChainStates        *StatesConfig             `yaml:"chainStates"`
-	ConfigName         string                    `yaml:"name"`
-	Region             string                    `yaml:"region"`
-	Mode               string                    `yaml:"mode"`
-	HTTPRequestTimeout int                       `yaml:"httpRequestTimeout"`
-	ReportInterval     int                       `yaml:"reportInterval"`
+	Ecs                *EcsConfig                `mapstructure:"ecs"`
+	Ecr                map[string]*EcrRepoConfig `mapstructure:"ecr"`
+	EC2                EC2Config                 `mapstructure:"ec2"`
+	Infra              *InfraConfig              `mapstructure:"infra"`
+	ECSStates          *StatesConfig             `mapstructure:"ecsStates"`
+	ChainStates        *StatesConfig             `mapstructure:"chainStates"`
+	ConfigName         string                    `mapstructure:"name"`
+	Region             string                    `mapstructure:"region"`
+	Mode               string                    `mapstructure:"mode"`
+	HTTPRequestTimeout int                       `mapstructure:"httpRequestTimeout"`
+	ReportInterval     int                       `mapstructure:"reportInterval"`
 }
 
-type ClusterConfig struct {
-	Services   map[string]*ServiceConfig `yaml:"services"`
-	Chaincodes map[string]*ChainConfig   `yaml:"chaincodes"`
+type EcsConfig struct {
+	Services   map[string]*ServiceConfig `mapstructure:"services"`
+	Chaincodes map[string]*ChainConfig   `mapstructure:"chaincodes"`
+	Targets    []string                  ``
 }
 
 type ChainConfig struct {
-	Version   string `yaml:"version"`
-	DeployTag string `yaml:"deployTag"`
+	Version   string `mapstructure:"version"`
+	DeployTag string `mapstructure:"deployTag"`
 }
 
 type ServiceConfig struct {
-	ImageTag string `yaml:"imageTag"`
+	ImageTag string `mapstructure:"imageTag"`
 }
 type EcrRepoConfig struct {
-	ImageTag string `yaml:"imageTag"`
-	NewTag   string `yaml:"newTag"`
+	ImageTag string `mapstructure:"imageTag"`
+	NewTag   string `mapstructure:"newTag"`
 }
 type EC2Config struct {
-	Action      string   `yaml:"action"`
-	InstanceIds []string `yaml:"instanceIds"`
+	Action      string   `mapstructure:"action"`
+	InstanceIds []string `mapstructure:"instanceIds"`
 }
 
 type InfraConfig struct {
-	Clusters   map[string]*InfraClusterConfig `yaml:"clusters"`
-	Services   map[string]*InfraServiceConfig `yaml:"services"`
-	Chaincodes map[string]*InfraChainConfig   `yaml:"chaincodes"`
+	Clusters   map[string]*InfraClusterConfig `mapstructure:"clusters"`
+	Services   map[string]*InfraServiceConfig `mapstructure:"services"`
+	Chaincodes map[string]*InfraChainConfig   `mapstructure:"chaincodes"`
 }
 
 type InfraClusterConfig struct {
-	Mode               awsECSTypes.LaunchType `yaml:"mode"`
-	ServicesPrefix     string                 `yaml:"servicesPrefix"`
-	ChainPrefix        string                 `yaml:"chainPrefix"`
-	ChainConfigName    string                 `yaml:"chainConfigName"`
-	ChainCodebuildName string                 `yaml:"chainCodebuildName"`
-	Subnets            []string               `yaml:"subnets"`
-	SecurityGroups     []string               `yaml:"securityGroups"`
-	ClusterVersionsKey string                 `yaml:"clusterVersionsKey"`
+	Mode               awsECSTypes.LaunchType `mapstructure:"mode"`
+	ServicesPrefix     string                 `mapstructure:"servicesPrefix"`
+	ChainPrefix        string                 `mapstructure:"chainPrefix"`
+	ChainConfigName    string                 `mapstructure:"chainConfigName"`
+	ChainCodebuildName string                 `mapstructure:"chainCodebuildName"`
+	Subnets            []string               `mapstructure:"subnets"`
+	SecurityGroups     []string               `mapstructure:"securityGroups"`
+	ClusterVersionsKey string                 `mapstructure:"clusterVersionsKey"`
 }
 
 type InfraServiceConfig struct {
-	Name          string `yaml:"name"`
-	ContainerName string `yaml:"containerName"`
-	ImageName     string `yaml:"imageName"`
-	Migrations    bool   `yaml:"migrations"`
-	Lb            bool   `yaml:"lb"`
-	Forever       bool   `yaml:"forever"`
+	Name          string `mapstructure:"name"`
+	ContainerName string `mapstructure:"containerName"`
+	ImageName     string `mapstructure:"imageName"`
+	Migrations    bool   `mapstructure:"migrations"`
+	Lb            bool   `mapstructure:"lb"`
+	Forever       bool   `mapstructure:"forever"`
 }
 
 type InfraChainConfig struct {
-	RepoName string `yaml:"repoName"`
-	Name     string `yaml:"name"`
+	RepoName string `mapstructure:"repoName"`
+	Name     string `mapstructure:"name"`
 }
 
 type StatesConfig struct {
-	Validation    *StatesValidationConfig `yaml:"validation"`
-	UpdateTimeout int                     `yaml:"updateTimeout"`
+	Validation    *StatesValidationConfig `mapstructure:"validation"`
+	UpdateTimeout int                     `mapstructure:"updateTimeout"`
 }
 
 type StatesValidationConfig struct {
-	InitialDelay   int `yaml:"initialDelay"`
-	InitialDelayLb int `yaml:"initialDelayLb"`
-	MinDelay       int `yaml:"minDelay"`
+	InitialDelay   int `mapstructure:"initialDelay"`
+	InitialDelayLb int `mapstructure:"initialDelayLb"`
+	MinDelay       int `mapstructure:"minDelay"`
 }
 
 var globalConf *GlobalConfig
@@ -125,16 +126,24 @@ func ValidateConfigECSMode(config *GlobalConfig) error {
 		return errors.New("config_missed_infra")
 	}
 
-	for cName, cluster := range config.Clusters {
-		if config.Infra.Clusters[cName] == nil {
-			log.Errorf("No infra data for cluster: %s", cName)
+	for _, clusterName := range config.Ecs.Targets {
+		if config.Infra.Clusters[clusterName] == nil {
+			log.Errorf("No infra data for cluster: %s", clusterName)
 			return errors.New("config_missed_cluster_data")
 		}
-		for sName := range cluster.Services {
-			if config.Infra.Services[sName] == nil {
-				log.Errorf("No infra data for service: %s", sName)
-				return errors.New("config_missed_service_data")
-			}
+	}
+
+	for sName := range config.Ecs.Services {
+		if config.Infra.Services[sName] == nil {
+			log.Errorf("No infra data for service: %s", sName)
+			return errors.New("config_missed_service_data")
+		}
+	}
+
+	for ccName := range config.Ecs.Chaincodes {
+		if config.Infra.Chaincodes[ccName] == nil {
+			log.Errorf("No infra data for service: %s", ccName)
+			return errors.New("config_missed_service_data")
 		}
 	}
 	return nil

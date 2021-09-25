@@ -21,16 +21,11 @@ func NewClusterControl() *ClusterControl {
 
 func (control *ClusterControl) Start(ctx context.Context) string {
 	gConf := config.GetConfig()
-	clusterNames := make([]string, 0, len(gConf.Clusters))
-	for k := range gConf.Clusters {
-		clusterNames = append(clusterNames, k)
-	}
-
 	var wg sync.WaitGroup
-	for _, v := range clusterNames {
-		deployment, err := dep.NewClusterDeploy(ctx, v, gConf.Clusters[v].Services, gConf.Clusters[v].Chaincodes)
+	for _, clusterName := range gConf.Ecs.Targets {
+		deployment, err := dep.NewClusterDeploy(ctx, clusterName, gConf.Ecs.Services, gConf.Ecs.Chaincodes)
 		if err != nil {
-			log.Errorf("Errors occurred during initialization deployment for cluster %s. Error: %s", v, err)
+			log.Errorf("Errors occurred during initialization deployment for cluster %s. Error: %s", clusterName, err)
 			deployment.Status = dep.ClusterDeployStatusFailure
 			continue
 		}
@@ -39,7 +34,7 @@ func (control *ClusterControl) Start(ctx context.Context) string {
 			deployment.Deploy(ctx)
 			wg.Done()
 		}()
-		control.Clusters[v] = deployment
+		control.Clusters[clusterName] = deployment
 	}
 
 	reportDone := make(chan struct{})
