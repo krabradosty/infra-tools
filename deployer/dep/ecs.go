@@ -18,6 +18,7 @@ type ServiceStateContext struct {
 	ECSClient   AwsEcsClient
 	ServiceKey  string
 	ServiceName string
+	ServiceConf *config.ServiceConfig
 	Cluster     string
 }
 
@@ -41,7 +42,7 @@ type ServiceState interface {
 	SetContext(*ServiceStateContext)
 }
 
-func NewECSContext(serviceKey string, clusterName string, awsClient AwsEcsClient) *DeployContext {
+func NewECSContext(serviceKey string, serviceConf *config.ServiceConfig, clusterName string, awsClient AwsEcsClient) *DeployContext {
 	gConf := config.GetConfig()
 	var state ServiceState = &ServiceSuccessState{}
 	if gConf.Infra.Services[serviceKey].Forever {
@@ -61,6 +62,7 @@ func NewECSContext(serviceKey string, clusterName string, awsClient AwsEcsClient
 		Cluster:     clusterName,
 		ServiceKey:  serviceKey,
 		ServiceName: gConf.Infra.Services[serviceKey].Name,
+		ServiceConf: serviceConf,
 		ECSClient:   awsClient,
 	})
 	return &DeployContext{
@@ -105,7 +107,7 @@ func (s *RegisterTaskDefinitionState) UpdateState(ctx context.Context) DeploySta
 	for i, cont := range outputDescribe.TaskDefinition.ContainerDefinitions {
 		if *cont.Name == toUpdate {
 			split := strings.Split(*cont.Image, ":")
-			newImage := split[0] + ":" + globalConf.Clusters[s.context.Cluster].Services[s.context.ServiceKey].ImageTag
+			newImage := split[0] + ":" + s.context.ServiceConf.ImageTag
 			cont.Image = &newImage
 		}
 		containers[i] = cont

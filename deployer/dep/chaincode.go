@@ -14,6 +14,7 @@ import (
 type ChainStateContext struct {
 	ChainKey        string
 	ChainName       string
+	ChainConf       *config.ChainConfig
 	Cluster         string
 	CodeBuildClient *awsCodeBuild.Client
 	buildID         string
@@ -24,12 +25,13 @@ type ChainState interface {
 	SetContext(*ChainStateContext)
 }
 
-func NewChainContext(chainKey, clusterName string, cbClient *awsCodeBuild.Client) *DeployContext {
+func NewChainContext(chainKey string, chainConf *config.ChainConfig, clusterName string, cbClient *awsCodeBuild.Client) *DeployContext {
 	gConf := config.GetConfig()
 	state := &RunBuildState{Next: &WaitBuildState{Next: &ChainSuccessState{}, WaitDelay: gConf.ChainStates.Validation.InitialDelay}}
 	state.SetContext(&ChainStateContext{
 		ChainKey:        chainKey,
 		ChainName:       gConf.Infra.Chaincodes[chainKey].Name,
+		ChainConf:       chainConf,
 		Cluster:         clusterName,
 		CodeBuildClient: cbClient,
 	})
@@ -64,16 +66,16 @@ func (s *RunBuildState) UpdateState(ctx context.Context) DeployState {
 	ccVersion := "CHAINCODE_VERSION"
 	ccTag := "CHAINCODE_FABRIC_TAG"
 
-	ccTagValue := gConf.Clusters[s.context.Cluster].Chaincodes[s.context.ChainKey].Version
-	if gConf.Clusters[s.context.Cluster].Chaincodes[s.context.ChainKey].DeployTag != "" {
-		ccTagValue = gConf.Clusters[s.context.Cluster].Chaincodes[s.context.ChainKey].DeployTag
+	ccTagValue := s.context.ChainConf.Version
+	if s.context.ChainConf.DeployTag != "" {
+		ccTagValue = s.context.ChainConf.DeployTag
 	}
 	ccFullName := gConf.Infra.Clusters[s.context.Cluster].ChainPrefix + s.context.ChainName
 	envVars := []awsCodeBuildTypes.EnvironmentVariable{
 		{Type: "PLAINTEXT", Name: &ccConfigKey, Value: &gConf.Infra.Clusters[s.context.Cluster].ChainConfigName},
 		{Type: "PLAINTEXT", Name: &ccName, Value: &gConf.Infra.Chaincodes[s.context.ChainKey].RepoName},
 		{Type: "PLAINTEXT", Name: &ccFabricID, Value: &ccFullName},
-		{Type: "PLAINTEXT", Name: &ccVersion, Value: &gConf.Clusters[s.context.Cluster].Chaincodes[s.context.ChainKey].Version},
+		{Type: "PLAINTEXT", Name: &ccVersion, Value: &s.context.ChainConf.Version},
 		{Type: "PLAINTEXT", Name: &ccTag, Value: &ccTagValue},
 	}
 	out, err := s.context.CodeBuildClient.StartBuild(rCtx, &awsCodeBuild.StartBuildInput{

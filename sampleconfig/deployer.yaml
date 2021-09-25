@@ -19,7 +19,7 @@ clusters:
   test-logging:
     services:
       channel-listener:
-        imageTag: "256"
+        imageTag: "257"
 #    chaincodes:
 #      kyc-cc:
 #        version: "1.5.2"
@@ -65,7 +65,7 @@ infra:
       name: "channel-listener"
       containerName: "channel-listener"
       imageName: "channels-listener-service"
-      migrations: true
+      migrations: false
       lb: false
       forever: true
 

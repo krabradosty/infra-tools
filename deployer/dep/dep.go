@@ -3,7 +3,6 @@ package dep
 import (
 	"context"
 	"encoding/json"
-	"errors"
 	"github.com/Optherium/ecs-deployer/deployer/config"
 	"github.com/aws/aws-sdk-go-v2/aws"
 	awsConfig "github.com/aws/aws-sdk-go-v2/config"
@@ -53,7 +52,7 @@ const (
 	DeployStatusFailure    DeployStatus = "Failure"
 )
 
-func NewClusterDeploy(ctx context.Context, name string) (*ClusterDeploy, error) {
+func NewClusterDeploy(ctx context.Context, name string, services map[string]*config.ServiceConfig, chaincodes map[string]*config.ChainConfig) (*ClusterDeploy, error) {
 	clDepl := &ClusterDeploy{
 		Name:           name,
 		ServiceDeploys: make(map[string]*DeployContext),
@@ -79,16 +78,12 @@ func NewClusterDeploy(ctx context.Context, name string) (*ClusterDeploy, error) 
 		options.Region = conf.Region
 		// Note: standard retry is configured by default
 	})
-	clusterData, ok := conf.Clusters[name]
-	if !ok {
-		return nil, errors.New("no_cluster")
-	}
 
-	for srvName := range clusterData.Services {
-		clDepl.ServiceDeploys[srvName] = NewECSContext(srvName, name, ecsClient)
+	for srvName, srvConf := range services {
+		clDepl.ServiceDeploys[srvName] = NewECSContext(srvName, srvConf, name, ecsClient)
 	}
-	for chainName := range clusterData.Chaincodes {
-		clDepl.ChainDeploys[chainName] = NewChainContext(chainName, name, codeBuildClient)
+	for chainName, ccConf := range chaincodes {
+		clDepl.ChainDeploys[chainName] = NewChainContext(chainName, ccConf, name, codeBuildClient)
 	}
 
 	return clDepl, nil
