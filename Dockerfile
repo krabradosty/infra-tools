@@ -23,7 +23,6 @@ RUN adduser \
 
 WORKDIR /src
 COPY --from=builder /src/bin/ ./
-COPY sampleconfig/config.yaml ./
 USER appuser:appuser
 
 CMD ["./app"]
