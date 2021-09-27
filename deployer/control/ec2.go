@@ -8,11 +8,11 @@ import (
 	"sync"
 )
 
-// Allows to start update of EC2 instances state
+// Allows to start update of EC2 instances statuses
 type EC2Control struct {
 	mutex     sync.RWMutex
 	instances map[string]*EC2Info
-	registry  *ec2.Registry
+	registry  *ec2.EC2
 }
 
 type EC2Info struct {
@@ -51,7 +51,7 @@ func (c *EC2Control) Start(ctx context.Context) string {
 			c.instances[id] = &EC2Info{Status: EC2InfoStatusInProgress}
 			c.mutex.Unlock()
 
-			err := c.registry.UpdateInstanceState(ctx, id, gConf.EC2.Action)
+			err := c.registry.UpdateInstanceStatus(ctx, id, gConf.EC2.Action)
 			c.mutex.Lock()
 			if err != nil {
 				log.Errorf("error occurred during updating ec2 instance %s state: %s.", id, err)

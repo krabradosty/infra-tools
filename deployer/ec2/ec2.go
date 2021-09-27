@@ -10,12 +10,12 @@ import (
 	"time"
 )
 
-// It allows to change the EC2 states
-type Registry struct {
+// It allows to change the EC2 status (running, stopped, terminated)
+type EC2 struct {
 	awsClient *awsEC2.Client
 }
 
-func NewRegistry(ctx context.Context) (*Registry, error) {
+func NewRegistry(ctx context.Context) (*EC2, error) {
 	gConf := config.GetConfig()
 
 	rCtx, cancel := context.WithTimeout(ctx, time.Duration(gConf.HTTPRequestTimeout)*time.Second)
@@ -28,17 +28,17 @@ func NewRegistry(ctx context.Context) (*Registry, error) {
 		options.Region = gConf.Region
 		// Note: standard retry is configured by default
 	})
-	return &Registry{awsClient: client}, nil
+	return &EC2{awsClient: client}, nil
 }
 
-func (r *Registry) UpdateInstanceState(ctx context.Context, id, action string) error {
+func (e *EC2) UpdateInstanceStatus(ctx context.Context, id, action string) error {
 	gConf := config.GetConfig()
 	rCtx, cancel := context.WithTimeout(ctx, time.Duration(gConf.HTTPRequestTimeout)*time.Second)
 	defer cancel()
 
 	switch action {
 	case "start":
-		output, err := r.awsClient.StartInstances(rCtx, &awsEC2.StartInstancesInput{
+		output, err := e.awsClient.StartInstances(rCtx, &awsEC2.StartInstancesInput{
 			InstanceIds: []string{id},
 		})
 		if err != nil {
@@ -49,7 +49,7 @@ func (r *Registry) UpdateInstanceState(ctx context.Context, id, action string) e
 		}
 
 	case "stop":
-		output, err := r.awsClient.StopInstances(rCtx, &awsEC2.StopInstancesInput{
+		output, err := e.awsClient.StopInstances(rCtx, &awsEC2.StopInstancesInput{
 			InstanceIds: []string{id},
 		})
 		if err != nil {
