@@ -8,6 +8,7 @@ import (
 	"sync"
 )
 
+// Allows to start update of EC2 instances state
 type EC2Control struct {
 	mutex     sync.RWMutex
 	instances map[string]*EC2Info

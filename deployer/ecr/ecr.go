@@ -9,6 +9,7 @@ import (
 	"time"
 )
 
+// It allows to tag image in ECR
 type Registry struct {
 	awsClient *awsECR.Client
 }

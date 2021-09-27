@@ -10,6 +10,7 @@ import (
 	"time"
 )
 
+// It allows to change the EC2 states
 type Registry struct {
 	awsClient *awsEC2.Client
 }

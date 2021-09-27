@@ -13,6 +13,7 @@ import (
 	"time"
 )
 
+// Deployment data of microservice
 type ServiceStateContext struct {
 	Details     ServiceStateDetails
 	ECSClient   AwsEcsClient
@@ -28,6 +29,7 @@ type ServiceStateDetails struct {
 	InitialServiceUpdate time.Time
 }
 
+// Required for tests
 type AwsEcsClient interface {
 	RegisterTaskDefinition(context.Context, *awsECS.RegisterTaskDefinitionInput, ...func(*awsECS.Options)) (*awsECS.RegisterTaskDefinitionOutput, error)
 	DescribeTaskDefinition(context.Context, *awsECS.DescribeTaskDefinitionInput, ...func(*awsECS.Options)) (*awsECS.DescribeTaskDefinitionOutput, error)
@@ -37,11 +39,13 @@ type AwsEcsClient interface {
 	DescribeServices(context.Context, *awsECS.DescribeServicesInput, ...func(*awsECS.Options)) (*awsECS.DescribeServicesOutput, error)
 }
 
+// Represents microservice state
 type ServiceState interface {
 	DeployState
 	SetContext(*ServiceStateContext)
 }
 
+// Builds a chain of states required to be executed for ms deployment
 func NewECSContext(serviceKey string, serviceConf *config.ServiceConfig, clusterName string, awsClient AwsEcsClient) *DeployContext {
 	gConf := config.GetConfig()
 	var state ServiceState = &ServiceSuccessState{}

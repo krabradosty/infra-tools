@@ -8,6 +8,7 @@ import (
 	"sync"
 )
 
+// Allows to start tagging images in ECR
 type RegistryControl struct {
 	mutex    sync.RWMutex
 	repos    map[string]*RepoInfo

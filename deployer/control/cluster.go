@@ -9,6 +9,7 @@ import (
 	"time"
 )
 
+// Allows to start a deployment of microservices and chaincodes for clusters
 type ClusterControl struct {
 	Clusters map[string]*dep.ClusterDeploy
 }

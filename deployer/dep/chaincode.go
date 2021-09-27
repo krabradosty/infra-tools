@@ -11,6 +11,7 @@ import (
 	"time"
 )
 
+// Deployment data of chaincode
 type ChainStateContext struct {
 	ChainKey        string
 	ChainName       string
@@ -25,6 +26,7 @@ type ChainState interface {
 	SetContext(*ChainStateContext)
 }
 
+// Builds a chain of states required to be executed for chaincode deployment
 func NewChainContext(chainKey string, chainConf *config.ChainConfig, clusterName string, cbClient *awsCodeBuild.Client) *DeployContext {
 	gConf := config.GetConfig()
 	state := &RunBuildState{Next: &WaitBuildState{Next: &ChainSuccessState{}, WaitDelay: gConf.ChainStates.Validation.InitialDelay}}
@@ -44,6 +46,7 @@ func NewChainContext(chainKey string, chainConf *config.ChainConfig, clusterName
 	}
 }
 
+// Represents chaincode state
 type RunBuildState struct {
 	context *ChainStateContext
 	Next    ChainState

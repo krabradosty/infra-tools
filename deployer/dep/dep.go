@@ -14,6 +14,7 @@ import (
 	"time"
 )
 
+// It allows to perform microservices' and chaincodes' deployments for one ECS clusters
 type ClusterDeploy struct {
 	Name           string
 	ServiceDeploys map[string]*DeployContext
@@ -22,6 +23,7 @@ type ClusterDeploy struct {
 	awsConf        *aws.Config
 }
 
+// Stores the current state of one deployment unit
 type DeployContext struct {
 	Name      string
 	ConfigKey string
@@ -30,6 +32,7 @@ type DeployContext struct {
 	Status    DeployStatus
 }
 
+// Represents deployment state of one unit. It's used to move from one state to another in "state chain"
 type DeployState interface {
 	UpdateState(context.Context) DeployState
 }
