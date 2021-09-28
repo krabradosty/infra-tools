@@ -4,7 +4,6 @@ import (
 	"context"
 	"github.com/Optherium/ecs-deployer/deployer/config"
 	"github.com/Optherium/ecs-deployer/deployer/dep"
-	"github.com/Optherium/ecs-deployer/foundation/telegram"
 	log "github.com/sirupsen/logrus"
 	"sync"
 	"time"
@@ -56,7 +55,7 @@ func (control *ClusterControl) Start(ctx context.Context) string {
 
 	wg.Wait()
 	close(reportDone)
-	telegram.Report(control)
+	control.MakeTelegramReport()
 	return control.BuildReport()
 }
 
