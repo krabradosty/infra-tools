@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"github.com/Optherium/ecs-deployer/deployer/config"
 	"net/http"
+	"time"
 )
 
 type Bot struct {
@@ -32,11 +33,18 @@ func (bot Bot) postRequest(method string, body map[string]interface{}) error {
 	return nil
 }
 
-func (bot Bot) SendMessage(chatID int, message string) error {
-	body := map[string]interface{}{
-		"chat_id":    chatID,
-		"text":       message,
-		"parse_mode": "markdown", // support for *bold* text
+func (bot Bot) SendMessage(chatID int, text string) error {
+	for message := range Wrap(text, 4000) {
+		body := map[string]interface{}{
+			"chat_id":    chatID,
+			"text":       message,
+			"parse_mode": "markdown", // support for *bold* text
+		}
+		err := bot.postRequest("sendMessage", body)
+		if err != nil {
+			return err
+		}
+		time.Sleep(time.Second) // https://core.telegram.org/bots/faq#my-bot-is-hitting-limits-how-do-i-avoid-this
 	}
-	return bot.postRequest("sendMessage", body)
+	return nil
 }
