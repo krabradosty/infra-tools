@@ -75,7 +75,7 @@ func internalBuildReport(control *control.ClusterControl) string {
 		}
 		for _, chain := range cluster.ChainDeploys {
 			if chain.GetStatus() == dep.DeployStatusFailure {
-				report = append(report, fmt.Sprintf("*FAILEDU*: cluster: %s, chain: %s", cName, chain.GetName()))
+				report = append(report, fmt.Sprintf("*FAILED*: cluster: %s, chain: %s", cName, chain.GetName()))
 			}
 		}
 	}
@@ -92,6 +92,6 @@ func Report(control *control.ClusterControl) {
 	bot := Bot{Config: cnf.TelegramConfig}
 	err := bot.sendMessage(bot.Config.ChatID, internalBuildReport(control))
 	if err != nil {
-		log.Infof("Failed to send Telegram Report:\n%v\n", err)
+		log.Errorf("Failed to send Telegram Report:\n%v\n", err)
 	}
 }
