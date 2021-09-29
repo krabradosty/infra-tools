@@ -84,15 +84,15 @@ func (control *ClusterControl) internalBuildTelegramReport() string {
 
 	if len(cnf.Ecs.Services) > 0 {
 		serviceNames := make([]string, 0, len(cnf.Ecs.Services))
-		for service := range cnf.Ecs.Services {
-			serviceNames = append(serviceNames, service)
+		for serviceName, service := range cnf.Ecs.Services {
+			serviceNames = append(serviceNames, fmt.Sprintf("%s:%s", serviceName, service.ImageTag))
 		}
 		report += "Services: " + strings.Join(serviceNames, ", ") + "\n"
 	}
 	if len(cnf.Ecs.Chaincodes) > 0 {
 		chainNames := make([]string, 0, len(cnf.Ecs.Chaincodes))
-		for chain := range cnf.Ecs.Chaincodes {
-			chainNames = append(chainNames, chain)
+		for chainName, chain := range cnf.Ecs.Chaincodes {
+			chainNames = append(chainNames, fmt.Sprintf("%s:%s", chainName, chain.Version))
 		}
 		report += "Chains: " + strings.Join(chainNames, ", ") + "\n"
 	}
