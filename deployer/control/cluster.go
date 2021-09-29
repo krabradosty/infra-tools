@@ -132,8 +132,5 @@ func (control *ClusterControl) MakeTelegramReport() {
 		return
 	}
 	bot := telegram.Bot{Config: cnf.TelegramConfig}
-	err := bot.SendMessage(bot.Config.ChatID, control.internalBuildTelegramReport())
-	if err != nil {
-		log.Errorf("Failed to send Telegram Report:\n\t%v\n\n", err)
-	}
+	bot.SendMessage(bot.Config.ChatID, control.internalBuildTelegramReport())
 }

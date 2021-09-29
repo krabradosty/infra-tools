@@ -97,6 +97,30 @@ func TestHardWrap(t *testing.T) {
 				[]rune("мвола"),
 			},
 		},
+		{
+			name:        "EmptyString",
+			inputRunes:  []rune(""),
+			chunkLength: 42,
+			expected: [][]rune{
+				[]rune(""),
+			},
+		},
+		{
+			name:        "ZeroChunks",
+			inputRunes:  []rune("test"),
+			chunkLength: 0,
+			expected: [][]rune{
+				[]rune("test"),
+			},
+		},
+		{
+			name:        "NegativeChunks",
+			inputRunes:  []rune("test"),
+			chunkLength: -15,
+			expected: [][]rune{
+				[]rune("test"),
+			},
+		},
 	}
 
 	for _, c := range cases {
@@ -173,11 +197,35 @@ func TestWrapString(t *testing.T) {
 			expected: []string{
 				"тестовый",
 				"ввод",
-				"длиной",
-				"в\n33",
+				"длиной\nв",
+				"33",
 				"символа",
 				"иещеодно",
 				"слово",
+			},
+		},
+		{
+			name:        "EmptyString",
+			inputString: "",
+			chunkLength: 10,
+			expected: []string{
+				"",
+			},
+		},
+		{
+			name:        "ZeroChunks",
+			inputString: "test\nsplit",
+			chunkLength: 0,
+			expected: []string{
+				"test\nsplit",
+			},
+		},
+		{
+			name:        "NegativeChunks",
+			inputString: "test\nsplit",
+			chunkLength: -15,
+			expected: []string{
+				"test\nsplit",
 			},
 		},
 	}
@@ -197,18 +245,6 @@ func runeSlicesOfSlicesEqual(a, b [][]rune) bool {
 	}
 	for i, v := range a {
 		if !runeSlicesEqual(v, b[i]) {
-			return false
-		}
-	}
-	return true
-}
-
-func runeSlicesEqual(a, b []rune) bool {
-	if len(a) != len(b) {
-		return false
-	}
-	for i, v := range a {
-		if v != b[i] {
 			return false
 		}
 	}

@@ -41,8 +41,23 @@ func trimSuffix(runes []rune, suffix rune) []rune {
 	return runes
 }
 
+func runeSlicesEqual(a, b []rune) bool {
+	if len(a) != len(b) {
+		return false
+	}
+	for i, v := range a {
+		if v != b[i] {
+			return false
+		}
+	}
+	return true
+}
+
 // hardWrap simple function segmenting []rune into [][]rune where each []rune is of size chunkLen or less
 func hardWrap(runes []rune, chunkLen int) [][]rune {
+	if runeSlicesEqual(runes, []rune("")) || chunkLen <= 0 {
+		return [][]rune{runes}
+	}
 	segments := int(math.Ceil(float64(len(runes)) / float64(chunkLen)))
 	res := make([][]rune, 0, segments)
 	for x := 0; x < segments; x++ {
@@ -53,6 +68,9 @@ func hardWrap(runes []rune, chunkLen int) [][]rune {
 
 // wrap function trying to wrap []rune into chunks (with max size of chunkLen) by splitting them by newlines where possible (otherwise resorting to hardWrap)
 func wrap(runes []rune, chunkLen int) [][]rune {
+	if runeSlicesEqual(runes, []rune("")) || chunkLen <= 0 {
+		return [][]rune{runes}
+	}
 	res := make([][]rune, 0)
 	var current []rune
 	lines := convertStringSlice(strings.Split(string(runes), "\n"))
@@ -60,8 +78,8 @@ func wrap(runes []rune, chunkLen int) [][]rune {
 		switch {
 		case len(line) >= chunkLen:
 			{
-				if len(current) > 0 {
-					res = append(res, trimSuffix(current, '\n'))
+				if trimmed := trimSuffix(current, '\n'); len(trimmed) > 0 { // Avoid empty messages in-between
+					res = append(res, trimmed)
 				}
 				wrapped := hardWrap(line, chunkLen)
 				for _, chunk := range wrapped[:len(wrapped)-1] {
@@ -69,7 +87,7 @@ func wrap(runes []rune, chunkLen int) [][]rune {
 				}
 				current = append(wrapped[len(wrapped)-1], '\n')
 			}
-		case len(current)+len(line) >= chunkLen:
+		case len(current)+len(line) > chunkLen: // Because last added \n is trimmed
 			{
 				res = append(res, trimSuffix(current, '\n')) // trim last \n from message
 				current = append(line, '\n')
@@ -80,7 +98,9 @@ func wrap(runes []rune, chunkLen int) [][]rune {
 			}
 		}
 	}
-	res = append(res, trimSuffix(current, '\n'))
+	if trimmed := trimSuffix(current, '\n'); len(trimmed) > 0 { // Avoid empty messages at the end
+		res = append(res, trimmed)
+	}
 	return res
 }
 

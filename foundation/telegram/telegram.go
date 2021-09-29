@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"github.com/Optherium/ecs-deployer/deployer/config"
+	log "github.com/sirupsen/logrus"
 	"net/http"
 	"time"
 )
@@ -33,18 +34,23 @@ func (bot Bot) postRequest(method string, body map[string]interface{}) error {
 	return nil
 }
 
-func (bot Bot) SendMessage(chatID int, text string) error {
-	for _, message := range WrapString(text, 4000) {
-		body := map[string]interface{}{
-			"chat_id":    chatID,
-			"text":       message,
-			"parse_mode": "markdown", // support for *bold* text
-		}
-		err := bot.postRequest("sendMessage", body)
-		if err != nil {
-			return err
-		}
+func (bot Bot) sendSegment(chatID int, text string) {
+	body := map[string]interface{}{
+		"chat_id":    chatID,
+		"text":       text,
+		"parse_mode": "markdown", // support for *bold* text
+	}
+	err := bot.postRequest("sendMessage", body)
+	if err != nil {
+		log.Errorf("Error occured while sending telegram message: %v\n", err)
+	}
+}
+
+func (bot Bot) SendMessage(chatID int, text string) {
+	wrapped := WrapString(text, 4000)
+	for _, message := range wrapped[:len(wrapped)-1] {
+		bot.sendSegment(chatID, message)
 		time.Sleep(time.Second) // https://core.telegram.org/bots/faq#my-bot-is-hitting-limits-how-do-i-avoid-this
 	}
-	return nil
+	bot.sendSegment(chatID, wrapped[len(wrapped)-1]) // To not sleep after the last message
 }
