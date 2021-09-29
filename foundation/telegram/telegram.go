@@ -34,7 +34,7 @@ func (bot Bot) postRequest(method string, body map[string]interface{}) error {
 }
 
 func (bot Bot) SendMessage(chatID int, text string) error {
-	for _, message := range Wrap(text, 4000) {
+	for _, message := range WrapString(text, 4000) {
 		body := map[string]interface{}{
 			"chat_id":    chatID,
 			"text":       message,
