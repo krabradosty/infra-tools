@@ -5,24 +5,41 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"github.com/Optherium/ecs-deployer/deployer/config"
 	"github.com/Optherium/ecs-deployer/foundation/textwrap"
-	log "github.com/sirupsen/logrus"
+	"golang.org/x/sync/errgroup"
 	"net/http"
+	"sync"
 	"time"
 )
 
-type Bot struct {
-	Config *config.TelegramConfig
+type tickerMap struct {
+	sync.Mutex
+	M map[int]*time.Ticker // https://core.telegram.org/bots/faq#my-bot-is-hitting-limits-how-do-i-avoid-this
 }
 
-func (bot Bot) postRequest(method string, body map[string]interface{}) error {
+type Bot struct {
+	Token   string
+	Tickers *tickerMap
+}
+
+// NewBot - preferred way to create Bot, as it automatically creates a map (creating Bot directly without setting Tickers will result in panic)
+func NewBot(token string) Bot {
+	return Bot{
+		Token: token,
+		Tickers: &tickerMap{
+			Mutex: sync.Mutex{},
+			M:     make(map[int]*time.Ticker),
+		},
+	}
+}
+
+func (b Bot) postRequest(method string, body map[string]interface{}) error {
 	jsonBody, err := json.Marshal(body)
 	if err != nil {
 		return err
 	}
 	post, err := http.Post(
-		fmt.Sprintf("https://api.telegram.org/bot%s/%s", bot.Config.Token, method),
+		fmt.Sprintf("https://api.telegram.org/bot%s/%s", b.Token, method),
 		"application/json",
 		bytes.NewBuffer(jsonBody),
 	)
@@ -35,23 +52,41 @@ func (bot Bot) postRequest(method string, body map[string]interface{}) error {
 	return nil
 }
 
-func (bot Bot) sendSegment(chatID int, text string) {
+func (b Bot) sendFromChannel(chatID int, toSend chan string) error {
+	var skipTick bool // in case it is the first message for chatID
+	b.Tickers.Lock()
+	ticker := b.Tickers.M[chatID]
+	if ticker == nil {
+		b.Tickers.M[chatID] = time.NewTicker(time.Second)
+		skipTick = true
+	}
+	b.Tickers.Unlock()
 	body := map[string]interface{}{
 		"chat_id":    chatID,
-		"text":       text,
+		"text":       <-toSend,
 		"parse_mode": "markdown", // support for *bold* text
 	}
-	err := bot.postRequest("sendMessage", body)
-	if err != nil {
-		log.Errorf("Error occured while sending telegram message: %v\n", err)
+	if !skipTick {
+		b.Tickers.Lock()
+		<-b.Tickers.M[chatID].C
+		b.Tickers.Unlock()
 	}
+	return b.postRequest("sendMessage", body)
 }
 
-func (bot Bot) SendMessage(chatID int, text string) {
+// SendMessage method to send messages to certain chat ID. Messages are automatically broken into pieces of 4000 characters maximum
+// This method is synchronous and can take an unspecified amount of time based on how many messages you are trying to send to certain channel at the time
+// This method is safe to call as a goroutine
+// If several SendMessage methods are called simultaneously, the order in which messages will be sent is unspecified
+func (b Bot) SendMessage(chatID int, text string) error {
+	g := new(errgroup.Group)
 	wrapped := textwrap.WrapString(text, 4000)
-	for _, message := range wrapped[:len(wrapped)-1] {
-		bot.sendSegment(chatID, message)
-		time.Sleep(time.Second) // https://core.telegram.org/bots/faq#my-bot-is-hitting-limits-how-do-i-avoid-this
+	messages := make(chan string, len(wrapped)) // to make sure messages are sent in order
+	for _, message := range wrapped {
+		messages <- message
+		g.Go(func() error {
+			return b.sendFromChannel(chatID, messages)
+		})
 	}
-	bot.sendSegment(chatID, wrapped[len(wrapped)-1]) // To not sleep after the last message
+	return g.Wait()
 }

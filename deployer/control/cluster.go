@@ -100,7 +100,6 @@ func (control *ClusterControl) internalBuildTelegramReport() string {
 
 	for cName, cluster := range control.Clusters {
 		failed := make(map[string][]string)
-		log.Infof("\n\nStuff: %v\n\n", failed)
 		for _, service := range cluster.ServiceDeploys {
 			if service.GetStatus() == dep.DeployStatusFailure {
 				failed["services"] = append(failed["services"], service.GetName())
@@ -131,6 +130,9 @@ func (control *ClusterControl) MakeTelegramReport() {
 		log.Infoln("Telegram notifications disabled, skipping")
 		return
 	}
-	bot := telegram.Bot{Config: cnf.TelegramConfig}
-	bot.SendMessage(bot.Config.ChatID, control.internalBuildTelegramReport())
+	bot := telegram.NewBot(cnf.TelegramConfig.Token)
+	err := bot.SendMessage(cnf.TelegramConfig.ChatID, control.internalBuildTelegramReport())
+	if err != nil {
+		log.Errorf("Error while sending telegram report: %v", err)
+	}
 }
