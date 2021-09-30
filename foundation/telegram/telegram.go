@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"github.com/Optherium/ecs-deployer/foundation/textwrap"
 	"golang.org/x/sync/errgroup"
+	"io"
 	"net/http"
 	"sync"
 	"time"
@@ -14,22 +15,27 @@ import (
 
 type tickerMap struct {
 	sync.Mutex
-	M map[int]*time.Ticker // https://core.telegram.org/bots/faq#my-bot-is-hitting-limits-how-do-i-avoid-this
+	M            map[int]*time.Ticker // https://core.telegram.org/bots/faq#my-bot-is-hitting-limits-how-do-i-avoid-this
+	defaultDelay time.Duration
 }
 
 type Bot struct {
-	Token   string
-	Tickers *tickerMap
+	Token    string
+	Tickers  *tickerMap
+	postFunc func(url, contentType string, body io.Reader) (*http.Response, error)
 }
 
-// NewBot - preferred way to create Bot, as it automatically creates a map (creating Bot directly without setting Tickers will result in panic)
+// NewBot - preferred way to create Bot, as it automatically sets a ticker map and post function
+// Сreating Bot directly without setting Tickers will result in panic
 func NewBot(token string) Bot {
 	return Bot{
 		Token: token,
 		Tickers: &tickerMap{
-			Mutex: sync.Mutex{},
-			M:     make(map[int]*time.Ticker),
+			Mutex:        sync.Mutex{},
+			M:            make(map[int]*time.Ticker),
+			defaultDelay: time.Second,
 		},
+		postFunc: http.Post,
 	}
 }
 
@@ -38,7 +44,7 @@ func (b Bot) postRequest(method string, body map[string]interface{}) error {
 	if err != nil {
 		return err
 	}
-	post, err := http.Post(
+	post, err := b.postFunc(
 		fmt.Sprintf("https://api.telegram.org/bot%s/%s", b.Token, method),
 		"application/json",
 		bytes.NewBuffer(jsonBody),
@@ -57,7 +63,7 @@ func (b Bot) sendFromChannel(chatID int, toSend chan string) error {
 	b.Tickers.Lock()
 	ticker := b.Tickers.M[chatID]
 	if ticker == nil {
-		b.Tickers.M[chatID] = time.NewTicker(time.Second)
+		b.Tickers.M[chatID] = time.NewTicker(b.Tickers.defaultDelay)
 		skipTick = true
 	}
 	b.Tickers.Unlock()
