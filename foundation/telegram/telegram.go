@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"github.com/Optherium/ecs-deployer/deployer/config"
+	"github.com/Optherium/ecs-deployer/foundation/textwrap"
 	log "github.com/sirupsen/logrus"
 	"net/http"
 	"time"
@@ -47,7 +48,7 @@ func (bot Bot) sendSegment(chatID int, text string) {
 }
 
 func (bot Bot) SendMessage(chatID int, text string) {
-	wrapped := WrapString(text, 4000)
+	wrapped := textwrap.WrapString(text, 4000)
 	for _, message := range wrapped[:len(wrapped)-1] {
 		bot.sendSegment(chatID, message)
 		time.Sleep(time.Second) // https://core.telegram.org/bots/faq#my-bot-is-hitting-limits-how-do-i-avoid-this
