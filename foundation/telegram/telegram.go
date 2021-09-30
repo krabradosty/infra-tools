@@ -13,15 +13,15 @@ import (
 	"time"
 )
 
-type tickerMap struct {
+type TickerMap struct {
 	sync.Mutex
 	M            map[int]*time.Ticker // https://core.telegram.org/bots/faq#my-bot-is-hitting-limits-how-do-i-avoid-this
-	defaultDelay time.Duration
+	DefaultDelay time.Duration
 }
 
 type Bot struct {
 	Token    string
-	Tickers  *tickerMap
+	Tickers  *TickerMap
 	postFunc func(url, contentType string, body io.Reader) (*http.Response, error)
 }
 
@@ -30,10 +30,10 @@ type Bot struct {
 func NewBot(token string) Bot {
 	return Bot{
 		Token: token,
-		Tickers: &tickerMap{
+		Tickers: &TickerMap{
 			Mutex:        sync.Mutex{},
 			M:            make(map[int]*time.Ticker),
-			defaultDelay: time.Second,
+			DefaultDelay: time.Second,
 		},
 		postFunc: http.Post,
 	}
@@ -63,7 +63,7 @@ func (b Bot) sendFromChannel(chatID int, toSend chan string) error {
 	b.Tickers.Lock()
 	ticker := b.Tickers.M[chatID]
 	if ticker == nil {
-		b.Tickers.M[chatID] = time.NewTicker(b.Tickers.defaultDelay)
+		b.Tickers.M[chatID] = time.NewTicker(b.Tickers.DefaultDelay)
 		skipTick = true
 	}
 	b.Tickers.Unlock()

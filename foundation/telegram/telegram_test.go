@@ -23,7 +23,7 @@ type messageData struct {
 
 func FakeBot() Bot {
 	bot := NewBot("")
-	bot.Tickers.defaultDelay = (GLOBALDELAY + 5) * time.Millisecond // GLOBALDELAY + 5 instead of GLOBALDELAY to account for the delay between resetting timer and resetting ratelimit
+	bot.Tickers.DefaultDelay = (GLOBALDELAY + 5) * time.Millisecond // GLOBALDELAY + 5 instead of GLOBALDELAY to account for the delay between resetting timer and resetting ratelimit
 	bot.postFunc = fakePostMessage
 	return bot
 }
