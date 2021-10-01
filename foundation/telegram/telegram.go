@@ -12,6 +12,7 @@ import (
 	"errors"
 	"fmt"
 	"github.com/Optherium/ecs-deployer/foundation/textwrap"
+	"github.com/hashicorp/go-multierror"
 	"io"
 	"net/http"
 	"sync"
@@ -93,20 +94,13 @@ func (b Bot) sendSegment(chatID int, segment string) error {
 // This method is safe to call as a goroutine provided only one instance of Bot is calling all of them
 // If several SendMessage methods are called simultaneously, the order in which messages will be sent is unspecified
 func (b Bot) SendMessage(chatID int, text string) error {
+	var errs error
 	wrapped := textwrap.WrapString(text, 4000)
-	errs := make([]error, 0, len(wrapped))
 	for _, message := range wrapped {
 		err := b.sendSegment(chatID, message)
 		if err != nil {
-			errs = append(errs, err)
+			errs = multierror.Append(errs, err)
 		}
 	}
-	if len(errs) == 0 {
-		return nil
-	}
-	var res string
-	for _, err := range errs {
-		res += fmt.Sprintf("Error while sending telegram message: %v\n", err)
-	}
-	return errors.New(res)
+	return errs
 }
