@@ -82,9 +82,7 @@ func (b Bot) sendSegment(chatID int, segment string) error {
 		"parse_mode": "markdown", // support for *bold* text
 	}
 	if !skipTick {
-		b.Tickers.Lock()
-		<-b.Tickers.M[chatID].C
-		b.Tickers.Unlock()
+		<-ticker.C
 	}
 	return b.postRequest("sendMessage", body)
 }
