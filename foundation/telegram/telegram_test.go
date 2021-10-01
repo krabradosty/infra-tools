@@ -60,6 +60,7 @@ func fakePostMessage(_, _ string, body io.Reader) (*http.Response, error) {
 	RATELIMIT.M[data.ChatID] = time.After(GLOBALDELAY * time.Millisecond)
 	return &http.Response{
 		StatusCode: 200,
+		Body:       http.NoBody,
 	}, nil
 }
 

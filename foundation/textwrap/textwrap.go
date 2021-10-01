@@ -82,9 +82,7 @@ func wrap(runes []rune, chunkLen int) [][]rune {
 					res = append(res, trimmed)
 				}
 				wrapped := hardWrap(line, chunkLen)
-				for _, chunk := range wrapped[:len(wrapped)-1] {
-					res = append(res, chunk)
-				}
+				res = append(res, wrapped[:len(wrapped)-1]...)
 				current = append(wrapped[len(wrapped)-1], '\n')
 			}
 		case len(current)+len(line) > chunkLen: // Because last added \n is trimmed

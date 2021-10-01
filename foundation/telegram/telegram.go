@@ -56,6 +56,7 @@ func (b Bot) postRequest(method string, body map[string]interface{}) error {
 		"application/json",
 		bytes.NewBuffer(jsonBody),
 	)
+	_ = post.Body.Close()
 	if err != nil {
 		return err
 	}

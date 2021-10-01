@@ -42,6 +42,7 @@ func TestMin(t *testing.T) {
 	}
 
 	for _, c := range cases {
+		c := c
 		t.Run(c.name, func(t *testing.T) {
 			if res := min(c.arg1, c.arg2); res != c.expected {
 				t.Errorf("Expected %v = min(%v, %v), got %v\n", c.expected, c.arg1, c.arg2, res)
@@ -124,6 +125,7 @@ func TestHardWrap(t *testing.T) {
 	}
 
 	for _, c := range cases {
+		c := c
 		t.Run(c.name, func(t *testing.T) {
 			if res := hardWrap(c.inputRunes, c.chunkLength); !runeSlicesOfSlicesEqual(res, c.expected) {
 				t.Errorf("Input runes: %q\nChunk length: %d\nExpected %v, got %v", c.inputRunes, c.chunkLength, c.expected, res)
@@ -231,6 +233,7 @@ func TestWrapString(t *testing.T) {
 	}
 
 	for _, c := range cases {
+		c := c
 		t.Run(c.name, func(t *testing.T) {
 			if res := WrapString(c.inputString, c.chunkLength); !stringSlicesEqual(res, c.expected) {
 				t.Errorf("Input string: %q\nChunk length: %d\nExpected %v, got %v", c.inputString, c.chunkLength, c.expected, res)
