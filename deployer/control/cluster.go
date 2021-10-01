@@ -110,7 +110,7 @@ func (control *ClusterControl) internalBuildTelegramReport() string {
 				failed["chains"] = append(failed["chains"], chain.GetName())
 			}
 		}
-		if len(failed) > 0 {
+		if len(failed) > 0 || cluster.Status == dep.ClusterDeployStatusFailure {
 			report += fmt.Sprintf("*CLUSTER FAILED*: %s\n", cName)
 			for k, v := range failed {
 				if len(v) > 0 {
