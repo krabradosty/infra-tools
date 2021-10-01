@@ -1,3 +1,9 @@
+// Package telegram provides simple interface to send messages to telegram chats
+// Preferred way to create bots is using NewBot constructor instead of Bot struct directly
+// SendMessage is concurrency-friendly and can be used as goroutine without any issues, but
+// There should only be one instance of Bot per token created at time in program
+// This is very important as every Bot holds its own rate limiter and running several Bot instances
+// with one token will lead to exceeding rate limit and unexpected results
 package telegram
 
 import (
@@ -6,7 +12,6 @@ import (
 	"errors"
 	"fmt"
 	"github.com/Optherium/ecs-deployer/foundation/textwrap"
-	"golang.org/x/sync/errgroup"
 	"io"
 	"net/http"
 	"sync"
@@ -19,6 +24,8 @@ type TickerMap struct {
 	DefaultDelay time.Duration
 }
 
+// Bot struct should only be used for higher customization level and only in case you know exactly what you are doing
+// package does not provide separate error handling for cases when Bot was created directly and incorrectly
 type Bot struct {
 	Token    string
 	Tickers  *TickerMap
@@ -58,7 +65,7 @@ func (b Bot) postRequest(method string, body map[string]interface{}) error {
 	return nil
 }
 
-func (b Bot) sendFromChannel(chatID int, toSend chan string) error {
+func (b Bot) sendSegment(chatID int, segment string) error {
 	var skipTick bool // in case it is the first message for chatID
 	b.Tickers.Lock()
 	ticker := b.Tickers.M[chatID]
@@ -69,7 +76,7 @@ func (b Bot) sendFromChannel(chatID int, toSend chan string) error {
 	b.Tickers.Unlock()
 	body := map[string]interface{}{
 		"chat_id":    chatID,
-		"text":       <-toSend,
+		"text":       segment,
 		"parse_mode": "markdown", // support for *bold* text
 	}
 	if !skipTick {
@@ -82,17 +89,23 @@ func (b Bot) sendFromChannel(chatID int, toSend chan string) error {
 
 // SendMessage method to send messages to certain chat ID. Messages are automatically broken into pieces of 4000 characters maximum
 // This method is synchronous and can take an unspecified amount of time based on how many messages you are trying to send to certain channel at the time
-// This method is safe to call as a goroutine
+// This method is safe to call as a goroutine provided only one instance of Bot is calling all of them
 // If several SendMessage methods are called simultaneously, the order in which messages will be sent is unspecified
 func (b Bot) SendMessage(chatID int, text string) error {
-	g := new(errgroup.Group)
 	wrapped := textwrap.WrapString(text, 4000)
-	messages := make(chan string, len(wrapped)) // to make sure messages are sent in order
+	errs := make([]error, 0, len(wrapped))
 	for _, message := range wrapped {
-		messages <- message
-		g.Go(func() error {
-			return b.sendFromChannel(chatID, messages)
-		})
+		err := b.sendSegment(chatID, message)
+		if err != nil {
+			errs = append(errs, err)
+		}
 	}
-	return g.Wait()
+	if len(errs) == 0 {
+		return nil
+	}
+	var res string
+	for _, err := range errs {
+		res += fmt.Sprintf("Error while sending telegram message: %v\n", err)
+	}
+	return errors.New(res)
 }

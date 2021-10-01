@@ -7,11 +7,19 @@ import (
 	"io/ioutil"
 	"net/http"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 )
 
-var RATELIMIT = make(map[int]<-chan time.Time)
+var RATELIMIT = struct {
+	sync.Mutex
+	M map[int]<-chan time.Time
+}{
+	Mutex: sync.Mutex{},
+	M:     make(map[int]<-chan time.Time),
+}
+
 var BOT = FakeBot() // to make sure bot follows global rate limit
 const GLOBALDELAY = 100
 
@@ -39,15 +47,17 @@ func fakePostMessage(_, _ string, body io.Reader) (*http.Response, error) {
 	if err != nil {
 		return nil, err
 	}
-	if RATELIMIT[data.ChatID] != nil {
+	RATELIMIT.Lock()
+	defer RATELIMIT.Unlock()
+	if RATELIMIT.M[data.ChatID] != nil {
 		select {
-		case <-RATELIMIT[data.ChatID]:
+		case <-RATELIMIT.M[data.ChatID]:
 			break
 		default:
 			return nil, errors.New("request rate exceeded")
 		}
 	}
-	RATELIMIT[data.ChatID] = time.After(GLOBALDELAY * time.Millisecond)
+	RATELIMIT.M[data.ChatID] = time.After(GLOBALDELAY * time.Millisecond)
 	return &http.Response{
 		StatusCode: 200,
 	}, nil
@@ -113,5 +123,13 @@ func TestSendSeveralSegmentedMessagesToDifferentChats(t *testing.T) {
 		t.Errorf("Timeout error, sending 2 messages per chat to %d chats with delay of %dms should not take more than %dms", MESSAGES, GLOBALDELAY, GLOBALDELAY*4)
 	case <-done:
 		return
+	}
+}
+
+func TestErrorsGroup(t *testing.T) {
+	aBot := NewBot("")
+	err := aBot.SendMessage(0, strings.Repeat("a", 5000))
+	if err == nil {
+		t.Error("Expected error, got nil instead")
 	}
 }
