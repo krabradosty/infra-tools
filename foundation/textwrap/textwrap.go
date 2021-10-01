@@ -1,3 +1,4 @@
+// Package textwrap provides function to wrap strings at certain length returning slice of strings with length not exceeding desired
 package textwrap
 
 import (
