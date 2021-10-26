@@ -1,0 +1,123 @@
+version: '3'
+
+env:
+  BIN: "./bin"
+  PROJECT: "infra"
+  POSTGRESQL_URL: "postgres://postgres:postgres@localhost:5432/postgres?sslmode=disable"
+
+tasks:
+  default:
+    cmds:
+      - echo "For more information run \"task --summary <task>\""
+      - echo "Arguments should be passed using \"task <task> -- <arguments>\""
+      - echo ""
+      - task --list   # by default if someone runs "task" in project directory it will list all available tasks with descriptions
+    silent: true
+
+  tidy:
+    desc: This task tidies go.mod
+    cmds:
+      - go mod tidy
+      - go mod vendor
+
+  fmt:
+    desc: This task runs go fmt on whole project
+    cmds:
+      - go fmt ./...
+
+  lint:
+    desc: This task runs go lint tool on the whole project
+    cmds:
+      - golangci-lint run -v
+
+  proto_original:
+    cmds:
+      - protoc --go_out=. --go_opt=paths=source_relative --go-grpc_out=. --go-grpc_opt=paths=source_relative devenv/rpc/controller/controller.proto
+
+  proto:
+    desc: This task runs protobuf generator for devenv tool
+    cmds:
+      - protoc --proto_path=./vendor --proto_path=. --go_out=paths=source_relative:. --go-grpc_out=paths=source_relative:. --govalidators_out=paths=source_relative:. devenv/rpc/controller/controller.proto
+      - protoc --proto_path=./vendor --proto_path=. --go_out=paths=source_relative:. --go-grpc_out=paths=source_relative:. --govalidators_out=paths=source_relative:. devenv/rpc/errdetails/errdetails.proto
+
+  deployer:
+    desc: This task runs deployer tool
+    cmds:
+      - go run ./deployer/app/main.go
+
+  devenv:
+    desc: This task runs devenv server
+    cmds:
+      - go run ./devenv/app/server/server.go
+
+  devenv-cli:
+    desc: This task runs devenv cli
+    cmds:
+      - go run ./devenv/app/cli/cli.go {{ .CLI_ARGS }}
+
+  migrate-cli:
+    cmds:
+      - migrate -database ${POSTGRESQL_URL} -path ./devenv/state/schema up
+
+  migrate:
+    cmds:
+      - go run ./devenv/app/migrate/migrate.go
+
+  test-devenv:
+    desc: This task runs tests for devenv tool
+    cmds:
+      - GOMAXPROCS=4 go test -cover -parallel 4 -v ./devenv/state ./devenv/rpc
+
+  test-deployer:
+    desc: This task runs tests for deployer tool
+    cmds:
+      - GOMAXPROCS=4 go test -cover -parallel 4 -v ./deployer/dep
+
+  test-foundation:
+    desc: This task runs tests for code in foundation
+    cmds:
+      - GOMAXPROCS=4 go test -cover -parallel 4 -v ./foundation/telegram ./foundation/textwrap
+
+  test:
+    desc: This task runs tests on all of the tools in repository
+    cmds:
+      - task: test-devenv
+      - task: test-deployer
+      - task: test-foundation
+
+  clean:
+    desc: This task cleans up binaries folder
+    cmds:
+      - rm -rf $BIN
+
+  build-devenv:
+    desc: This task builds devenv tool
+    cmds:
+      - go build -o $BIN/devenv/ ./devenv/app/...
+
+  build-deployer:
+    desc: This task builds deployer tool
+    cmds:
+      - go build -o $BIN/deployer/ ./deployer/app/...
+
+  build:
+    desc: This tasks builds all tools in repository
+    cmds:
+      - task: build-devenv
+      - task: build-deployer
+
+  build-devenv-prod:
+    desc: This task builds devenv tool for prod
+    cmds:
+      - go build -ldflags "-s -w" -o $BIN/devenv/ ./devenv/app/...
+
+  build-deployer-prod:
+    desc: This task builds deployer tool for prod
+    cmds:
+      - go build -ldflags "-s -w" -o $BIN/deployer/ ./deployer/app/...
+
+  build-prod:
+    desc: This tasks builds all tools in repository for prod
+    cmds:
+      - task: build-devenv-prod
+      - task: build-deployer-prod
