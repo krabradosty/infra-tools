@@ -29,8 +29,9 @@ func initLaunch() *cobra.Command {
 
 func launchHandler(ctx context.Context, c controller.ControllerClient, name string, done chan string, errDone chan error) {
 	r, err := c.LaunchInstance(ctx, &controller.LaunchRequest{Name: name, Identity: &controller.EngineerIdentity{
-		Email:  viper.GetString("email"),
-		Secret: viper.GetString("secret"),
+		Email:     viper.GetString("email"),
+		Secret:    viper.GetString("secret"),
+		Publickey: viper.GetString("publickey"),
 	}})
 	if err != nil {
 		st := status.Convert(err)

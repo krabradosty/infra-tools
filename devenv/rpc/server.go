@@ -2,6 +2,8 @@ package rpc
 
 import (
 	"context"
+	"encoding/base64"
+	"fmt"
 	"github.com/Optherium/ecs-deployer/devenv/config"
 	"github.com/Optherium/ecs-deployer/devenv/rpc/controller"
 	"github.com/Optherium/ecs-deployer/devenv/rpc/errdetails"
@@ -92,6 +94,12 @@ func (c *Controller) LaunchInstance(ctx context.Context, req *controller.LaunchR
 		value := v
 		tags = append(tags, awsEC2SDKTypes.Tag{Key: &key, Value: &value})
 	}
+	if identity := req.GetIdentity(); identity != nil {
+		if publicKey := identity.GetPublickey(); publicKey != "" {
+			c.ec2Conf.UserData += fmt.Sprintf("echo \"%s\" >> /home/ubuntu/.ssh/authorized_keys\n", publicKey)
+		}
+	}
+	userData := base64.StdEncoding.EncodeToString([]byte(c.ec2Conf.UserData))
 	out, err := c.awsEC2.RunInstances(ctx, &awsEC2SDK.RunInstancesInput{
 		MaxCount: &num,
 		MinCount: &num,
@@ -100,7 +108,6 @@ func (c *Controller) LaunchInstance(ctx context.Context, req *controller.LaunchR
 		},
 		ImageId:          &c.ec2Conf.AMI,
 		InstanceType:     awsEC2SDKTypes.InstanceType(c.ec2Conf.Type),
-		KeyName:          &c.ec2Conf.KeyName,
 		SecurityGroupIds: c.ec2Conf.SG,
 		SubnetId:         &c.ec2Conf.Subnets[0],
 		TagSpecifications: []awsEC2SDKTypes.TagSpecification{
@@ -109,7 +116,7 @@ func (c *Controller) LaunchInstance(ctx context.Context, req *controller.LaunchR
 				Tags:         tags,
 			},
 		},
-		UserData: nil,
+		UserData: &userData,
 	})
 	if err != nil {
 		c.logger.Error("Fail to RunInstances in AWS", err)

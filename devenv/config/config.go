@@ -19,14 +19,14 @@ type GlobalConfig struct {
 }
 
 type EC2Config struct {
-	Region  string
-	Type    string
-	AMI     string
-	Subnets []string
-	SG      []string
-	IAM     string
-	KeyName string `mapstructure:"key"`
-	Tags    map[string]string
+	Region   string
+	Type     string
+	AMI      string
+	Subnets  []string
+	SG       []string
+	IAM      string
+	Tags     map[string]string
+	UserData string
 }
 
 type EngineerConfig struct {
