@@ -1,8 +1,8 @@
 version: '3'
 
 env:
-  BIN: "./bin"
-  PROJECT: "infra"
+  BIN:            "./bin"
+  PROJECT:        "infra"
   POSTGRESQL_URL: "postgres://postgres:postgres@localhost:5432/postgres?sslmode=disable"
 
 tasks:
@@ -15,18 +15,30 @@ tasks:
     silent: true
 
   tidy:
-    desc: This task tidies go.mod
+    desc:    This task tidies go.mod
+    summary: |
+             This task tidies go.mod
+             Dependencies:
+             - "go" has to be in PATH
     cmds:
       - go mod tidy
       - go mod vendor
 
   fmt:
-    desc: This task runs go fmt on whole project
+    desc:    This task runs go fmt on whole project
+    summary: |
+             This task runs go fmt on whole project
+             Dependencies:
+             - "go" has to be in PATH
     cmds:
       - go fmt ./...
 
   lint:
-    desc: This task runs go lint tool on the whole project
+    desc:    This task runs go lint tool on the whole project
+    summary: |
+             This task runs go lint tool on the whole project
+             Dependencies:
+             - "golangci-lint" - (https://golangci-lint.run/usage/install/#local-installation)
     cmds:
       - golangci-lint run -v
 
@@ -35,23 +47,41 @@ tasks:
       - protoc --go_out=. --go_opt=paths=source_relative --go-grpc_out=. --go-grpc_opt=paths=source_relative devenv/rpc/controller/controller.proto
 
   proto:
-    desc: This task runs protobuf generator for devenv tool
+    desc:    This task runs protobuf generator for devenv tool
+    summary: |
+             This task runs protobuf generator for devenv tool
+             Dependencies:
+             - "protoc" (https://grpc.io/docs/protoc-installation/)
+             - "protoc-gen-go" and "protoc-gen-go-grpc" (https://grpc.io/docs/languages/go/quickstart/)
+             - "go-proto-validators" (https://github.com/mwitkow/go-proto-validators#installing-and-using)
     cmds:
       - protoc --proto_path=./vendor --proto_path=. --go_out=paths=source_relative:. --go-grpc_out=paths=source_relative:. --govalidators_out=paths=source_relative:. devenv/rpc/controller/controller.proto
       - protoc --proto_path=./vendor --proto_path=. --go_out=paths=source_relative:. --go-grpc_out=paths=source_relative:. --govalidators_out=paths=source_relative:. devenv/rpc/errdetails/errdetails.proto
 
   deployer:
-    desc: This task runs deployer tool
+    desc:    This task runs deployer tool
+    summary: |
+             This task runs deployer tool
+             Dependencies:
+             - "go" has to be in PATH
     cmds:
       - go run ./deployer/app/main.go
 
   devenv:
-    desc: This task runs devenv server
+    desc:    This task runs devenv server
+    summary: |
+             This task runs devenv server
+             Dependencies:
+             - "go" has to be in PATH
     cmds:
       - go run ./devenv/app/server/server.go
 
   devenv-cli:
-    desc: This task runs devenv cli
+    desc:    This task runs devenv cli
+    summary: |
+             This task runs devenv cli
+             Dependencies:
+             - "go" has to be in PATH
     cmds:
       - go run ./devenv/app/cli/cli.go {{ .CLI_ARGS }}
 
@@ -64,22 +94,38 @@ tasks:
       - go run ./devenv/app/migrate/migrate.go
 
   test-devenv:
-    desc: This task runs tests for devenv tool
+    desc:    This task runs tests for devenv tool
+    summary: |
+             This task runs tests for devenv tool
+             Dependencies:
+             - "go" has to be in PATH
     cmds:
       - GOMAXPROCS=4 go test -cover -parallel 4 -v ./devenv/state ./devenv/rpc
 
   test-deployer:
-    desc: This task runs tests for deployer tool
+    desc:    This task runs tests for deployer tool
+    summary: |
+             This task runs tests for deployer tool
+             Dependencies:
+             - "go" has to be in PATH
     cmds:
       - GOMAXPROCS=4 go test -cover -parallel 4 -v ./deployer/dep
 
   test-foundation:
-    desc: This task runs tests for code in foundation
+    desc:    This task runs tests for code in foundation
+    summary: |
+             This task runs tests for code in foundation
+             Dependencies:
+             - "go" has to be in PATH
     cmds:
       - GOMAXPROCS=4 go test -cover -parallel 4 -v ./foundation/telegram ./foundation/textwrap
 
   test:
-    desc: This task runs tests on all of the tools in repository
+    desc:    This task runs tests on all of the tools in repository
+    summary: |
+             This task runs tests on all of the tools in repository
+             Dependencies:
+             - "go" has to be in PATH
     cmds:
       - task: test-devenv
       - task: test-deployer
@@ -91,33 +137,57 @@ tasks:
       - rm -rf $BIN
 
   build-devenv:
-    desc: This task builds devenv tool
+    desc:    This task builds devenv tool
+    summary: |
+             This task builds devenv tool
+             Dependencies:
+             - "go" has to be in PATH
     cmds:
       - go build -o $BIN/devenv/ ./devenv/app/...
 
   build-deployer:
-    desc: This task builds deployer tool
+    desc:    This task builds deployer tool
+    summary: |
+             This task builds deployer tool
+             Dependencies:
+             - "go" has to be in PATH
     cmds:
       - go build -o $BIN/deployer/ ./deployer/app/...
 
   build:
-    desc: This tasks builds all tools in repository
+    desc:    This tasks builds all tools in repository
+    summary: |
+             This tasks builds all tools in repository
+             Dependencies:
+             - "go" has to be in PATH
     cmds:
       - task: build-devenv
       - task: build-deployer
 
   build-devenv-prod:
-    desc: This task builds devenv tool for prod
+    desc:    This task builds devenv tool for prod
+    summary: |
+             This task builds devenv tool for prod
+             Dependencies:
+             - "go" has to be in PATH
     cmds:
       - go build -ldflags "-s -w" -o $BIN/devenv/ ./devenv/app/...
 
   build-deployer-prod:
-    desc: This task builds deployer tool for prod
+    desc:    This task builds deployer tool for prod
+    summary: |
+             This task builds deployer tool for prod
+             Dependencies:
+             - "go" has to be in PATH
     cmds:
       - go build -ldflags "-s -w" -o $BIN/deployer/ ./deployer/app/...
 
   build-prod:
-    desc: This tasks builds all tools in repository for prod
+    desc:    This tasks builds all tools in repository for prod
+    summary: |
+             This tasks builds all tools in repository for prod
+             Dependencies:
+             - "go" has to be in PATH
     cmds:
       - task: build-devenv-prod
       - task: build-deployer-prod
