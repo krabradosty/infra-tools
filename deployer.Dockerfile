@@ -3,7 +3,9 @@ LABEL stage=builder
 
 RUN apk update && apk add --no-cache git
 WORKDIR /src
-COPY . .
+COPY deployer deployer
+COPY foundation foundation
+COPY go.mod .
 RUN go mod vendor && go mod verify \
     && GOOS=linux GOARCH=amd64 go build -ldflags="-w -s" -o /src/bin/app ./deployer/app/main.go
 
@@ -23,6 +25,7 @@ RUN adduser \
 
 WORKDIR /src
 COPY --from=builder /src/bin/ ./
+COPY sampleconfig/deployer.yaml sampleconfig/deployer.yaml
 USER appuser:appuser
 
-CMD ["./app"]
+ENTRYPOINT ["./app"]
