@@ -80,6 +80,7 @@ tasks:
     desc:    This task runs devenv cli
     summary: |
              This task runs devenv cli
+             Arguments should be passed using "task devenv-cli -- <arguments>"
              Dependencies:
              - "go" has to be in PATH
     cmds:
@@ -191,3 +192,72 @@ tasks:
     cmds:
       - task: build-devenv-prod
       - task: build-deployer-prod
+
+  image-deployer:
+    desc:    This task builds Docker image for deployer tool
+    summary: |
+             This task builds Docker image for deployer tool
+             Dependencies:
+             - Docker >= 1.8.0 (https://docs.docker.com/engine/install/)
+    cmds:
+      - docker build --tag infra-tools/deployer:latest -f deployer.Dockerfile .
+
+  image-devenv:
+    desc:    This task builds Docker image for devenv server
+    summary: |
+             This task builds Docker image for devenv server
+             Dependencies:
+             - Docker >= 1.8.0 (https://docs.docker.com/engine/install/)
+    cmds:
+      - docker build --tag infra-tools/devenv:latest -f devenv-server.Dockerfile .
+
+  image-devenv-cli:
+    desc:    This task builds Docker image for devenv cli
+    summary: |
+             This task builds Docker image for devenv cli
+             Dependencies:
+             - Docker >= 1.8.0 (https://docs.docker.com/engine/install/)
+    cmds:
+      - docker build --tag infra-tools/devenv-cli:latest -f devenv-cli.Dockerfile .
+
+  image:
+    desc:    This task builds Docker images for all tools in repository
+    summary: |
+             This task builds Docker images for all tools in repository
+             Dependencies:
+             - Docker >= 1.8.0 (https://docs.docker.com/engine/install/)
+    cmds:
+      - task: image-deployer
+      - task: image-devenv
+      - task: image-devenv-cli
+
+  container-deployer:
+    desc:    This task creates an image for deployer tool and runs it
+    summary: |
+             This task creates an image for deployer tool and runs it
+             Dependencies:
+             - Docker >= 1.8.0 (https://docs.docker.com/engine/install/)
+    cmds:
+      - task: image-deployer
+      - docker run -it infra-tools/deployer:latest
+
+  container-devenv:
+    desc:    This task creates an image for devenv server and runs it
+    summary: |
+             This task creates an image for devenv server and runs it
+             Dependencies:
+             - Docker >= 1.8.0 (https://docs.docker.com/engine/install/)
+    cmds:
+      - task: image-devenv
+      - docker run --network=host -it infra-tools/devenv:latest
+
+  container-devenv-cli:
+    desc:    This task creates an image for devenv cli and runs it
+    summary: |
+             This task creates an image for devenv cli and runs it
+             Arguments should be passed using "task container-devenv-cli -- <arguments>"
+             Dependencies:
+             - Docker >= 1.8.0 (https://docs.docker.com/engine/install/)
+    cmds:
+      - task: image-devenv-cli
+      - docker run --network=host -it infra-tools/devenv-cli:latest {{ .CLI_ARGS }}
