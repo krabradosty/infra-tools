@@ -1,0 +1,58 @@
+version: '3'
+
+tasks:
+  devenv:
+    desc:    This task builds devenv tool
+    summary: |
+             This task builds devenv tool
+             Dependencies:
+             - "go" has to be in PATH
+    cmds:
+      - go build -o $BIN/devenv/ ./devenv/app/...
+
+  deployer:
+    desc:    This task builds deployer tool
+    summary: |
+             This task builds deployer tool
+             Dependencies:
+             - "go" has to be in PATH
+    cmds:
+      - go build -o $BIN/deployer/ ./deployer/app/...
+
+  all:
+    desc:    This tasks builds all tools in repository
+    summary: |
+             This tasks builds all tools in repository
+             Dependencies:
+             - "go" has to be in PATH
+    cmds:
+      - task: devenv
+      - task: deployer
+
+  devenv-prod:
+    desc:    This task builds devenv tool for prod
+    summary: |
+             This task builds devenv tool for prod
+             Dependencies:
+             - "go" has to be in PATH
+    cmds:
+      - go build -ldflags "-s -w" -o $BIN/devenv/ ./devenv/app/...
+
+  deployer-prod:
+    desc:    This task builds deployer tool for prod
+    summary: |
+             This task builds deployer tool for prod
+             Dependencies:
+             - "go" has to be in PATH
+    cmds:
+      - go build -ldflags "-s -w" -o $BIN/deployer/ ./deployer/app/...
+
+  all-prod:
+    desc:    This tasks builds all tools in repository for prod
+    summary: |
+             This tasks builds all tools in repository for prod
+             Dependencies:
+             - "go" has to be in PATH
+    cmds:
+      - task: devenv-prod
+      - task: deployer-prod

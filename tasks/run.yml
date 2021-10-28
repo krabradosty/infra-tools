@@ -1,0 +1,44 @@
+version: '3'
+
+tasks:
+  deployer:
+    desc:    This task runs deployer tool
+    summary: |
+             This task runs deployer tool
+             Dependencies:
+             - "go" has to be in PATH
+    cmds:
+      - go run ./deployer/app/main.go
+
+  devenv:
+    desc:    This task runs devenv server
+    summary: |
+             This task runs devenv server
+             Dependencies:
+             - "go" has to be in PATH
+    cmds:
+      - go run ./devenv/app/server/server.go
+
+  devenv-cli:
+    desc:    This task runs devenv cli
+    summary: |
+             This task runs devenv cli
+             Arguments should be passed using "task run:devenv-cli -- <arguments>"
+             Dependencies:
+             - "go" has to be in PATH
+    cmds:
+      - go run ./devenv/app/cli/cli.go {{ .CLI_ARGS }}
+
+  migrate-cli:
+    cmds:
+      - migrate -database ${POSTGRESQL_URL} -path ./devenv/state/schema up
+
+  migrate:
+    desc:    This task runs migrate tool
+    summary: |
+             This task runs migrate tool
+             Arguments should be passed using "task run:migrate -- <arguments>"
+             Dependencies:
+             - "go" has to be in PATH
+    cmds:
+      - go run ./devenv/app/migrate/migrate.go
