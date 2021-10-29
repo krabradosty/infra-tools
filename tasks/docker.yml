@@ -11,13 +11,13 @@ tasks:
       - docker build --tag infra-tools/deployer:latest -f deployer.Dockerfile .
 
   build-devenv:
-    desc:    This task builds Docker image for devenv server
+    desc:    This task builds Docker image for devenv server and migrate tool
     summary: |
-             This task builds Docker image for devenv server
+             This task builds Docker image for devenv server and migrate tool
              Dependencies:
              - Docker >= 1.8.0 (https://docs.docker.com/engine/install/)
     cmds:
-      - docker build --tag infra-tools/devenv:latest -f devenv-server.Dockerfile .
+      - docker build --tag infra-tools/devenv:latest -f devenv.Dockerfile .
 
   build-devenv-cli:
     desc:    This task builds Docker image for devenv cli
@@ -50,14 +50,16 @@ tasks:
       - docker run -it infra-tools/deployer:latest
 
   devenv:
-    desc:    This task creates an image for devenv server and runs it
+    desc:    This task creates an image for devenv server and migrate tool and runs it
     summary: |
-             This task creates an image for devenv server and runs it
+             This task creates an image for devenv server and migrate tool and runs it
+             Arguments should be passed using "task docker:devenv -- <arguments>"
+             To run in migrate mode pass "migrate" as first argument
              Dependencies:
              - Docker >= 1.8.0 (https://docs.docker.com/engine/install/)
     cmds:
       - task: build-devenv
-      - docker run --network=host -it infra-tools/devenv:latest
+      - docker run --network=host -it infra-tools/devenv:latest {{ .CLI_ARGS }}
 
   devenv-cli:
     desc:    This task creates an image for devenv cli and runs it

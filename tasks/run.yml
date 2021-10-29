@@ -41,4 +41,4 @@ tasks:
              Dependencies:
              - "go" has to be in PATH
     cmds:
-      - go run ./devenv/app/migrate/migrate.go
+      - go run ./devenv/app/migrate/migrate.go {{ .CLI_ARGS }}
