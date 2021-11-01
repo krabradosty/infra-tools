@@ -108,6 +108,7 @@ func (c *Controller) LaunchInstance(ctx context.Context, req *controller.LaunchR
 		},
 		ImageId:          &c.ec2Conf.AMI,
 		InstanceType:     awsEC2SDKTypes.InstanceType(c.ec2Conf.Type),
+		KeyName:          &c.ec2Conf.KeyName,
 		SecurityGroupIds: c.ec2Conf.SG,
 		SubnetId:         &c.ec2Conf.Subnets[0],
 		TagSpecifications: []awsEC2SDKTypes.TagSpecification{

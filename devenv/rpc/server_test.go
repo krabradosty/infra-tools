@@ -192,6 +192,7 @@ func prepareServerTest(t *testing.T, wg *sync.WaitGroup, logger *zap.SugaredLogg
 		Subnets: []string{"string"},
 		SG:      []string{"string"},
 		IAM:     "string",
+		KeyName: "string",
 		Tags:    map[string]string{"tag": "tag"},
 	}, config.EngineerConfig{
 		InstanceLimit: 5,

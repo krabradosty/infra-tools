@@ -26,6 +26,7 @@ type EC2Config struct {
 	SG       []string
 	IAM      string
 	Tags     map[string]string
+	KeyName  string `mapstructure:"key"`
 	UserData string
 }
 

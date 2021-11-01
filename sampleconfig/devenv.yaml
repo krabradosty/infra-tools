@@ -16,6 +16,7 @@ ec2:
   sg:
     - sg-08c44e1aeb8e660c5
   iam:      arn:aws:iam::381432494051:instance-profile/dev-server
+  key: development-ireland
   tags:
     env: testdev
   userdata: |
