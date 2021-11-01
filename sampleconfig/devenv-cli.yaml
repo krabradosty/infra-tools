@@ -1,4 +1,5 @@
 devenv_address: "localhost:55601"
-email: "dima@test.ru"
-secret: "dima_18"
-req_timeout: 30 #seconds
+email:          "dima@test.ru"
+secret:         "dima_18"
+publickey:      "ssh-rsa <key> <name>"  # optional parameter - ssh key that will be added to authorized_keys
+req_timeout:    30 #seconds
