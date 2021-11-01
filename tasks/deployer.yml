@@ -1,0 +1,91 @@
+version: '3'
+
+tasks:
+  docker:build:
+    desc:    This task builds Docker image for deployer tool
+    summary: |
+             This task builds Docker image for deployer tool
+             Dependencies:
+             - Docker >= 1.8.0 (https://docs.docker.com/engine/install/)
+    cmds:
+      - docker build --tag infra-tools/deployer:latest -f deployer/Dockerfile .
+
+  docker:run:
+    desc:    This task creates an image for deployer tool and runs it
+    summary: |
+             This task creates an image for deployer tool and runs it
+             Dependencies:
+             - Docker >= 1.8.0 (https://docs.docker.com/engine/install/)
+    cmds:
+      - task: docker:build
+      - docker run -it infra-tools/deployer:latest
+
+  build:windows:
+    cmds:
+      - env GOOS=windows GOARCH=amd64 bash -c 'go build -o $BIN/deployer/$GOOS/$GOARCH/ ./deployer/app/...'
+      - env GOOS=windows GOARCH=386 bash -c 'go build -o $BIN/deployer/$GOOS/$GOARCH/ ./deployer/app/...'
+
+  build:linux:
+    cmds:
+      - env GOOS=linux GOARCH=amd64 bash -c 'go build -o $BIN/deployer/$GOOS/$GOARCH/ ./deployer/app/...'
+      - env GOOS=linux GOARCH=386 bash -c 'go build -o $BIN/deployer/$GOOS/$GOARCH/ ./deployer/app/...'
+
+  build:macos:
+    cmds:
+      - env GOOS=darwin GOARCH=amd64 bash -c 'go build -o $BIN/deployer/$GOOS/$GOARCH/ ./deployer/app/...'
+  #      - env GOOS=darwin GOARCH=386 bash -c 'go build -o $BIN/deployer/$GOOS/$GOARCH/ ./deployer/app/...'  # throws an error
+
+  build:
+    desc:    This task builds deployer tool
+    summary: |
+             This task builds deployer tool
+             Dependencies:
+             - "go" has to be in PATH
+    cmds:
+      - task: build:linux
+      - task: build:macos
+      - task: build:windows
+
+  build:prod:windows:
+    cmds:
+      - env GOOS=windows GOARCH=amd64 bash -c 'go build -ldflags "-s -w" -o $BIN/prod/deployer/$GOOS/$GOARCH/ ./deployer/app/...'
+      - env GOOS=windows GOARCH=386 bash -c 'go build -ldflags "-s -w" -o $BIN/prod/deployer/$GOOS/$GOARCH/ ./deployer/app/...'
+
+  build:prod:linux:
+    cmds:
+      - env GOOS=linux GOARCH=amd64 bash -c 'go build -ldflags "-s -w" -o $BIN/prod/deployer/$GOOS/$GOARCH/ ./deployer/app/...'
+      - env GOOS=linux GOARCH=386 bash -c 'go build -ldflags "-s -w" -o $BIN/prod/deployer/$GOOS/$GOARCH/ ./deployer/app/...'
+
+  build:prod:macos:
+    cmds:
+      - env GOOS=darwin GOARCH=amd64 bash -c 'go build -ldflags "-s -w" -o $BIN/prod/deployer/$GOOS/$GOARCH/ ./deployer/app/...'
+  #      - env GOOS=darwin GOARCH=386 bash -c 'go build -ldflags "-s -w" -o $BIN/prod/deployer/$GOOS/$GOARCH/ ./deployer/app/...'  # throws an error
+
+  build:prod:
+    desc:    This task builds deployer tool for prod
+    summary: |
+             This task builds deployer tool for prod
+             Dependencies:
+             - "go" has to be in PATH
+    cmds:
+      - task: build:prod:linux
+      - task: build:prod:macos
+      - task: build:prod:windows
+
+  run:
+    desc:    This task runs deployer tool
+    summary: |
+             This task runs deployer tool
+             Dependencies:
+             - "go" has to be in PATH
+    cmds:
+      - go run ./deployer/app/main.go
+
+  test:
+    desc:    This task runs tests for deployer tool
+    summary: |
+             This task runs tests for deployer tool
+             Dependencies:
+             - "go" has to be in PATH
+    cmds:
+      - GOMAXPROCS=4 go test -cover -parallel 4 -v ./deployer/dep
