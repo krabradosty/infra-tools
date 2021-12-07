@@ -2,12 +2,14 @@ package cmd
 
 import (
 	"context"
+	"crypto/tls"
 	"fmt"
 	"github.com/Optherium/ecs-deployer/devenv/rpc/controller"
 	"github.com/pkg/errors"
 	"github.com/spf13/cobra"
 	"github.com/spf13/viper"
 	"google.golang.org/grpc"
+	"google.golang.org/grpc/credentials"
 	"os"
 	"time"
 )
@@ -70,7 +72,7 @@ func run(h CommandHandler, arg string) {
 func execute(h CommandHandler, arg string) (string, error) {
 	ctx, cancel := context.WithTimeout(context.Background(), 1*time.Second)
 	defer cancel()
-	conn, err := grpc.DialContext(ctx, viper.GetString("devenv_address"), grpc.WithInsecure() /*, grpc.WithBlock()*/)
+	conn, err := grpc.DialContext(ctx, viper.GetString("devenv_address"), grpc.WithTransportCredentials(credentials.NewTLS(&tls.Config{})) /*, grpc.WithBlock()*/)
 	if err != nil {
 		return "nil", errors.Wrap(err, "can not connect to server")
 	}
