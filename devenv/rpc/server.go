@@ -259,7 +259,7 @@ func getGithubToken() (string, error) {
 
 func getLatestEcrRepoTag(ctx context.Context, svc *ecr.ECR, name string) (string, error) {
 	latest := "latest"
-	latestPushedAt := time.UnixMilli(0)
+	latestPushedAt := time.Unix(0, 0)
 
 	tagStatus := "TAGGED"
 	registry := "859852753396"
