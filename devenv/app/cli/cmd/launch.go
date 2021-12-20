@@ -28,11 +28,46 @@ func initLaunch() *cobra.Command {
 }
 
 func launchHandler(ctx context.Context, c controller.ControllerClient, name string, done chan string, errDone chan error) {
-	r, err := c.LaunchInstance(ctx, &controller.LaunchRequest{Name: name, Identity: &controller.EngineerIdentity{
-		Email:     viper.GetString("email"),
-		Secret:    viper.GetString("secret"),
-		Publickey: viper.GetString("publickey"),
-	}})
+	microservicesConfig := viper.GetStringMap("microservices")
+	var ccVersions = make(map[string]*controller.ChaincodeVersion)
+	fmt.Println(microservicesConfig)
+	if clientCcVersions, ok := microservicesConfig["chaincodeversions"]; ok {
+		for k, v := range clientCcVersions.(map[string]interface{}) {
+			vm := v.(map[string]interface{})
+			ccVersions[k] = &controller.ChaincodeVersion{
+				Tag:  vm["tag"].(string),
+				Type: vm["type"].(string),
+			}
+		}
+	}
+	var msTags = make(map[string]string)
+	if clientMsTags, ok := microservicesConfig["microservicetags"]; ok {
+		for k, v := range clientMsTags.(map[string]interface{}) {
+			msTags[k] = v.(string)
+		}
+	}
+	var preset string
+	if clientPreset, ok := microservicesConfig["preset"]; ok {
+		preset = clientPreset.(string)
+	}
+	if _, ok := microservicesConfig["mode"]; !ok {
+		errDone <- errors.New("microservices config has to have \"mode\" in it (either kyc or kyc_banking)")
+		close(errDone)
+		return
+	}
+	r, err := c.LaunchInstance(ctx, &controller.LaunchRequest{Name: name,
+		Identity: &controller.EngineerIdentity{
+			Email:     viper.GetString("email"),
+			Secret:    viper.GetString("secret"),
+			Publickey: viper.GetString("publickey"),
+		},
+		Microservices: &controller.MicroservicesConfig{
+			Mode:              microservicesConfig["mode"].(string),
+			Preset:            preset,
+			MicroserviceTags:  msTags,
+			ChaincodeVersions: ccVersions,
+		},
+	})
 	if err != nil {
 		st := status.Convert(err)
 		info := "launch instance"

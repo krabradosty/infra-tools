@@ -26,8 +26,9 @@ type LaunchRequest struct {
 	sizeCache     protoimpl.SizeCache
 	unknownFields protoimpl.UnknownFields
 
-	Name     string            `protobuf:"bytes,1,opt,name=name,proto3" json:"name,omitempty"`
-	Identity *EngineerIdentity `protobuf:"bytes,2,opt,name=identity,proto3" json:"identity,omitempty"`
+	Name          string               `protobuf:"bytes,1,opt,name=name,proto3" json:"name,omitempty"`
+	Identity      *EngineerIdentity    `protobuf:"bytes,2,opt,name=identity,proto3" json:"identity,omitempty"`
+	Microservices *MicroservicesConfig `protobuf:"bytes,3,opt,name=microservices,proto3" json:"microservices,omitempty"`
 }
 
 func (x *LaunchRequest) Reset() {
@@ -72,6 +73,13 @@ func (x *LaunchRequest) GetName() string {
 func (x *LaunchRequest) GetIdentity() *EngineerIdentity {
 	if x != nil {
 		return x.Identity
+	}
+	return nil
+}
+
+func (x *LaunchRequest) GetMicroservices() *MicroservicesConfig {
+	if x != nil {
+		return x.Microservices
 	}
 	return nil
 }
@@ -139,6 +147,132 @@ func (x *EngineerIdentity) GetPublickey() string {
 	return ""
 }
 
+type MicroservicesConfig struct {
+	state         protoimpl.MessageState
+	sizeCache     protoimpl.SizeCache
+	unknownFields protoimpl.UnknownFields
+
+	Mode              string                       `protobuf:"bytes,1,opt,name=mode,proto3" json:"mode,omitempty"`
+	Preset            string                       `protobuf:"bytes,2,opt,name=preset,proto3" json:"preset,omitempty"`
+	MicroserviceTags  map[string]string            `protobuf:"bytes,3,rep,name=microserviceTags,proto3" json:"microserviceTags,omitempty" protobuf_key:"bytes,1,opt,name=key,proto3" protobuf_val:"bytes,2,opt,name=value,proto3"`
+	ChaincodeVersions map[string]*ChaincodeVersion `protobuf:"bytes,4,rep,name=chaincodeVersions,proto3" json:"chaincodeVersions,omitempty" protobuf_key:"bytes,1,opt,name=key,proto3" protobuf_val:"bytes,2,opt,name=value,proto3"`
+}
+
+func (x *MicroservicesConfig) Reset() {
+	*x = MicroservicesConfig{}
+	if protoimpl.UnsafeEnabled {
+		mi := &file_devenv_rpc_controller_controller_proto_msgTypes[2]
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		ms.StoreMessageInfo(mi)
+	}
+}
+
+func (x *MicroservicesConfig) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*MicroservicesConfig) ProtoMessage() {}
+
+func (x *MicroservicesConfig) ProtoReflect() protoreflect.Message {
+	mi := &file_devenv_rpc_controller_controller_proto_msgTypes[2]
+	if protoimpl.UnsafeEnabled && x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use MicroservicesConfig.ProtoReflect.Descriptor instead.
+func (*MicroservicesConfig) Descriptor() ([]byte, []int) {
+	return file_devenv_rpc_controller_controller_proto_rawDescGZIP(), []int{2}
+}
+
+func (x *MicroservicesConfig) GetMode() string {
+	if x != nil {
+		return x.Mode
+	}
+	return ""
+}
+
+func (x *MicroservicesConfig) GetPreset() string {
+	if x != nil {
+		return x.Preset
+	}
+	return ""
+}
+
+func (x *MicroservicesConfig) GetMicroserviceTags() map[string]string {
+	if x != nil {
+		return x.MicroserviceTags
+	}
+	return nil
+}
+
+func (x *MicroservicesConfig) GetChaincodeVersions() map[string]*ChaincodeVersion {
+	if x != nil {
+		return x.ChaincodeVersions
+	}
+	return nil
+}
+
+type ChaincodeVersion struct {
+	state         protoimpl.MessageState
+	sizeCache     protoimpl.SizeCache
+	unknownFields protoimpl.UnknownFields
+
+	Tag  string `protobuf:"bytes,1,opt,name=tag,proto3" json:"tag,omitempty"`
+	Type string `protobuf:"bytes,2,opt,name=type,proto3" json:"type,omitempty"`
+}
+
+func (x *ChaincodeVersion) Reset() {
+	*x = ChaincodeVersion{}
+	if protoimpl.UnsafeEnabled {
+		mi := &file_devenv_rpc_controller_controller_proto_msgTypes[3]
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		ms.StoreMessageInfo(mi)
+	}
+}
+
+func (x *ChaincodeVersion) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*ChaincodeVersion) ProtoMessage() {}
+
+func (x *ChaincodeVersion) ProtoReflect() protoreflect.Message {
+	mi := &file_devenv_rpc_controller_controller_proto_msgTypes[3]
+	if protoimpl.UnsafeEnabled && x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use ChaincodeVersion.ProtoReflect.Descriptor instead.
+func (*ChaincodeVersion) Descriptor() ([]byte, []int) {
+	return file_devenv_rpc_controller_controller_proto_rawDescGZIP(), []int{3}
+}
+
+func (x *ChaincodeVersion) GetTag() string {
+	if x != nil {
+		return x.Tag
+	}
+	return ""
+}
+
+func (x *ChaincodeVersion) GetType() string {
+	if x != nil {
+		return x.Type
+	}
+	return ""
+}
+
 type LaunchReply struct {
 	state         protoimpl.MessageState
 	sizeCache     protoimpl.SizeCache
@@ -152,7 +286,7 @@ type LaunchReply struct {
 func (x *LaunchReply) Reset() {
 	*x = LaunchReply{}
 	if protoimpl.UnsafeEnabled {
-		mi := &file_devenv_rpc_controller_controller_proto_msgTypes[2]
+		mi := &file_devenv_rpc_controller_controller_proto_msgTypes[4]
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		ms.StoreMessageInfo(mi)
 	}
@@ -165,7 +299,7 @@ func (x *LaunchReply) String() string {
 func (*LaunchReply) ProtoMessage() {}
 
 func (x *LaunchReply) ProtoReflect() protoreflect.Message {
-	mi := &file_devenv_rpc_controller_controller_proto_msgTypes[2]
+	mi := &file_devenv_rpc_controller_controller_proto_msgTypes[4]
 	if protoimpl.UnsafeEnabled && x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -178,7 +312,7 @@ func (x *LaunchReply) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use LaunchReply.ProtoReflect.Descriptor instead.
 func (*LaunchReply) Descriptor() ([]byte, []int) {
-	return file_devenv_rpc_controller_controller_proto_rawDescGZIP(), []int{2}
+	return file_devenv_rpc_controller_controller_proto_rawDescGZIP(), []int{4}
 }
 
 func (x *LaunchReply) GetName() string {
@@ -214,7 +348,7 @@ type TerminateRequest struct {
 func (x *TerminateRequest) Reset() {
 	*x = TerminateRequest{}
 	if protoimpl.UnsafeEnabled {
-		mi := &file_devenv_rpc_controller_controller_proto_msgTypes[3]
+		mi := &file_devenv_rpc_controller_controller_proto_msgTypes[5]
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		ms.StoreMessageInfo(mi)
 	}
@@ -227,7 +361,7 @@ func (x *TerminateRequest) String() string {
 func (*TerminateRequest) ProtoMessage() {}
 
 func (x *TerminateRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_devenv_rpc_controller_controller_proto_msgTypes[3]
+	mi := &file_devenv_rpc_controller_controller_proto_msgTypes[5]
 	if protoimpl.UnsafeEnabled && x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -240,7 +374,7 @@ func (x *TerminateRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use TerminateRequest.ProtoReflect.Descriptor instead.
 func (*TerminateRequest) Descriptor() ([]byte, []int) {
-	return file_devenv_rpc_controller_controller_proto_rawDescGZIP(), []int{3}
+	return file_devenv_rpc_controller_controller_proto_rawDescGZIP(), []int{5}
 }
 
 func (x *TerminateRequest) GetId() string {
@@ -266,7 +400,7 @@ type TerminateReply struct {
 func (x *TerminateReply) Reset() {
 	*x = TerminateReply{}
 	if protoimpl.UnsafeEnabled {
-		mi := &file_devenv_rpc_controller_controller_proto_msgTypes[4]
+		mi := &file_devenv_rpc_controller_controller_proto_msgTypes[6]
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		ms.StoreMessageInfo(mi)
 	}
@@ -279,7 +413,7 @@ func (x *TerminateReply) String() string {
 func (*TerminateReply) ProtoMessage() {}
 
 func (x *TerminateReply) ProtoReflect() protoreflect.Message {
-	mi := &file_devenv_rpc_controller_controller_proto_msgTypes[4]
+	mi := &file_devenv_rpc_controller_controller_proto_msgTypes[6]
 	if protoimpl.UnsafeEnabled && x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -292,7 +426,7 @@ func (x *TerminateReply) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use TerminateReply.ProtoReflect.Descriptor instead.
 func (*TerminateReply) Descriptor() ([]byte, []int) {
-	return file_devenv_rpc_controller_controller_proto_rawDescGZIP(), []int{4}
+	return file_devenv_rpc_controller_controller_proto_rawDescGZIP(), []int{6}
 }
 
 type ListRequest struct {
@@ -306,7 +440,7 @@ type ListRequest struct {
 func (x *ListRequest) Reset() {
 	*x = ListRequest{}
 	if protoimpl.UnsafeEnabled {
-		mi := &file_devenv_rpc_controller_controller_proto_msgTypes[5]
+		mi := &file_devenv_rpc_controller_controller_proto_msgTypes[7]
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		ms.StoreMessageInfo(mi)
 	}
@@ -319,7 +453,7 @@ func (x *ListRequest) String() string {
 func (*ListRequest) ProtoMessage() {}
 
 func (x *ListRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_devenv_rpc_controller_controller_proto_msgTypes[5]
+	mi := &file_devenv_rpc_controller_controller_proto_msgTypes[7]
 	if protoimpl.UnsafeEnabled && x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -332,7 +466,7 @@ func (x *ListRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListRequest.ProtoReflect.Descriptor instead.
 func (*ListRequest) Descriptor() ([]byte, []int) {
-	return file_devenv_rpc_controller_controller_proto_rawDescGZIP(), []int{5}
+	return file_devenv_rpc_controller_controller_proto_rawDescGZIP(), []int{7}
 }
 
 func (x *ListRequest) GetIdentity() *EngineerIdentity {
@@ -353,7 +487,7 @@ type ListReply struct {
 func (x *ListReply) Reset() {
 	*x = ListReply{}
 	if protoimpl.UnsafeEnabled {
-		mi := &file_devenv_rpc_controller_controller_proto_msgTypes[6]
+		mi := &file_devenv_rpc_controller_controller_proto_msgTypes[8]
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		ms.StoreMessageInfo(mi)
 	}
@@ -366,7 +500,7 @@ func (x *ListReply) String() string {
 func (*ListReply) ProtoMessage() {}
 
 func (x *ListReply) ProtoReflect() protoreflect.Message {
-	mi := &file_devenv_rpc_controller_controller_proto_msgTypes[6]
+	mi := &file_devenv_rpc_controller_controller_proto_msgTypes[8]
 	if protoimpl.UnsafeEnabled && x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -379,7 +513,7 @@ func (x *ListReply) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListReply.ProtoReflect.Descriptor instead.
 func (*ListReply) Descriptor() ([]byte, []int) {
-	return file_devenv_rpc_controller_controller_proto_rawDescGZIP(), []int{6}
+	return file_devenv_rpc_controller_controller_proto_rawDescGZIP(), []int{8}
 }
 
 func (x *ListReply) GetInstances() []*InstanceInfo {
@@ -405,7 +539,7 @@ type InstanceInfo struct {
 func (x *InstanceInfo) Reset() {
 	*x = InstanceInfo{}
 	if protoimpl.UnsafeEnabled {
-		mi := &file_devenv_rpc_controller_controller_proto_msgTypes[7]
+		mi := &file_devenv_rpc_controller_controller_proto_msgTypes[9]
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		ms.StoreMessageInfo(mi)
 	}
@@ -418,7 +552,7 @@ func (x *InstanceInfo) String() string {
 func (*InstanceInfo) ProtoMessage() {}
 
 func (x *InstanceInfo) ProtoReflect() protoreflect.Message {
-	mi := &file_devenv_rpc_controller_controller_proto_msgTypes[7]
+	mi := &file_devenv_rpc_controller_controller_proto_msgTypes[9]
 	if protoimpl.UnsafeEnabled && x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -431,7 +565,7 @@ func (x *InstanceInfo) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use InstanceInfo.ProtoReflect.Descriptor instead.
 func (*InstanceInfo) Descriptor() ([]byte, []int) {
-	return file_devenv_rpc_controller_controller_proto_rawDescGZIP(), []int{7}
+	return file_devenv_rpc_controller_controller_proto_rawDescGZIP(), []int{9}
 }
 
 func (x *InstanceInfo) GetId() string {
@@ -485,21 +619,64 @@ var file_devenv_rpc_controller_controller_proto_rawDesc = []byte{
 	0x6c, 0x6c, 0x65, 0x72, 0x1a, 0x36, 0x67, 0x69, 0x74, 0x68, 0x75, 0x62, 0x2e, 0x63, 0x6f, 0x6d,
 	0x2f, 0x6d, 0x77, 0x69, 0x74, 0x6b, 0x6f, 0x77, 0x2f, 0x67, 0x6f, 0x2d, 0x70, 0x72, 0x6f, 0x74,
 	0x6f, 0x2d, 0x76, 0x61, 0x6c, 0x69, 0x64, 0x61, 0x74, 0x6f, 0x72, 0x73, 0x2f, 0x76, 0x61, 0x6c,
-	0x69, 0x64, 0x61, 0x74, 0x6f, 0x72, 0x2e, 0x70, 0x72, 0x6f, 0x74, 0x6f, 0x22, 0x6d, 0x0a, 0x0d,
-	0x4c, 0x61, 0x75, 0x6e, 0x63, 0x68, 0x52, 0x65, 0x71, 0x75, 0x65, 0x73, 0x74, 0x12, 0x1a, 0x0a,
-	0x04, 0x6e, 0x61, 0x6d, 0x65, 0x18, 0x01, 0x20, 0x01, 0x28, 0x09, 0x42, 0x06, 0xe2, 0xdf, 0x1f,
-	0x02, 0x70, 0x02, 0x52, 0x04, 0x6e, 0x61, 0x6d, 0x65, 0x12, 0x40, 0x0a, 0x08, 0x69, 0x64, 0x65,
-	0x6e, 0x74, 0x69, 0x74, 0x79, 0x18, 0x02, 0x20, 0x01, 0x28, 0x0b, 0x32, 0x1c, 0x2e, 0x63, 0x6f,
-	0x6e, 0x74, 0x72, 0x6f, 0x6c, 0x6c, 0x65, 0x72, 0x2e, 0x45, 0x6e, 0x67, 0x69, 0x6e, 0x65, 0x65,
-	0x72, 0x49, 0x64, 0x65, 0x6e, 0x74, 0x69, 0x74, 0x79, 0x42, 0x06, 0xe2, 0xdf, 0x1f, 0x02, 0x20,
-	0x01, 0x52, 0x08, 0x69, 0x64, 0x65, 0x6e, 0x74, 0x69, 0x74, 0x79, 0x22, 0x6e, 0x0a, 0x10, 0x45,
+	0x69, 0x64, 0x61, 0x74, 0x6f, 0x72, 0x2e, 0x70, 0x72, 0x6f, 0x74, 0x6f, 0x22, 0xbc, 0x01, 0x0a,
+	0x0d, 0x4c, 0x61, 0x75, 0x6e, 0x63, 0x68, 0x52, 0x65, 0x71, 0x75, 0x65, 0x73, 0x74, 0x12, 0x1a,
+	0x0a, 0x04, 0x6e, 0x61, 0x6d, 0x65, 0x18, 0x01, 0x20, 0x01, 0x28, 0x09, 0x42, 0x06, 0xe2, 0xdf,
+	0x1f, 0x02, 0x70, 0x02, 0x52, 0x04, 0x6e, 0x61, 0x6d, 0x65, 0x12, 0x40, 0x0a, 0x08, 0x69, 0x64,
+	0x65, 0x6e, 0x74, 0x69, 0x74, 0x79, 0x18, 0x02, 0x20, 0x01, 0x28, 0x0b, 0x32, 0x1c, 0x2e, 0x63,
+	0x6f, 0x6e, 0x74, 0x72, 0x6f, 0x6c, 0x6c, 0x65, 0x72, 0x2e, 0x45, 0x6e, 0x67, 0x69, 0x6e, 0x65,
+	0x65, 0x72, 0x49, 0x64, 0x65, 0x6e, 0x74, 0x69, 0x74, 0x79, 0x42, 0x06, 0xe2, 0xdf, 0x1f, 0x02,
+	0x20, 0x01, 0x52, 0x08, 0x69, 0x64, 0x65, 0x6e, 0x74, 0x69, 0x74, 0x79, 0x12, 0x4d, 0x0a, 0x0d,
+	0x6d, 0x69, 0x63, 0x72, 0x6f, 0x73, 0x65, 0x72, 0x76, 0x69, 0x63, 0x65, 0x73, 0x18, 0x03, 0x20,
+	0x01, 0x28, 0x0b, 0x32, 0x1f, 0x2e, 0x63, 0x6f, 0x6e, 0x74, 0x72, 0x6f, 0x6c, 0x6c, 0x65, 0x72,
+	0x2e, 0x4d, 0x69, 0x63, 0x72, 0x6f, 0x73, 0x65, 0x72, 0x76, 0x69, 0x63, 0x65, 0x73, 0x43, 0x6f,
+	0x6e, 0x66, 0x69, 0x67, 0x42, 0x06, 0xe2, 0xdf, 0x1f, 0x02, 0x20, 0x01, 0x52, 0x0d, 0x6d, 0x69,
+	0x63, 0x72, 0x6f, 0x73, 0x65, 0x72, 0x76, 0x69, 0x63, 0x65, 0x73, 0x22, 0x6e, 0x0a, 0x10, 0x45,
 	0x6e, 0x67, 0x69, 0x6e, 0x65, 0x65, 0x72, 0x49, 0x64, 0x65, 0x6e, 0x74, 0x69, 0x74, 0x79, 0x12,
 	0x1c, 0x0a, 0x05, 0x65, 0x6d, 0x61, 0x69, 0x6c, 0x18, 0x01, 0x20, 0x01, 0x28, 0x09, 0x42, 0x06,
 	0xe2, 0xdf, 0x1f, 0x02, 0x70, 0x03, 0x52, 0x05, 0x65, 0x6d, 0x61, 0x69, 0x6c, 0x12, 0x1e, 0x0a,
 	0x06, 0x73, 0x65, 0x63, 0x72, 0x65, 0x74, 0x18, 0x02, 0x20, 0x01, 0x28, 0x09, 0x42, 0x06, 0xe2,
 	0xdf, 0x1f, 0x02, 0x70, 0x03, 0x52, 0x06, 0x73, 0x65, 0x63, 0x72, 0x65, 0x74, 0x12, 0x1c, 0x0a,
 	0x09, 0x70, 0x75, 0x62, 0x6c, 0x69, 0x63, 0x6b, 0x65, 0x79, 0x18, 0x03, 0x20, 0x01, 0x28, 0x09,
-	0x52, 0x09, 0x70, 0x75, 0x62, 0x6c, 0x69, 0x63, 0x6b, 0x65, 0x79, 0x22, 0x41, 0x0a, 0x0b, 0x4c,
+	0x52, 0x09, 0x70, 0x75, 0x62, 0x6c, 0x69, 0x63, 0x6b, 0x65, 0x79, 0x22, 0x81, 0x04, 0x0a, 0x13,
+	0x4d, 0x69, 0x63, 0x72, 0x6f, 0x73, 0x65, 0x72, 0x76, 0x69, 0x63, 0x65, 0x73, 0x43, 0x6f, 0x6e,
+	0x66, 0x69, 0x67, 0x12, 0x2e, 0x0a, 0x04, 0x6d, 0x6f, 0x64, 0x65, 0x18, 0x01, 0x20, 0x01, 0x28,
+	0x09, 0x42, 0x1a, 0xe2, 0xdf, 0x1f, 0x16, 0x0a, 0x12, 0x5e, 0x6b, 0x79, 0x63, 0x28, 0x3f, 0x3a,
+	0x5f, 0x62, 0x61, 0x6e, 0x6b, 0x69, 0x6e, 0x67, 0x29, 0x3f, 0x24, 0x20, 0x01, 0x52, 0x04, 0x6d,
+	0x6f, 0x64, 0x65, 0x12, 0x48, 0x0a, 0x06, 0x70, 0x72, 0x65, 0x73, 0x65, 0x74, 0x18, 0x02, 0x20,
+	0x01, 0x28, 0x09, 0x42, 0x30, 0xe2, 0xdf, 0x1f, 0x2c, 0x0a, 0x2a, 0x5e, 0x28, 0x3f, 0x3a, 0x7c,
+	0x72, 0x63, 0x7c, 0x6c, 0x61, 0x74, 0x65, 0x73, 0x74, 0x7c, 0x76, 0x65, 0x72, 0x73, 0x69, 0x6f,
+	0x6e, 0x65, 0x64, 0x7c, 0x28, 0x3f, 0x3a, 0x65, 0x63, 0x6f, 0x5b, 0x73, 0x70, 0x32, 0x5d, 0x2d,
+	0x2e, 0x2b, 0x29, 0x29, 0x24, 0x52, 0x06, 0x70, 0x72, 0x65, 0x73, 0x65, 0x74, 0x12, 0x61, 0x0a,
+	0x10, 0x6d, 0x69, 0x63, 0x72, 0x6f, 0x73, 0x65, 0x72, 0x76, 0x69, 0x63, 0x65, 0x54, 0x61, 0x67,
+	0x73, 0x18, 0x03, 0x20, 0x03, 0x28, 0x0b, 0x32, 0x35, 0x2e, 0x63, 0x6f, 0x6e, 0x74, 0x72, 0x6f,
+	0x6c, 0x6c, 0x65, 0x72, 0x2e, 0x4d, 0x69, 0x63, 0x72, 0x6f, 0x73, 0x65, 0x72, 0x76, 0x69, 0x63,
+	0x65, 0x73, 0x43, 0x6f, 0x6e, 0x66, 0x69, 0x67, 0x2e, 0x4d, 0x69, 0x63, 0x72, 0x6f, 0x73, 0x65,
+	0x72, 0x76, 0x69, 0x63, 0x65, 0x54, 0x61, 0x67, 0x73, 0x45, 0x6e, 0x74, 0x72, 0x79, 0x52, 0x10,
+	0x6d, 0x69, 0x63, 0x72, 0x6f, 0x73, 0x65, 0x72, 0x76, 0x69, 0x63, 0x65, 0x54, 0x61, 0x67, 0x73,
+	0x12, 0x64, 0x0a, 0x11, 0x63, 0x68, 0x61, 0x69, 0x6e, 0x63, 0x6f, 0x64, 0x65, 0x56, 0x65, 0x72,
+	0x73, 0x69, 0x6f, 0x6e, 0x73, 0x18, 0x04, 0x20, 0x03, 0x28, 0x0b, 0x32, 0x36, 0x2e, 0x63, 0x6f,
+	0x6e, 0x74, 0x72, 0x6f, 0x6c, 0x6c, 0x65, 0x72, 0x2e, 0x4d, 0x69, 0x63, 0x72, 0x6f, 0x73, 0x65,
+	0x72, 0x76, 0x69, 0x63, 0x65, 0x73, 0x43, 0x6f, 0x6e, 0x66, 0x69, 0x67, 0x2e, 0x43, 0x68, 0x61,
+	0x69, 0x6e, 0x63, 0x6f, 0x64, 0x65, 0x56, 0x65, 0x72, 0x73, 0x69, 0x6f, 0x6e, 0x73, 0x45, 0x6e,
+	0x74, 0x72, 0x79, 0x52, 0x11, 0x63, 0x68, 0x61, 0x69, 0x6e, 0x63, 0x6f, 0x64, 0x65, 0x56, 0x65,
+	0x72, 0x73, 0x69, 0x6f, 0x6e, 0x73, 0x1a, 0x43, 0x0a, 0x15, 0x4d, 0x69, 0x63, 0x72, 0x6f, 0x73,
+	0x65, 0x72, 0x76, 0x69, 0x63, 0x65, 0x54, 0x61, 0x67, 0x73, 0x45, 0x6e, 0x74, 0x72, 0x79, 0x12,
+	0x10, 0x0a, 0x03, 0x6b, 0x65, 0x79, 0x18, 0x01, 0x20, 0x01, 0x28, 0x09, 0x52, 0x03, 0x6b, 0x65,
+	0x79, 0x12, 0x14, 0x0a, 0x05, 0x76, 0x61, 0x6c, 0x75, 0x65, 0x18, 0x02, 0x20, 0x01, 0x28, 0x09,
+	0x52, 0x05, 0x76, 0x61, 0x6c, 0x75, 0x65, 0x3a, 0x02, 0x38, 0x01, 0x1a, 0x62, 0x0a, 0x16, 0x43,
+	0x68, 0x61, 0x69, 0x6e, 0x63, 0x6f, 0x64, 0x65, 0x56, 0x65, 0x72, 0x73, 0x69, 0x6f, 0x6e, 0x73,
+	0x45, 0x6e, 0x74, 0x72, 0x79, 0x12, 0x10, 0x0a, 0x03, 0x6b, 0x65, 0x79, 0x18, 0x01, 0x20, 0x01,
+	0x28, 0x09, 0x52, 0x03, 0x6b, 0x65, 0x79, 0x12, 0x32, 0x0a, 0x05, 0x76, 0x61, 0x6c, 0x75, 0x65,
+	0x18, 0x02, 0x20, 0x01, 0x28, 0x0b, 0x32, 0x1c, 0x2e, 0x63, 0x6f, 0x6e, 0x74, 0x72, 0x6f, 0x6c,
+	0x6c, 0x65, 0x72, 0x2e, 0x43, 0x68, 0x61, 0x69, 0x6e, 0x63, 0x6f, 0x64, 0x65, 0x56, 0x65, 0x72,
+	0x73, 0x69, 0x6f, 0x6e, 0x52, 0x05, 0x76, 0x61, 0x6c, 0x75, 0x65, 0x3a, 0x02, 0x38, 0x01, 0x22,
+	0x5a, 0x0a, 0x10, 0x43, 0x68, 0x61, 0x69, 0x6e, 0x63, 0x6f, 0x64, 0x65, 0x56, 0x65, 0x72, 0x73,
+	0x69, 0x6f, 0x6e, 0x12, 0x18, 0x0a, 0x03, 0x74, 0x61, 0x67, 0x18, 0x01, 0x20, 0x01, 0x28, 0x09,
+	0x42, 0x06, 0xe2, 0xdf, 0x1f, 0x02, 0x20, 0x01, 0x52, 0x03, 0x74, 0x61, 0x67, 0x12, 0x2c, 0x0a,
+	0x04, 0x74, 0x79, 0x70, 0x65, 0x18, 0x02, 0x20, 0x01, 0x28, 0x09, 0x42, 0x18, 0xe2, 0xdf, 0x1f,
+	0x14, 0x0a, 0x10, 0x5e, 0x28, 0x3f, 0x3a, 0x74, 0x61, 0x67, 0x7c, 0x62, 0x72, 0x61, 0x6e, 0x63,
+	0x68, 0x29, 0x24, 0x20, 0x01, 0x52, 0x04, 0x74, 0x79, 0x70, 0x65, 0x22, 0x41, 0x0a, 0x0b, 0x4c,
 	0x61, 0x75, 0x6e, 0x63, 0x68, 0x52, 0x65, 0x70, 0x6c, 0x79, 0x12, 0x12, 0x0a, 0x04, 0x6e, 0x61,
 	0x6d, 0x65, 0x18, 0x01, 0x20, 0x01, 0x28, 0x09, 0x52, 0x04, 0x6e, 0x61, 0x6d, 0x65, 0x12, 0x0e,
 	0x0a, 0x02, 0x69, 0x64, 0x18, 0x02, 0x20, 0x01, 0x28, 0x09, 0x52, 0x02, 0x69, 0x64, 0x12, 0x0e,
@@ -562,33 +739,41 @@ func file_devenv_rpc_controller_controller_proto_rawDescGZIP() []byte {
 	return file_devenv_rpc_controller_controller_proto_rawDescData
 }
 
-var file_devenv_rpc_controller_controller_proto_msgTypes = make([]protoimpl.MessageInfo, 8)
+var file_devenv_rpc_controller_controller_proto_msgTypes = make([]protoimpl.MessageInfo, 12)
 var file_devenv_rpc_controller_controller_proto_goTypes = []interface{}{
-	(*LaunchRequest)(nil),    // 0: controller.LaunchRequest
-	(*EngineerIdentity)(nil), // 1: controller.EngineerIdentity
-	(*LaunchReply)(nil),      // 2: controller.LaunchReply
-	(*TerminateRequest)(nil), // 3: controller.TerminateRequest
-	(*TerminateReply)(nil),   // 4: controller.TerminateReply
-	(*ListRequest)(nil),      // 5: controller.ListRequest
-	(*ListReply)(nil),        // 6: controller.ListReply
-	(*InstanceInfo)(nil),     // 7: controller.InstanceInfo
+	(*LaunchRequest)(nil),       // 0: controller.LaunchRequest
+	(*EngineerIdentity)(nil),    // 1: controller.EngineerIdentity
+	(*MicroservicesConfig)(nil), // 2: controller.MicroservicesConfig
+	(*ChaincodeVersion)(nil),    // 3: controller.ChaincodeVersion
+	(*LaunchReply)(nil),         // 4: controller.LaunchReply
+	(*TerminateRequest)(nil),    // 5: controller.TerminateRequest
+	(*TerminateReply)(nil),      // 6: controller.TerminateReply
+	(*ListRequest)(nil),         // 7: controller.ListRequest
+	(*ListReply)(nil),           // 8: controller.ListReply
+	(*InstanceInfo)(nil),        // 9: controller.InstanceInfo
+	nil,                         // 10: controller.MicroservicesConfig.MicroserviceTagsEntry
+	nil,                         // 11: controller.MicroservicesConfig.ChaincodeVersionsEntry
 }
 var file_devenv_rpc_controller_controller_proto_depIdxs = []int32{
-	1, // 0: controller.LaunchRequest.identity:type_name -> controller.EngineerIdentity
-	1, // 1: controller.TerminateRequest.identity:type_name -> controller.EngineerIdentity
-	1, // 2: controller.ListRequest.identity:type_name -> controller.EngineerIdentity
-	7, // 3: controller.ListReply.instances:type_name -> controller.InstanceInfo
-	0, // 4: controller.Controller.LaunchInstance:input_type -> controller.LaunchRequest
-	3, // 5: controller.Controller.TerminateInstance:input_type -> controller.TerminateRequest
-	5, // 6: controller.Controller.ListInstances:input_type -> controller.ListRequest
-	2, // 7: controller.Controller.LaunchInstance:output_type -> controller.LaunchReply
-	4, // 8: controller.Controller.TerminateInstance:output_type -> controller.TerminateReply
-	6, // 9: controller.Controller.ListInstances:output_type -> controller.ListReply
-	7, // [7:10] is the sub-list for method output_type
-	4, // [4:7] is the sub-list for method input_type
-	4, // [4:4] is the sub-list for extension type_name
-	4, // [4:4] is the sub-list for extension extendee
-	0, // [0:4] is the sub-list for field type_name
+	1,  // 0: controller.LaunchRequest.identity:type_name -> controller.EngineerIdentity
+	2,  // 1: controller.LaunchRequest.microservices:type_name -> controller.MicroservicesConfig
+	10, // 2: controller.MicroservicesConfig.microserviceTags:type_name -> controller.MicroservicesConfig.MicroserviceTagsEntry
+	11, // 3: controller.MicroservicesConfig.chaincodeVersions:type_name -> controller.MicroservicesConfig.ChaincodeVersionsEntry
+	1,  // 4: controller.TerminateRequest.identity:type_name -> controller.EngineerIdentity
+	1,  // 5: controller.ListRequest.identity:type_name -> controller.EngineerIdentity
+	9,  // 6: controller.ListReply.instances:type_name -> controller.InstanceInfo
+	3,  // 7: controller.MicroservicesConfig.ChaincodeVersionsEntry.value:type_name -> controller.ChaincodeVersion
+	0,  // 8: controller.Controller.LaunchInstance:input_type -> controller.LaunchRequest
+	5,  // 9: controller.Controller.TerminateInstance:input_type -> controller.TerminateRequest
+	7,  // 10: controller.Controller.ListInstances:input_type -> controller.ListRequest
+	4,  // 11: controller.Controller.LaunchInstance:output_type -> controller.LaunchReply
+	6,  // 12: controller.Controller.TerminateInstance:output_type -> controller.TerminateReply
+	8,  // 13: controller.Controller.ListInstances:output_type -> controller.ListReply
+	11, // [11:14] is the sub-list for method output_type
+	8,  // [8:11] is the sub-list for method input_type
+	8,  // [8:8] is the sub-list for extension type_name
+	8,  // [8:8] is the sub-list for extension extendee
+	0,  // [0:8] is the sub-list for field type_name
 }
 
 func init() { file_devenv_rpc_controller_controller_proto_init() }
@@ -622,7 +807,7 @@ func file_devenv_rpc_controller_controller_proto_init() {
 			}
 		}
 		file_devenv_rpc_controller_controller_proto_msgTypes[2].Exporter = func(v interface{}, i int) interface{} {
-			switch v := v.(*LaunchReply); i {
+			switch v := v.(*MicroservicesConfig); i {
 			case 0:
 				return &v.state
 			case 1:
@@ -634,7 +819,7 @@ func file_devenv_rpc_controller_controller_proto_init() {
 			}
 		}
 		file_devenv_rpc_controller_controller_proto_msgTypes[3].Exporter = func(v interface{}, i int) interface{} {
-			switch v := v.(*TerminateRequest); i {
+			switch v := v.(*ChaincodeVersion); i {
 			case 0:
 				return &v.state
 			case 1:
@@ -646,7 +831,7 @@ func file_devenv_rpc_controller_controller_proto_init() {
 			}
 		}
 		file_devenv_rpc_controller_controller_proto_msgTypes[4].Exporter = func(v interface{}, i int) interface{} {
-			switch v := v.(*TerminateReply); i {
+			switch v := v.(*LaunchReply); i {
 			case 0:
 				return &v.state
 			case 1:
@@ -658,7 +843,7 @@ func file_devenv_rpc_controller_controller_proto_init() {
 			}
 		}
 		file_devenv_rpc_controller_controller_proto_msgTypes[5].Exporter = func(v interface{}, i int) interface{} {
-			switch v := v.(*ListRequest); i {
+			switch v := v.(*TerminateRequest); i {
 			case 0:
 				return &v.state
 			case 1:
@@ -670,7 +855,7 @@ func file_devenv_rpc_controller_controller_proto_init() {
 			}
 		}
 		file_devenv_rpc_controller_controller_proto_msgTypes[6].Exporter = func(v interface{}, i int) interface{} {
-			switch v := v.(*ListReply); i {
+			switch v := v.(*TerminateReply); i {
 			case 0:
 				return &v.state
 			case 1:
@@ -682,6 +867,30 @@ func file_devenv_rpc_controller_controller_proto_init() {
 			}
 		}
 		file_devenv_rpc_controller_controller_proto_msgTypes[7].Exporter = func(v interface{}, i int) interface{} {
+			switch v := v.(*ListRequest); i {
+			case 0:
+				return &v.state
+			case 1:
+				return &v.sizeCache
+			case 2:
+				return &v.unknownFields
+			default:
+				return nil
+			}
+		}
+		file_devenv_rpc_controller_controller_proto_msgTypes[8].Exporter = func(v interface{}, i int) interface{} {
+			switch v := v.(*ListReply); i {
+			case 0:
+				return &v.state
+			case 1:
+				return &v.sizeCache
+			case 2:
+				return &v.unknownFields
+			default:
+				return nil
+			}
+		}
+		file_devenv_rpc_controller_controller_proto_msgTypes[9].Exporter = func(v interface{}, i int) interface{} {
 			switch v := v.(*InstanceInfo); i {
 			case 0:
 				return &v.state
@@ -700,7 +909,7 @@ func file_devenv_rpc_controller_controller_proto_init() {
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: file_devenv_rpc_controller_controller_proto_rawDesc,
 			NumEnums:      0,
-			NumMessages:   8,
+			NumMessages:   12,
 			NumExtensions: 0,
 			NumServices:   1,
 		},

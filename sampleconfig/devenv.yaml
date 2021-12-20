@@ -9,28 +9,27 @@ postgres:
   ssl: false
 ec2:
   region:   eu-west-1
-  type:     t3.micro
-  ami:      ami-0950ca73b7667ca9a
+  type:     t3.medium
+  ami:      ami-06fb3d714e5ec3f41
   subnets:
-    - subnet-4cde9317
+    - subnet-08097bff98b3ddd6e
   sg:
-    - sg-08c44e1aeb8e660c5
-  iam:      arn:aws:iam::381432494051:instance-profile/dev-server
-  key: development-ireland
+    - sg-053a021412d7916bb
+  iam: arn:aws:iam::247521507133:instance-profile/int-server
+  key: vasilii-personal
   tags:
-    env: testdev
+    system: int
+    cluster: fleet
   userdata: |
             #!/bin/bash
             sudo -i -u ubuntu bash << EOF
+            aws ecr get-login-password --region eu-central-1 | docker login --username AWS --password-stdin 859852753396.dkr.ecr.eu-central-1.amazonaws.com
             mkdir -p tmp && cd tmp
-            aws s3 cp s3://devenv-ecosystem/kyc-chaincode.tar.gz kyc-chaincode.tar.gz   # for latest version only
-            # aws s3api get-object --bucket devenv-ecosystem --key kyc-chaincode.tar.gz kyc-chaincode.tar.gz --version-id <version>  # for specific version
-            tar -xzvf kyc-chaincode.tar.gz -C ~/godir/src
-            aws s3 cp s3://devenv-ecosystem/ecosystem.tar.gz ecosystem.tar.gz  # for latest version only
-            # aws s3api get-object --bucket devenv-ecosystem --key ecosystem.tar.gz ecosystem.tar.gz --version-id <version>  # for specific version
-            mkdir ecosystem
-            tar -xzvf ecosystem.tar.gz -C ecosystem
-            cd ecosystem
-            ansible-playbook -i dev/hosts deploy-dev-env.yml -e mode=kyc
+            git clone --single-branch -b iac/internal-devenv-infrastructure https://Optherium:$(cat /home/ubuntu/.github_token)@github.com/Optherium/infra
+            cd infra/ecosystem-consortium
+            ansible-playbook -i dev/hosts deploy-dev-env.yml -e mode={{ .Mode }} -e github_token=$(cat /home/ubuntu/.github_token) {{ with .MicroserviceTags }} {{ range . }} -e {{ .Name }}_service_tag={{ .Tag }} {{ end }} {{ end }} {{ with .ChaincodeVersions }} {{ range . }} -e {{ .Name }}_chaincode_{{ .Type }}={{ .Tag }} {{ end }} {{ end }}
+            ansible-playbook -i dev/hosts deploy-ms.yml -e mode={{ .Mode }} -e github_token=$(cat /home/ubuntu/.github_token) {{ with .MicroserviceTags }} {{ range . }} -e {{ .Name }}_service_tag={{ .Tag }} {{ end }} {{ end }} {{ with .ChaincodeVersions }} {{ range . }} -e {{ .Name }}_chaincode_{{ .Type }}={{ .Tag }} {{ end }} {{ end }}
+            rm /home/ubuntu/.github_token
             rm -rf ~/tmp
+            {{ if ne .SSHKey "" }}echo "{{ .SSHKey }}" >> /home/ubuntu/.ssh/authorized_keys {{ end }}
             EOF

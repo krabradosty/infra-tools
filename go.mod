@@ -3,6 +3,7 @@ module github.com/Optherium/ecs-deployer
 go 1.16
 
 require (
+	github.com/aws/aws-sdk-go v1.17.7
 	github.com/aws/aws-sdk-go-v2 v1.7.0
 	github.com/aws/aws-sdk-go-v2/config v1.0.0
 	github.com/aws/aws-sdk-go-v2/internal/ini v1.0.0 // indirect
@@ -13,6 +14,7 @@ require (
 	github.com/aws/aws-sdk-go-v2/service/ecs v1.0.0
 	github.com/aws/aws-sdk-go-v2/service/s3 v1.2.1
 	github.com/aws/aws-sdk-go-v2/service/ssm v1.6.0
+	github.com/go-git/go-git/v5 v5.4.2
 	github.com/golang-migrate/migrate/v4 v4.14.1
 	github.com/golang/protobuf v1.5.2
 	github.com/hashicorp/go-multierror v1.1.1

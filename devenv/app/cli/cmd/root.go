@@ -72,7 +72,15 @@ func run(h CommandHandler, arg string) {
 func execute(h CommandHandler, arg string) (string, error) {
 	ctx, cancel := context.WithTimeout(context.Background(), 1*time.Second)
 	defer cancel()
-	conn, err := grpc.DialContext(ctx, viper.GetString("devenv_address"), grpc.WithTransportCredentials(credentials.NewTLS(&tls.Config{})) /*, grpc.WithBlock()*/)
+	var creds grpc.DialOption
+	if viper.GetBool("ssl") {
+		creds = grpc.WithTransportCredentials(credentials.NewTLS(&tls.Config{
+			MinVersion: tls.VersionTLS12,
+		}))
+	} else {
+		creds = grpc.WithInsecure()
+	}
+	conn, err := grpc.DialContext(ctx, viper.GetString("devenv_address"), creds /*, grpc.WithBlock()*/)
 	if err != nil {
 		return "nil", errors.Wrap(err, "can not connect to server")
 	}
