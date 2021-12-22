@@ -29,10 +29,12 @@ var postgres = docker.ContainerDef{
 var testState = struct {
 	pgc        docker.Container
 	engineerID *controller.EngineerIdentity
+	msConfig   *controller.MicroservicesConfig
 	lis        *bufconn.Listener
 	logger     *zap.SugaredLogger
 }{
 	engineerID: &controller.EngineerIdentity{Email: "rpc@test.com", Secret: "test"},
+	msConfig:   &controller.MicroservicesConfig{Mode: "kyc_banking"},
 }
 
 func TestMain(t *testing.M) {
@@ -66,12 +68,12 @@ func TestServer(t *testing.T) {
 		wg.Add(1)
 		ctrlClient := prepareServerTest(t, &wg, testState.logger, tests.NewAwsEC2Mock(false, false))
 		// test cases
-		l1Out, err := ctrlClient.LaunchInstance(context.TODO(), &controller.LaunchRequest{Name: "fake-name-1", Identity: testState.engineerID})
+		l1Out, err := ctrlClient.LaunchInstance(context.TODO(), &controller.LaunchRequest{Name: "fake-name-1", Identity: testState.engineerID, Microservices: testState.msConfig})
 		require.Nil(t, err, "LaunchInstance should not fail")
 		list1Out, err := ctrlClient.ListInstances(context.TODO(), &controller.ListRequest{Identity: testState.engineerID})
 		require.Nil(t, err, "ListInstance should not fail")
 		require.Equal(t, 1, len(list1Out.Instances))
-		l2Out, err := ctrlClient.LaunchInstance(context.TODO(), &controller.LaunchRequest{Name: "fake-name-11", Identity: testState.engineerID})
+		l2Out, err := ctrlClient.LaunchInstance(context.TODO(), &controller.LaunchRequest{Name: "fake-name-11", Identity: testState.engineerID, Microservices: testState.msConfig})
 		require.Nil(t, err, "LaunchInstance should not fail")
 		list2Out, err := ctrlClient.ListInstances(context.TODO(), &controller.ListRequest{Identity: testState.engineerID})
 		require.Nil(t, err, "ListInstance should not fail")
@@ -103,7 +105,7 @@ func TestServer(t *testing.T) {
 		wg.Add(1)
 		ctrlClient := prepareServerTest(t, &wg, testState.logger, tests.NewAwsEC2Mock(false, true))
 		// test cases
-		lOut, err := ctrlClient.LaunchInstance(context.TODO(), &controller.LaunchRequest{Name: "fake-name-2", Identity: testState.engineerID})
+		lOut, err := ctrlClient.LaunchInstance(context.TODO(), &controller.LaunchRequest{Name: "fake-name-2", Identity: testState.engineerID, Microservices: testState.msConfig})
 		require.Nil(t, err, "LaunchInstance should not fail")
 		list1Out, err := ctrlClient.ListInstances(context.TODO(), &controller.ListRequest{Identity: testState.engineerID})
 		require.Nil(t, err, "ListInstance should not fail")
@@ -129,7 +131,7 @@ func TestServer(t *testing.T) {
 		wg.Add(1)
 		ctrlClient := prepareServerTest(t, &wg, testState.logger, tests.NewAwsEC2Mock(true, false))
 		// test cases
-		_, err := ctrlClient.LaunchInstance(context.TODO(), &controller.LaunchRequest{Name: "fake-name-3", Identity: testState.engineerID})
+		_, err := ctrlClient.LaunchInstance(context.TODO(), &controller.LaunchRequest{Name: "fake-name-3", Identity: testState.engineerID, Microservices: testState.msConfig})
 		require.NotNil(t, err, "LaunchInstance should fail")
 		list1Out, err := ctrlClient.ListInstances(context.TODO(), &controller.ListRequest{Identity: testState.engineerID})
 		require.Nil(t, err, "ListInstance should not fail")
@@ -155,12 +157,12 @@ func TestServer(t *testing.T) {
 		require.NotNil(t, err, "TerminateInstance should fail")
 		_, err = ctrlClient.TerminateInstance(context.TODO(), &controller.TerminateRequest{Id: "99999999", Identity: testState.engineerID})
 		require.NotNil(t, err, "TerminateInstance should fail")
-		_, err = ctrlClient.LaunchInstance(context.TODO(), &controller.LaunchRequest{Name: "fake-name-4", Identity: testState.engineerID})
+		_, err = ctrlClient.LaunchInstance(context.TODO(), &controller.LaunchRequest{Name: "fake-name-4", Identity: testState.engineerID, Microservices: testState.msConfig})
 		require.Nil(t, err, "LaunchInstance should not fail")
-		_, err = ctrlClient.LaunchInstance(context.TODO(), &controller.LaunchRequest{Name: "fake-name-4", Identity: testState.engineerID})
+		_, err = ctrlClient.LaunchInstance(context.TODO(), &controller.LaunchRequest{Name: "fake-name-4", Identity: testState.engineerID, Microservices: testState.msConfig})
 		require.NotNil(t, err, "LaunchInstance should fail")
 		_, err = ctrlClient.LaunchInstance(context.TODO(), &controller.LaunchRequest{Name: "fake-name-5",
-			Identity: &controller.EngineerIdentity{Email: "fake", Secret: "fake"}})
+			Identity: &controller.EngineerIdentity{Email: "fake", Secret: "fake"}, Microservices: testState.msConfig})
 		require.NotNil(t, err, "LaunchInstance should fail")
 		_, err = ctrlClient.ListInstances(context.TODO(), &controller.ListRequest{
 			Identity: &controller.EngineerIdentity{Email: "fake", Secret: "fake"}})
