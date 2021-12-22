@@ -164,6 +164,18 @@ func TestServer(t *testing.T) {
 		_, err = ctrlClient.LaunchInstance(context.TODO(), &controller.LaunchRequest{Name: "fake-name-5",
 			Identity: &controller.EngineerIdentity{Email: "fake", Secret: "fake"}, Microservices: testState.msConfig})
 		require.NotNil(t, err, "LaunchInstance should fail")
+		_, err = ctrlClient.LaunchInstance(context.TODO(), &controller.LaunchRequest{Name: "fake-name-6", Identity: testState.engineerID})
+		require.NotNil(t, err, "LaunchInstance should fail")
+		_, err = ctrlClient.LaunchInstance(context.TODO(), &controller.LaunchRequest{Name: "fake-name-7", Identity: testState.engineerID,
+			Microservices: &controller.MicroservicesConfig{Mode: "abc"}})
+		require.NotNil(t, err, "LaunchInstance should fail")
+		_, err = ctrlClient.LaunchInstance(context.TODO(), &controller.LaunchRequest{Name: "fake-name-8", Identity: testState.engineerID,
+			Microservices: &controller.MicroservicesConfig{Mode: "kyc", Preset: "cccd"}})
+		require.NotNil(t, err, "LaunchInstance should fail")
+		_, err = ctrlClient.LaunchInstance(context.TODO(), &controller.LaunchRequest{Name: "fake-name-9", Identity: testState.engineerID,
+			Microservices: &controller.MicroservicesConfig{Mode: "kyc",
+				Preset: "qa", ChaincodeVersions: map[string]*controller.ChaincodeVersion{"kyc": {Tag: "HEAD", Type: "branch"}}}})
+		require.Nil(t, err, "LaunchInstance should not fail")
 		_, err = ctrlClient.ListInstances(context.TODO(), &controller.ListRequest{
 			Identity: &controller.EngineerIdentity{Email: "fake", Secret: "fake"}})
 		require.NotNil(t, err, "ListInstance should fail")
