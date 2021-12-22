@@ -1,0 +1,153 @@
+version: '3'
+
+tasks:
+  docker:build:
+    desc:    This task builds Docker image for fleet server and migrate tool
+    summary: |
+             This task builds Docker image for fleet server and migrate tool
+             Dependencies:
+             - Docker >= 1.8.0 (https://docs.docker.com/engine/install/)
+    cmds:
+      - docker build --tag infra-tools/fleet:latest -f fleet/server.Dockerfile .
+
+  docker:build:cli:
+    desc:    This task builds Docker image for fleet cli
+    summary: |
+             This task builds Docker image for fleet cli
+             Dependencies:
+             - Docker >= 1.8.0 (https://docs.docker.com/engine/install/)
+    cmds:
+      - docker build --tag infra-tools/fleet-cli:latest -f fleet/cli.Dockerfile .
+
+  docker:run:
+    desc:    This task creates an image for fleet server and migrate tool and runs it
+    summary: |
+             This task creates an image for fleet server and migrate tool and runs it
+             Arguments should be passed using "task fleet:docker:run -- <arguments>"
+             To run in migrate mode pass "migrate" as first argument
+             Dependencies:
+             - Docker >= 1.8.0 (https://docs.docker.com/engine/install/)
+    cmds:
+      - task: docker:build
+      - docker run --network=host -it infra-tools/fleet:latest {{.CLI_ARGS}}
+
+  docker:run:cli:
+    desc:    This task creates an image for fleet cli and runs it
+    summary: |
+             This task creates an image for fleet cli and runs it
+             Arguments should be passed using "task fleet:docker:run:cli -- <arguments>"
+             Dependencies:
+             - Docker >= 1.8.0 (https://docs.docker.com/engine/install/)
+    cmds:
+      - task: docker:build:cli
+      - docker run --network=host -it infra-tools/fleet-cli:latest {{.CLI_ARGS}}
+
+  build:windows:
+    cmds:
+      - env GOOS=windows GOARCH=amd64 bash -c 'go build -o $BIN/fleet/$GOOS/$GOARCH/ ./fleet/app/...'
+      - env GOOS=windows GOARCH=386 bash -c 'go build -o $BIN/fleet/$GOOS/$GOARCH/ ./fleet/app/...'
+
+  build:linux:
+    cmds:
+      - env GOOS=linux GOARCH=amd64 bash -c 'go build -o $BIN/fleet/$GOOS/$GOARCH/ ./fleet/app/...'
+      - env GOOS=linux GOARCH=386 bash -c 'go build -o $BIN/fleet/$GOOS/$GOARCH/ ./fleet/app/...'
+
+  build:macos:
+    cmds:
+      - env GOOS=darwin GOARCH=amd64 bash -c 'go build -o $BIN/fleet/$GOOS/$GOARCH/ ./fleet/app/...'
+  #      - env GOOS=darwin GOARCH=386 bash -c 'go build -o $BIN/fleet/$GOOS/$GOARCH/ ./fleet/app/...'  # throws an error
+
+  build:
+    desc:    This task builds fleet tool
+    summary: |
+             This task builds fleet tool
+             Dependencies:
+             - "go" has to be in PATH
+    cmds:
+      - task: build:linux
+      - task: build:macos
+      - task: build:windows
+
+  build:prod:windows:
+    cmds:
+      - env GOOS=windows GOARCH=amd64 bash -c 'go build -ldflags "-s -w" -o $BIN/prod/fleet/$GOOS/$GOARCH/ ./fleet/app/...'
+      - env GOOS=windows GOARCH=386 bash -c 'go build -ldflags "-s -w" -o $BIN/prod/fleet/$GOOS/$GOARCH/ ./fleet/app/...'
+
+  build:prod:linux:
+    cmds:
+      - env GOOS=linux GOARCH=amd64 bash -c 'go build -ldflags "-s -w" -o $BIN/prod/fleet/$GOOS/$GOARCH/ ./fleet/app/...'
+      - env GOOS=linux GOARCH=386 bash -c 'go build -ldflags "-s -w" -o $BIN/prod/fleet/$GOOS/$GOARCH/ ./fleet/app/...'
+
+  build:prod:macos:
+    cmds:
+      - env GOOS=darwin GOARCH=amd64 bash -c 'go build -ldflags "-s -w" -o $BIN/prod/fleet/$GOOS/$GOARCH/ ./fleet/app/...'
+  #      - env GOOS=darwin GOARCH=386 bash -c 'go build -ldflags "-s -w" -o $BIN/prod/fleet/$GOOS/$GOARCH/ ./fleet/app/...'  # throws an error
+
+  build:prod:
+    desc:    This task builds fleet tool for prod
+    summary: |
+             This task builds fleet tool for prod
+             Dependencies:
+             - "go" has to be in PATH
+    cmds:
+      - task: build:prod:linux
+      - task: build:prod:macos
+      - task: build:prod:windows
+
+  run:server:
+    desc:    This task runs fleet server
+    summary: |
+             This task runs fleet server
+             Dependencies:
+             - "go" has to be in PATH
+    cmds:
+      - go run ./fleet/app/server/server.go
+
+  run:cli:
+    desc:    This task runs fleet cli
+    summary: |
+             This task runs fleet cli
+             Arguments should be passed using "task fleet:run:cli -- <arguments>"
+             Dependencies:
+             - "go" has to be in PATH
+    cmds:
+      - go run ./fleet/app/cli/cli.go {{.CLI_ARGS}}
+
+  run:migrate:cli:
+    cmds:
+      - migrate -database ${POSTGRESQL_URL} -path ./fleet/state/schema up
+
+  run:migrate:
+    desc:    This task runs migrate tool
+    summary: |
+             This task runs migrate tool
+             Arguments should be passed using "task fleet:run:migrate -- <arguments>"
+             Dependencies:
+             - "go" has to be in PATH
+    cmds:
+      - go run ./fleet/app/migrate/migrate.go {{.CLI_ARGS}}
+
+  test:
+    desc:    This task runs tests for fleet tool
+    summary: |
+             This task runs tests for fleet tool
+             Dependencies:
+             - "go" has to be in PATH
+    cmds:
+      - GOMAXPROCS=4 go test -cover -parallel 4 -v ./fleet/state ./fleet/rpc
+
+  proto:original:
+    cmds:
+      - protoc --go_out=. --go_opt=paths=source_relative --go-grpc_out=. --go-grpc_opt=paths=source_relative fleet/rpc/controller/controller.proto
+
+  proto:
+    desc:    This task runs protobuf generator for fleet tool
+    summary: |
+             This task runs protobuf generator for fleet tool
+             Dependencies:
+             - "protoc" (https://grpc.io/docs/protoc-installation/)
+             - "protoc-gen-go" and "protoc-gen-go-grpc" (https://grpc.io/docs/languages/go/quickstart/)
+             - "go-proto-validators" (https://github.com/mwitkow/go-proto-validators#installing-and-using)
+    cmds:
+      - protoc --proto_path=./vendor --proto_path=. --go_out=paths=source_relative:. --go-grpc_out=paths=source_relative:. --govalidators_out=paths=source_relative:. fleet/rpc/controller/controller.proto
+      - protoc --proto_path=./vendor --proto_path=. --go_out=paths=source_relative:. --go-grpc_out=paths=source_relative:. --govalidators_out=paths=source_relative:. fleet/rpc/errdetails/errdetails.proto

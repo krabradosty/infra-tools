@@ -1,0 +1,113 @@
+package main
+
+import (
+	"context"
+	"github.com/Optherium/ecs-deployer/fleet/config"
+	"github.com/Optherium/ecs-deployer/fleet/rpc"
+	"github.com/Optherium/ecs-deployer/fleet/rpc/controller"
+	"github.com/Optherium/ecs-deployer/foundation/database"
+	"github.com/Optherium/ecs-deployer/foundation/log"
+	awsConfig "github.com/aws/aws-sdk-go-v2/config"
+	awsEC2SDK "github.com/aws/aws-sdk-go-v2/service/ec2"
+
+	"github.com/pkg/errors"
+	"go.uber.org/zap"
+	"google.golang.org/grpc"
+	"net"
+	"os"
+	"os/signal"
+	"strconv"
+	"syscall"
+	"time"
+)
+
+func main() {
+	logger, err := log.Init(false)
+	if err != nil {
+		panic(err)
+	}
+
+	if err = run(context.Background(), logger); err != nil {
+		logger.Error("Server fail: ", err)
+		os.Exit(1)
+	}
+	logger.Info("Server successfully terminated")
+}
+
+func run(rootCtx context.Context, logger *zap.SugaredLogger) error {
+	ctx, cancel := context.WithTimeout(rootCtx, 3*time.Second)
+	defer cancel()
+	gConf, err := config.Load(ctx, config.DefaultConfigPath)
+	if err != nil {
+		return err
+	}
+	logger.Info("Global config has been loaded: ", gConf)
+
+	// ==============================================
+	// Channel to listen for an interrupt or terminate signal from the OS.
+	// Use a buffered channel because the signal package requires it.
+	shutdown := make(chan os.Signal, 1)
+	signal.Notify(shutdown, os.Interrupt, syscall.SIGTERM)
+
+	// =========================================================================
+	// Start Database
+	db, err := database.Open(gConf.Postgres)
+	if err != nil {
+		return errors.Wrap(err, "connection to postgres")
+	}
+	defer func() {
+		logger.Infof("Database Stopping : %s", gConf.Postgres.Host)
+		if err := db.Close(); err != nil {
+			logger.Info("Database connection failed to close gracefully: ", err)
+		}
+	}()
+	logger.Info("Database is initialized")
+
+	// =========================================================================
+	// AWS SDK
+	ctx, cancel = context.WithTimeout(rootCtx, 3*time.Second)
+	defer cancel()
+	awsConf, err := awsConfig.LoadDefaultConfig(ctx)
+	if err != nil {
+		return errors.Wrap(err, "load aws config")
+	}
+	awsEC2 := awsEC2SDK.NewFromConfig(awsConf, func(options *awsEC2SDK.Options) {
+		options.Region = gConf.EC2.Region
+	})
+
+	// ==============================================
+	// Run GRPC Server
+	listener, err := net.Listen("tcp", ":"+strconv.Itoa(gConf.Port))
+	if err != nil {
+		return errors.Wrap(err, "fail to start tcp listener")
+	}
+	server := grpc.NewServer()
+	controllerServer := rpc.NewController(db, logger.With("module", "controller"), shutdown, awsEC2, gConf.EC2,
+		gConf.Engineer, gConf.Microservices, gConf.Chaincodes)
+	controller.RegisterControllerServer(server, controllerServer)
+	// Channel to listen for errors coming from the listener.
+	serverErrors := make(chan error, 1)
+	go func() {
+		logger.Infof("GRPC server has been initialized on %s", listener.Addr())
+		serverErrors <- server.Serve(listener)
+	}()
+
+	// =========================================================================
+	// Shutdown
+	select {
+	case err := <-serverErrors:
+		listener.Close()
+		return errors.Wrap(err, "grpc server listen error")
+	case sig := <-shutdown:
+		logger.Infof("Starting graceful shutdown, received signal: %v", sig)
+		server.GracefulStop()
+		ctx, cancel := context.WithTimeout(rootCtx, 5000*time.Millisecond)
+		defer cancel()
+		err := controllerServer.GracefulShutdown(ctx)
+		server.Stop()
+		if err != nil {
+			return errors.Wrap(err, "graceful shutdown fail")
+		}
+		return nil
+	}
+}

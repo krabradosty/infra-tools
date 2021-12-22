@@ -1,0 +1,68 @@
+syntax = "proto3";
+import "github.com/mwitkow/go-proto-validators/validator.proto";
+
+option go_package = "ecs-deployer/fleet/rpc/controller";
+
+package controller;
+
+service Controller {
+  rpc LaunchInstance (LaunchRequest) returns (LaunchReply) {}
+  rpc TerminateInstance (TerminateRequest) returns (TerminateReply) {}
+  rpc ListInstances (ListRequest) returns (ListReply) {}
+}
+
+message LaunchRequest {
+  string name = 1 [(validator.field) = {length_gt: 2}];
+  EngineerIdentity identity = 2 [(validator.field) = {msg_exists : true}];
+  MicroservicesConfig microservices = 3 [(validator.field) = {msg_exists : true}];
+}
+
+message EngineerIdentity {
+  string email = 1 [(validator.field) = {length_gt: 3}];
+  string secret = 2 [(validator.field) = {length_gt: 3}];
+  string publickey = 3;
+}
+
+message MicroservicesConfig {
+  string mode = 1 [(validator.field) = {regex: "^kyc(?:_banking)?$", msg_exists: true}];
+  string preset = 2 [(validator.field) = {regex: "^(?:|rc|qa|latest|versioned|(?:eco[sp2]-.+))$"}];
+  map<string, string> microserviceTags = 3;
+  map<string, ChaincodeVersion> chaincodeVersions = 4;
+}
+
+message ChaincodeVersion {
+  string tag = 1 [(validator.field) = {msg_exists: true}];
+  string type = 2 [(validator.field) = {regex: "^(?:tag|branch)$", msg_exists: true}];
+}
+
+message LaunchReply {
+  string name = 1;
+  string id = 2;
+  string ip = 3;
+}
+
+message TerminateRequest {
+  string id = 1 [(validator.field) = {length_gt: 0}];
+  EngineerIdentity identity = 2 [(validator.field) = {msg_exists : true}];
+}
+
+message TerminateReply {
+
+}
+
+message ListRequest {
+  EngineerIdentity identity = 1 [(validator.field) = {msg_exists : true}];
+}
+
+message ListReply {
+  repeated InstanceInfo instances = 1;
+}
+
+message InstanceInfo {
+  string id = 1;
+  string name = 2;
+  string awsID = 3;
+  string ip = 4;
+  string owner = 5;
+  string state = 6;
+}
