@@ -7,7 +7,7 @@ req_timeout:    30 #seconds
 
 microservices:
   mode: kyc           # kyc or kyc_banking
-  preset: versioned   # rc, latest, versioned or any cluster that has msVersions (like ecos-q01)
+  preset: versioned   # rc, qa/latest, versioned or any cluster that has msVersions (like ecos-q01)
   microservicesTags:  # will overwrite preset values
     aml: v1.16.0
     pdf: 14db5965

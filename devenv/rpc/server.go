@@ -61,417 +61,11 @@ type CcVersion struct {
 	Type string // either "branch" or "tag"
 }
 
-type Microservice struct {
-	Name string
-	Repo string
-}
-
-type Chaincode struct {
-	Name          string
-	Repo          string
-	MsVersionsKey string
-}
-
 type TemplateData struct {
 	SSHKey            string
 	Mode              string
 	MicroserviceTags  []*MsTag
 	ChaincodeVersions []*CcVersion
-}
-
-var allMicroservices = []Microservice{
-	{
-		Name: "aml",
-		Repo: "aml-service",
-	},
-	{
-		Name: "autopayment",
-		Repo: "autopayment-service",
-	},
-	{
-		Name: "backoffice",
-		Repo: "banking-backoffice",
-	},
-	{
-		Name: "backofficePfsRest",
-		Repo: "banking-backoffice-pfs-rest",
-	},
-	{
-		Name: "bankingKernel",
-		Repo: "banking-kernel",
-	},
-	{
-		Name: "cardToken",
-		Repo: "card-token-service",
-	},
-	{
-		Name: "channelsListener",
-		Repo: "channels-listener-service",
-	},
-	{
-		Name: "clientEvent",
-		Repo: "client-events-service",
-	},
-	{
-		Name: "clientGateway",
-		Repo: "client-api-gateway",
-	},
-	{
-		Name: "document",
-		Repo: "document-service",
-	},
-	{
-		Name: "dvs",
-		Repo: "dvs-service",
-	},
-	{
-		Name: "email",
-		Repo: "email-service",
-	},
-	{
-		Name: "kybBackend",
-		Repo: "kyb-backend",
-	},
-	{
-		Name: "migration",
-		Repo: "migration-service",
-	},
-	{
-		Name: "pdf",
-		Repo: "pdf-service",
-	},
-	{
-		Name: "phone",
-		Repo: "phone-service",
-	},
-	{
-		Name: "push",
-		Repo: "push-service",
-	},
-	{
-		Name: "subscriptionScheduler",
-		Repo: "subscription-scheduler-service",
-	},
-	{
-		Name: "task",
-		Repo: "task-service",
-	},
-	{
-		Name: "universalTxFee",
-		Repo: "universal-tx-fee-trigger",
-	},
-}
-
-var allChaincodes = []Chaincode{
-	{
-		Name:          "kyc",
-		Repo:          "kyc-chaincode",
-		MsVersionsKey: "kyc-cc",
-	},
-}
-
-func fillMsPreset(tag string) []*MsTag {
-	var s []*MsTag
-	for _, ms := range allMicroservices {
-		s = append(s, &MsTag{
-			Name: ms.Name,
-			Tag:  tag,
-		})
-	}
-	return s
-}
-
-func fillCcPreset(tag string, _type string) []*CcVersion {
-	var s []*CcVersion
-	for _, cc := range allChaincodes {
-		s = append(s, &CcVersion{
-			Name: cc.Name,
-			Tag:  tag,
-			Type: _type,
-		})
-	}
-	return s
-}
-
-func mapToSliceOfMsTag(m map[string]string) []*MsTag {
-	var s []*MsTag
-	for key, value := range m {
-		s = append(s, &MsTag{
-			Name: key,
-			Tag:  value,
-		})
-	}
-	return s
-}
-
-func recursiveTagLess(partsOne, partsTwo []string) bool {
-	if len(partsOne) == 0 {
-		return true
-	}
-	if len(partsTwo) == 0 {
-		return false
-	}
-	partOne, err := strconv.Atoi(partsOne[0])
-	if err != nil {
-		return true
-	}
-	partTwo, err := strconv.Atoi(partsTwo[0])
-	if err != nil {
-		return false
-	}
-
-	if partOne < partTwo {
-		return true
-	} else if partOne > partTwo {
-		return false
-	}
-
-	return recursiveTagLess(partsOne[1:], partsTwo[1:])
-}
-
-func tagLess(tagOne, tagTwo string) bool {
-	toParts := func(tag string) []string {
-		return strings.Split(strings.Replace(tag, "v", "", 1), ".")
-	}
-
-	return recursiveTagLess(toParts(tagOne), toParts(tagTwo))
-}
-
-func getGithubToken() (string, error) {
-	sess, err := session.NewSession(&aws.Config{
-		Region: aws.String("eu-west-1"),
-	})
-	if err != nil {
-		return "", err
-	}
-	svc := ssm.New(sess)
-	parameterName := "central-ms-gitHubToken"
-	decryption := true
-	res, err := svc.GetParameter(&ssm.GetParameterInput{
-		Name:           &parameterName,
-		WithDecryption: &decryption,
-	})
-	if err != nil {
-		return "", err
-	}
-	return *res.Parameter.Value, nil
-}
-
-func getLatestEcrRepoTag(ctx context.Context, svc *ecr.ECR, name string) (string, error) {
-	latest := "latest"
-	latestPushedAt := time.Unix(0, 0)
-
-	tagStatus := "TAGGED"
-	registry := "859852753396"
-
-	err := svc.DescribeImagesPagesWithContext(ctx, &ecr.DescribeImagesInput{
-		Filter:         &ecr.DescribeImagesFilter{TagStatus: &tagStatus},
-		RepositoryName: &name,
-		RegistryId:     &registry,
-	}, func(res *ecr.DescribeImagesOutput, _ bool) bool {
-		for _, image := range res.ImageDetails {
-			for _, tag := range image.ImageTags {
-				if strings.HasPrefix(*tag, "v") {
-					if image.ImagePushedAt.After(latestPushedAt) {
-						latest = *tag
-						latestPushedAt = *image.ImagePushedAt
-					}
-				}
-			}
-		}
-		return true
-	})
-	if err != nil {
-		return "", err
-	}
-	return latest, nil
-}
-
-func getLatestGitRepoTag(ctx context.Context, token, name string) (string, error) { // https://github.com/src-d/go-git/issues/1030#issuecomment-443679681
-	latest := "HEAD"
-
-	remote := git.NewRemote(memory.NewStorage(), &gitConfig.RemoteConfig{
-		Name: "origin",
-		URLs: []string{
-			fmt.Sprintf("https://Optherium:%s@github.com/Optherium/%s", token, name),
-		},
-	})
-	list, err := remote.ListContext(ctx, &git.ListOptions{})
-	if err != nil {
-		return "", err
-	}
-	for _, ref := range list {
-		if ref.Name().IsTag() && strings.HasPrefix(ref.Name().Short(), "v") {
-			if tagLess(latest, ref.Name().Short()) {
-				latest = ref.Name().Short()
-			}
-		}
-	}
-	return latest, nil
-}
-
-func getLatestVersionedMs(ctx context.Context) ([]*MsTag, error) {
-	sess, err := session.NewSession(&aws.Config{
-		Region: aws.String("eu-central-1"),
-	})
-	if err != nil {
-		return nil, err
-	}
-	svc := ecr.New(sess)
-	var s []*MsTag
-	for _, ms := range allMicroservices {
-		latest, err := getLatestEcrRepoTag(ctx, svc, ms.Repo)
-		if err != nil {
-			return nil, err
-		}
-		s = append(s, &MsTag{
-			Name: ms.Name,
-			Tag:  latest,
-		})
-	}
-	return s, nil
-}
-
-func getLatestVersionedCc(ctx context.Context) ([]*CcVersion, error) {
-	var s []*CcVersion
-	token, err := getGithubToken()
-	if err != nil {
-		return nil, err
-	}
-	for _, cc := range allChaincodes {
-		latest, err := getLatestGitRepoTag(ctx, token, cc.Repo)
-		if err != nil {
-			return nil, err
-		}
-		s = append(s, &CcVersion{
-			Name: cc.Name,
-			Tag:  latest,
-			Type: "tag",
-		})
-	}
-	return s, nil
-}
-
-func getMsVersions(ctx context.Context, clusterName string) ([]*MsTag, []*CcVersion, error) {
-	var ms []*MsTag
-	var ccs []*CcVersion
-
-	sess, err := session.NewSession()
-	if err != nil {
-		return nil, nil, err
-	}
-
-	roleToAssumeArn := "arn:aws:iam::859852753396:role/int-fleet-server"
-
-	sess, err = session.NewSession(&aws.Config{
-		Region: aws.String("eu-central-1"),
-		Credentials: stscreds.NewCredentials(
-			sess,
-			roleToAssumeArn,
-			func(provider *stscreds.AssumeRoleProvider) {
-				provider.RoleSessionName = "fleet_get_ms_versions"
-			},
-		),
-	})
-	if err != nil {
-		return nil, nil, err
-	}
-
-	svc := ssm.New(sess)
-	parameterName := fmt.Sprintf("%s-msVersions", clusterName)
-
-	res, err := svc.GetParameterWithContext(ctx, &ssm.GetParameterInput{
-		Name: &parameterName,
-	})
-	if err != nil {
-		return nil, nil, err
-	}
-
-	var msVersions map[string]string
-	err = json.Unmarshal([]byte(*res.Parameter.Value), &msVersions)
-	if err != nil {
-		return nil, nil, err
-	}
-
-	for _, cc := range allChaincodes {
-		if val, ok := msVersions[cc.MsVersionsKey]; ok {
-			ccs = append(ccs, &CcVersion{
-				Name: cc.Name,
-				Tag:  val,
-				Type: "tag",
-			})
-		}
-	}
-
-	if val, ok := msVersions["dvs1"]; ok {
-		msVersions["dvs"] = val // special case for dvs
-	}
-
-	ms = mapToSliceOfMsTag(msVersions)
-	return ms, ccs, nil
-}
-
-func getPreset(ctx context.Context, name string) ([]*MsTag, []*CcVersion, error) {
-	var ms []*MsTag
-	var cc []*CcVersion
-	var err error
-	switch name {
-	case "rc":
-		{
-			ms = fillMsPreset("rc")
-			cc = fillCcPreset("release-candidate", "branch")
-		}
-	case "", "qa":
-		{
-			ms = fillMsPreset("latest")
-			cc = fillCcPreset("master", "branch")
-		}
-	case "versioned":
-		{
-			ms, err = getLatestVersionedMs(ctx)
-			if err != nil {
-				return nil, nil, err
-			}
-			cc, err = getLatestVersionedCc(ctx)
-			if err != nil {
-				return nil, nil, err
-			}
-		}
-	default:
-		{
-			ms, cc, err = getMsVersions(ctx, name)
-			if err != nil {
-				return nil, nil, err
-			}
-		}
-	}
-	return ms, cc, err
-}
-
-func getVersionConfig(ctx context.Context, microservicesConfig *controller.MicroservicesConfig) ([]*MsTag, []*CcVersion, error) {
-	microservicesTags := microservicesConfig.GetMicroserviceTags()
-	chaincodesVersions := microservicesConfig.GetChaincodeVersions()
-
-	preset := microservicesConfig.GetPreset()
-	msPreset, ccPreset, err := getPreset(ctx, preset)
-	if err != nil {
-		return nil, nil, status.New(codes.InvalidArgument, fmt.Sprintf("Failed to get preset: %v", err)).Err()
-	}
-
-	for _, ms := range msPreset {
-		if val, ok := microservicesTags[strings.ToLower(ms.Name)]; ok { // ToLower needed because viper lowercases all names on client side
-			ms.Tag = val
-		}
-	}
-
-	for _, cc := range ccPreset {
-		if val, ok := chaincodesVersions[strings.ToLower(cc.Name)]; ok { // ToLower needed because viper lowercases all names on client side
-			cc.Tag = val.GetTag()
-			cc.Type = val.GetType()
-		}
-	}
-
-	return msPreset, ccPreset, nil
 }
 
 func NewController(db *sqlx.DB, l *zap.SugaredLogger, sd chan os.Signal, sdk EC2Runner, ec2c config.EC2Config, engConf config.EngineerConfig) *Controller {
@@ -692,4 +286,321 @@ func (c *Controller) failInstance(ctx context.Context, instID int) {
 	if dbErr != nil {
 		c.logger.Error("Fail to update instance state to failed: ", instID, dbErr)
 	}
+}
+
+// fillMsPreset function fills a microservices preset with the same tag for all microservices
+func fillMsPreset(tag string) []*MsTag {
+	var s []*MsTag
+	for _, ms := range config.AllMicroservices {
+		s = append(s, &MsTag{
+			Name: ms.Name,
+			Tag:  tag,
+		})
+	}
+	return s
+}
+
+// fillCcPreset function fills a chaincodes preset with the same tag and type for all chaincodes
+func fillCcPreset(tag string, _type string) []*CcVersion {
+	var s []*CcVersion
+	for _, cc := range config.AllChaincodes {
+		s = append(s, &CcVersion{
+			Name: cc.Name,
+			Tag:  tag,
+			Type: _type,
+		})
+	}
+	return s
+}
+
+// mapToSliceOfMsTag function creates a slice of MsTag instances from a map of names to versions (needed for templating)
+func mapToSliceOfMsTag(m map[string]string) []*MsTag {
+	var s []*MsTag
+	for key, value := range m {
+		s = append(s, &MsTag{
+			Name: key,
+			Tag:  value,
+		})
+	}
+	return s
+}
+
+// recursiveTagLess function compares each part of a semantic tag
+func recursiveTagLess(partsOne, partsTwo []string) bool {
+	if len(partsOne) == 0 {
+		return true
+	}
+	if len(partsTwo) == 0 {
+		return false
+	}
+	partOne, err := strconv.Atoi(partsOne[0])
+	if err != nil {
+		return true
+	}
+	partTwo, err := strconv.Atoi(partsTwo[0])
+	if err != nil {
+		return false
+	}
+
+	if partOne < partTwo {
+		return true
+	} else if partOne > partTwo {
+		return false
+	}
+
+	return recursiveTagLess(partsOne[1:], partsTwo[1:])
+}
+
+// tagLess function compares two semantic tags (e.g. v1.2.3) and returns if the first one is smaller than second
+func tagLess(tagOne, tagTwo string) bool {
+	toParts := func(tag string) []string {
+		return strings.Split(strings.Replace(tag, "v", "", 1), ".")
+	}
+
+	return recursiveTagLess(toParts(tagOne), toParts(tagTwo))
+}
+
+func getGithubToken() (string, error) {
+	sess, err := session.NewSession(&aws.Config{
+		Region: aws.String("eu-west-1"),
+	})
+	if err != nil {
+		return "", err
+	}
+	svc := ssm.New(sess)
+	parameterName := "central-ms-gitHubToken"
+	decryption := true
+	res, err := svc.GetParameter(&ssm.GetParameterInput{
+		Name:           &parameterName,
+		WithDecryption: &decryption,
+	})
+	if err != nil {
+		return "", err
+	}
+	return *res.Parameter.Value, nil
+}
+
+// getLatestEcrRepoTag gets latest semantically versioned tag from ECR repo
+func getLatestEcrRepoTag(ctx context.Context, svc *ecr.ECR, name string) (string, error) {
+	latest := "latest"
+	latestPushedAt := time.Unix(0, 0)
+
+	tagStatus := "TAGGED"
+	registry := "859852753396"
+
+	err := svc.DescribeImagesPagesWithContext(ctx, &ecr.DescribeImagesInput{
+		Filter:         &ecr.DescribeImagesFilter{TagStatus: &tagStatus},
+		RepositoryName: &name,
+		RegistryId:     &registry,
+	}, func(res *ecr.DescribeImagesOutput, _ bool) bool {
+		for _, image := range res.ImageDetails {
+			for _, tag := range image.ImageTags {
+				if strings.HasPrefix(*tag, "v") {
+					if image.ImagePushedAt.After(latestPushedAt) {
+						latest = *tag
+						latestPushedAt = *image.ImagePushedAt
+					}
+				}
+			}
+		}
+		return true
+	})
+	if err != nil {
+		return "", err
+	}
+	return latest, nil
+}
+
+// getLatestGitRepoTag gets latest semantically versioned tag from remote GitHub repo
+func getLatestGitRepoTag(ctx context.Context, token, name string) (string, error) {
+	latest := "HEAD"
+
+	remote := git.NewRemote(memory.NewStorage(), &gitConfig.RemoteConfig{
+		Name: "origin",
+		URLs: []string{
+			fmt.Sprintf("https://Optherium:%s@github.com/Optherium/%s", token, name),
+		},
+	})
+	list, err := remote.ListContext(ctx, &git.ListOptions{})
+	if err != nil {
+		return "", err
+	}
+	for _, ref := range list {
+		if ref.Name().IsTag() && strings.HasPrefix(ref.Name().Short(), "v") {
+			if tagLess(latest, ref.Name().Short()) {
+				latest = ref.Name().Short()
+			}
+		}
+	}
+	return latest, nil
+}
+
+// getLatestVersionedMs function gets latest semantically tagged version of each microservice
+func getLatestVersionedMs(ctx context.Context) ([]*MsTag, error) {
+	sess, err := session.NewSession(&aws.Config{
+		Region: aws.String("eu-central-1"),
+	})
+	if err != nil {
+		return nil, err
+	}
+	svc := ecr.New(sess)
+	var s []*MsTag
+	for _, ms := range config.AllMicroservices {
+		latest, err := getLatestEcrRepoTag(ctx, svc, ms.Repo)
+		if err != nil {
+			return nil, err
+		}
+		s = append(s, &MsTag{
+			Name: ms.Name,
+			Tag:  latest,
+		})
+	}
+	return s, nil
+}
+
+// getLatestVersionedCc function gets latest semantically tagged version of each chaincode
+func getLatestVersionedCc(ctx context.Context) ([]*CcVersion, error) {
+	var s []*CcVersion
+	token, err := getGithubToken()
+	if err != nil {
+		return nil, err
+	}
+	for _, cc := range config.AllChaincodes {
+		latest, err := getLatestGitRepoTag(ctx, token, cc.Repo)
+		if err != nil {
+			return nil, err
+		}
+		s = append(s, &CcVersion{
+			Name: cc.Name,
+			Tag:  latest,
+			Type: "tag",
+		})
+	}
+	return s, nil
+}
+
+// getMsVersions function assumes a role in prod account and then gets -msVersions parameter from paramterer store
+func getMsVersions(ctx context.Context, clusterName string) ([]*MsTag, []*CcVersion, error) {
+	var ms []*MsTag
+	var ccs []*CcVersion
+
+	sess, err := session.NewSession()
+	if err != nil {
+		return nil, nil, err
+	}
+
+	roleToAssumeArn := "arn:aws:iam::859852753396:role/int-fleet-server"
+
+	sess, err = session.NewSession(&aws.Config{
+		Region: aws.String("eu-central-1"),
+		Credentials: stscreds.NewCredentials(
+			sess,
+			roleToAssumeArn,
+			func(provider *stscreds.AssumeRoleProvider) {
+				provider.RoleSessionName = "fleet_get_ms_versions"
+			},
+		),
+	})
+	if err != nil {
+		return nil, nil, err
+	}
+
+	svc := ssm.New(sess)
+	parameterName := fmt.Sprintf("%s-msVersions", clusterName)
+
+	res, err := svc.GetParameterWithContext(ctx, &ssm.GetParameterInput{
+		Name: &parameterName,
+	})
+	if err != nil {
+		return nil, nil, err
+	}
+
+	var msVersions map[string]string
+	err = json.Unmarshal([]byte(*res.Parameter.Value), &msVersions)
+	if err != nil {
+		return nil, nil, err
+	}
+
+	for _, cc := range config.AllChaincodes {
+		if val, ok := msVersions[cc.MsVersionsKey]; ok {
+			ccs = append(ccs, &CcVersion{
+				Name: cc.Name,
+				Tag:  val,
+				Type: "tag",
+			})
+		}
+	}
+
+	if val, ok := msVersions["dvs1"]; ok {
+		msVersions["dvs"] = val // special case for dvs
+	}
+
+	ms = mapToSliceOfMsTag(msVersions)
+	return ms, ccs, nil
+}
+
+// getPreset function gets preset values based on the name of preset (rc, qa/latest, versioned, cluster name)
+func getPreset(ctx context.Context, name string) ([]*MsTag, []*CcVersion, error) {
+	var ms []*MsTag
+	var cc []*CcVersion
+	var err error
+	switch name {
+	case "rc":
+		{
+			ms = fillMsPreset("rc")
+			cc = fillCcPreset("release-candidate", "branch")
+		}
+	case "", "qa", "latest":
+		{
+			ms = fillMsPreset("latest")
+			cc = fillCcPreset("master", "branch")
+		}
+	case "versioned":
+		{
+			ms, err = getLatestVersionedMs(ctx)
+			if err != nil {
+				return nil, nil, err
+			}
+			cc, err = getLatestVersionedCc(ctx)
+			if err != nil {
+				return nil, nil, err
+			}
+		}
+	default:
+		{
+			ms, cc, err = getMsVersions(ctx, name)
+			if err != nil {
+				return nil, nil, err
+			}
+		}
+	}
+	return ms, cc, err
+}
+
+// getVersionConfig function returns slice of MsTag's and slice of CcVersion's ready to use in template
+// by using variables in microservices config received from client (preset and specific versions)
+func getVersionConfig(ctx context.Context, microservicesConfig *controller.MicroservicesConfig) ([]*MsTag, []*CcVersion, error) {
+	microservicesTags := microservicesConfig.GetMicroserviceTags()
+	chaincodesVersions := microservicesConfig.GetChaincodeVersions()
+
+	preset := microservicesConfig.GetPreset()
+	msPreset, ccPreset, err := getPreset(ctx, preset)
+	if err != nil {
+		return nil, nil, status.New(codes.InvalidArgument, fmt.Sprintf("Failed to get preset: %v", err)).Err()
+	}
+
+	for _, ms := range msPreset {
+		if val, ok := microservicesTags[strings.ToLower(ms.Name)]; ok { // ToLower needed because viper lowercases all names on client side
+			ms.Tag = val
+		}
+	}
+
+	for _, cc := range ccPreset {
+		if val, ok := chaincodesVersions[strings.ToLower(cc.Name)]; ok { // ToLower needed because viper lowercases all names on client side
+			cc.Tag = val.GetTag()
+			cc.Type = val.GetType()
+		}
+	}
+
+	return msPreset, ccPreset, nil
 }

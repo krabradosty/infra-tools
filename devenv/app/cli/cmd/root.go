@@ -80,7 +80,7 @@ func execute(h CommandHandler, arg string) (string, error) {
 	} else {
 		creds = grpc.WithInsecure()
 	}
-	conn, err := grpc.DialContext(ctx, viper.GetString("devenv_address"), creds /*, grpc.WithBlock()*/)
+	conn, err := grpc.DialContext(ctx, viper.GetString("devenv_address"), creds)
 	if err != nil {
 		return "nil", errors.Wrap(err, "can not connect to server")
 	}

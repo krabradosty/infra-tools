@@ -30,7 +30,6 @@ func initLaunch() *cobra.Command {
 func launchHandler(ctx context.Context, c controller.ControllerClient, name string, done chan string, errDone chan error) {
 	microservicesConfig := viper.GetStringMap("microservices")
 	var ccVersions = make(map[string]*controller.ChaincodeVersion)
-	fmt.Println(microservicesConfig)
 	if clientCcVersions, ok := microservicesConfig["chaincodeversions"]; ok {
 		for k, v := range clientCcVersions.(map[string]interface{}) {
 			vm := v.(map[string]interface{})

@@ -47,3 +47,105 @@ func Load(ctx context.Context, path string) (*GlobalConfig, error) {
 
 	return globalConf, nil
 }
+
+type Microservice struct {
+	Name string
+	Repo string
+}
+
+type Chaincode struct {
+	Name          string
+	Repo          string
+	MsVersionsKey string
+}
+
+var AllMicroservices = []Microservice{
+	{
+		Name: "aml",
+		Repo: "aml-service",
+	},
+	{
+		Name: "autopayment",
+		Repo: "autopayment-service",
+	},
+	{
+		Name: "backoffice",
+		Repo: "banking-backoffice",
+	},
+	{
+		Name: "backofficePfsRest",
+		Repo: "banking-backoffice-pfs-rest",
+	},
+	{
+		Name: "bankingKernel",
+		Repo: "banking-kernel",
+	},
+	{
+		Name: "cardToken",
+		Repo: "card-token-service",
+	},
+	{
+		Name: "channelsListener",
+		Repo: "channels-listener-service",
+	},
+	{
+		Name: "clientEvent",
+		Repo: "client-events-service",
+	},
+	{
+		Name: "clientGateway",
+		Repo: "client-api-gateway",
+	},
+	{
+		Name: "document",
+		Repo: "document-service",
+	},
+	{
+		Name: "dvs",
+		Repo: "dvs-service",
+	},
+	{
+		Name: "email",
+		Repo: "email-service",
+	},
+	{
+		Name: "kybBackend",
+		Repo: "kyb-backend",
+	},
+	{
+		Name: "migration",
+		Repo: "migration-service",
+	},
+	{
+		Name: "pdf",
+		Repo: "pdf-service",
+	},
+	{
+		Name: "phone",
+		Repo: "phone-service",
+	},
+	{
+		Name: "push",
+		Repo: "push-service",
+	},
+	{
+		Name: "subscriptionScheduler",
+		Repo: "subscription-scheduler-service",
+	},
+	{
+		Name: "task",
+		Repo: "task-service",
+	},
+	{
+		Name: "universalTxFee",
+		Repo: "universal-tx-fee-trigger",
+	},
+}
+
+var AllChaincodes = []Chaincode{
+	{
+		Name:          "kyc",
+		Repo:          "kyc-chaincode",
+		MsVersionsKey: "kyc-cc",
+	},
+}
