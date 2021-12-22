@@ -25,7 +25,7 @@ message EngineerIdentity {
 
 message MicroservicesConfig {
   string mode = 1 [(validator.field) = {regex: "^kyc(?:_banking)?$", msg_exists: true}];
-  string preset = 2 [(validator.field) = {regex: "^(?:|rc|latest|versioned|(?:eco[sp2]-.+))$"}];
+  string preset = 2 [(validator.field) = {regex: "^(?:|rc|qa|latest|versioned|(?:eco[sp2]-.+))$"}];
   map<string, string> microserviceTags = 3;
   map<string, ChaincodeVersion> chaincodeVersions = 4;
 }
