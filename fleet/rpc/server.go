@@ -43,6 +43,7 @@ type Controller struct {
 	awsEC2           EC2Runner
 	ec2Conf          config.EC2Config
 	engConf          config.EngineerConfig
+	githubToken      string
 	allMicroservices []config.Microservice
 	allChaincodes    []config.Chaincode
 }
@@ -71,7 +72,7 @@ type TemplateData struct {
 }
 
 func NewController(db *sqlx.DB, l *zap.SugaredLogger, sd chan os.Signal, sdk EC2Runner, ec2c config.EC2Config,
-	engConf config.EngineerConfig, microservices []config.Microservice, chaincodes []config.Chaincode) *Controller {
+	engConf config.EngineerConfig, githubToken string, microservices []config.Microservice, chaincodes []config.Chaincode) *Controller {
 	return &Controller{
 		instancesDB:      state.NewInstances(l.With("submodule", "db_engineers"), db),
 		engineersDB:      state.NewEngineers(l.With("submodule", "db_instances"), db),
@@ -80,6 +81,7 @@ func NewController(db *sqlx.DB, l *zap.SugaredLogger, sd chan os.Signal, sdk EC2
 		awsEC2:           sdk,
 		ec2Conf:          ec2c,
 		engConf:          engConf,
+		githubToken:      githubToken,
 		allMicroservices: microservices,
 		allChaincodes:    chaincodes,
 	}
@@ -344,12 +346,8 @@ func (c *Controller) getLatestVersionedMs(ctx context.Context) ([]*MsTag, error)
 // getLatestVersionedCc function gets latest semantically tagged version of each chaincode
 func (c *Controller) getLatestVersionedCc(ctx context.Context) ([]*CcVersion, error) {
 	var s []*CcVersion
-	token, err := getGithubToken()
-	if err != nil {
-		return nil, err
-	}
 	for _, cc := range c.allChaincodes {
-		latest, err := getLatestGitRepoTag(ctx, token, cc.Repo)
+		latest, err := getLatestGitRepoTag(ctx, c.githubToken, cc.Repo)
 		if err != nil {
 			return nil, err
 		}
@@ -529,30 +527,10 @@ func recursiveTagLess(partsOne, partsTwo []string) bool {
 // tagLess function compares two semantic tags (e.g. v1.2.3) and returns if the first one is smaller than second
 func tagLess(tagOne, tagTwo string) bool {
 	toParts := func(tag string) []string {
-		return strings.Split(strings.Replace(tag, "v", "", 1), ".")
+		return strings.Split(strings.TrimPrefix(tag, "v"), ".")
 	}
 
 	return recursiveTagLess(toParts(tagOne), toParts(tagTwo))
-}
-
-func getGithubToken() (string, error) {
-	sess, err := session.NewSession(&aws.Config{
-		Region: aws.String("eu-west-1"),
-	})
-	if err != nil {
-		return "", err
-	}
-	svc := ssm.New(sess)
-	parameterName := "central-ms-gitHubToken"
-	decryption := true
-	res, err := svc.GetParameter(&ssm.GetParameterInput{
-		Name:           &parameterName,
-		WithDecryption: &decryption,
-	})
-	if err != nil {
-		return "", err
-	}
-	return *res.Parameter.Value, nil
 }
 
 // getLatestEcrRepoTag gets latest semantically versioned tag from ECR repo

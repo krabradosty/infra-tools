@@ -14,6 +14,7 @@ const (
 type GlobalConfig struct {
 	EC2           EC2Config
 	Engineer      EngineerConfig
+	Github        GithubConfig
 	Port          int
 	Postgres      database.Config
 	Microservices []Microservice
@@ -34,6 +35,10 @@ type EC2Config struct {
 
 type EngineerConfig struct {
 	InstanceLimit int `mapstructure:"instance_limit"`
+}
+
+type GithubConfig struct {
+	Token string
 }
 
 func Load(ctx context.Context, path string) (*GlobalConfig, error) {

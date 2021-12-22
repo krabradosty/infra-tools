@@ -41,7 +41,7 @@ func run(rootCtx context.Context, logger *zap.SugaredLogger) error {
 	if err != nil {
 		return err
 	}
-	logger.Info("Global config has been loaded: ", gConf)
+	logger.Info("Global config has been loaded")
 
 	// ==============================================
 	// Channel to listen for an interrupt or terminate signal from the OS.
@@ -83,7 +83,7 @@ func run(rootCtx context.Context, logger *zap.SugaredLogger) error {
 	}
 	server := grpc.NewServer()
 	controllerServer := rpc.NewController(db, logger.With("module", "controller"), shutdown, awsEC2, gConf.EC2,
-		gConf.Engineer, gConf.Microservices, gConf.Chaincodes)
+		gConf.Engineer, gConf.Github.Token, gConf.Microservices, gConf.Chaincodes)
 	controller.RegisterControllerServer(server, controllerServer)
 	// Channel to listen for errors coming from the listener.
 	serverErrors := make(chan error, 1)

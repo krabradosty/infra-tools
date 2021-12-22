@@ -7,6 +7,9 @@ import (
 	awsConfig "github.com/aws/aws-sdk-go-v2/config"
 	awsAppConfSDK "github.com/aws/aws-sdk-go-v2/service/appconfig"
 	awsS3SDK "github.com/aws/aws-sdk-go-v2/service/s3"
+	"github.com/aws/aws-sdk-go/aws"
+	"github.com/aws/aws-sdk-go/aws/session"
+	"github.com/aws/aws-sdk-go/service/ssm"
 	"github.com/pkg/errors"
 	"github.com/spf13/viper"
 	"os"
@@ -167,6 +170,8 @@ func replacePlaceholders(v *viper.Viper) {
 		value := v.GetString(k)
 		if strings.HasPrefix(value, "ENV->") {
 			v.Set(k, getEnv(strings.TrimPrefix(value, "ENV->")))
+		} else if strings.HasPrefix(value, "PS->") {
+			v.Set(k, getParameter(strings.TrimPrefix(value, "PS->")))
 		}
 	}
 }
@@ -177,4 +182,31 @@ func getEnv(key string) string {
 		panic("mandatory env variable was not found: " + key)
 	}
 	return val
+}
+
+func getParameter(name string) string {
+	_panic := func(err error) {
+		panic(errors.Wrap(err, fmt.Sprintf("could not get value \"%s\" from parameter store", name)))
+	}
+
+	split := strings.Split(name, ":") // name should be arn
+	region := split[3]
+	parameterName := strings.TrimPrefix(split[5], "parameter/")
+
+	sess, err := session.NewSession(&aws.Config{
+		Region: aws.String(region),
+	})
+	if err != nil {
+		_panic(err)
+	}
+	svc := ssm.New(sess)
+	decryption := true // always true as this will be ignored for unencrypted parameters
+	res, err := svc.GetParameter(&ssm.GetParameterInput{
+		Name:           &parameterName,
+		WithDecryption: &decryption,
+	})
+	if err != nil {
+		_panic(err)
+	}
+	return *res.Parameter.Value
 }
