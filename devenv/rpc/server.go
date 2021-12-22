@@ -36,13 +36,15 @@ import (
 // server is used to implement helloworld.GreeterServer.
 type Controller struct {
 	controller.UnimplementedControllerServer
-	instancesDB *state.Instances
-	engineersDB *state.Engineers
-	logger      *zap.SugaredLogger
-	shutdown    chan os.Signal
-	awsEC2      EC2Runner
-	ec2Conf     config.EC2Config
-	engConf     config.EngineerConfig
+	instancesDB      *state.Instances
+	engineersDB      *state.Engineers
+	logger           *zap.SugaredLogger
+	shutdown         chan os.Signal
+	awsEC2           EC2Runner
+	ec2Conf          config.EC2Config
+	engConf          config.EngineerConfig
+	allMicroservices []config.Microservice
+	allChaincodes    []config.Chaincode
 }
 
 type EC2Runner interface {
@@ -68,15 +70,18 @@ type TemplateData struct {
 	ChaincodeVersions []*CcVersion
 }
 
-func NewController(db *sqlx.DB, l *zap.SugaredLogger, sd chan os.Signal, sdk EC2Runner, ec2c config.EC2Config, engConf config.EngineerConfig) *Controller {
+func NewController(db *sqlx.DB, l *zap.SugaredLogger, sd chan os.Signal, sdk EC2Runner, ec2c config.EC2Config,
+	engConf config.EngineerConfig, microservices []config.Microservice, chaincodes []config.Chaincode) *Controller {
 	return &Controller{
-		instancesDB: state.NewInstances(l.With("submodule", "db_engineers"), db),
-		engineersDB: state.NewEngineers(l.With("submodule", "db_instances"), db),
-		shutdown:    sd,
-		logger:      l,
-		awsEC2:      sdk,
-		ec2Conf:     ec2c,
-		engConf:     engConf,
+		instancesDB:      state.NewInstances(l.With("submodule", "db_engineers"), db),
+		engineersDB:      state.NewEngineers(l.With("submodule", "db_instances"), db),
+		shutdown:         sd,
+		logger:           l,
+		awsEC2:           sdk,
+		ec2Conf:          ec2c,
+		engConf:          engConf,
+		allMicroservices: microservices,
+		allChaincodes:    chaincodes,
 	}
 }
 
@@ -127,7 +132,7 @@ func (c *Controller) LaunchInstance(ctx context.Context, req *controller.LaunchR
 	}
 
 	microservicesConfig := req.GetMicroservices()
-	msTags, ccVersions, err := getVersionConfig(ctx, microservicesConfig)
+	msTags, ccVersions, err := c.getVersionConfig(ctx, microservicesConfig)
 	if err != nil {
 		return nil, err
 	}
@@ -289,9 +294,9 @@ func (c *Controller) failInstance(ctx context.Context, instID int) {
 }
 
 // fillMsPreset function fills a microservices preset with the same tag for all microservices
-func fillMsPreset(tag string) []*MsTag {
+func (c *Controller) fillMsPreset(tag string) []*MsTag {
 	var s []*MsTag
-	for _, ms := range config.AllMicroservices {
+	for _, ms := range c.allMicroservices {
 		s = append(s, &MsTag{
 			Name: ms.Name,
 			Tag:  tag,
@@ -301,9 +306,9 @@ func fillMsPreset(tag string) []*MsTag {
 }
 
 // fillCcPreset function fills a chaincodes preset with the same tag and type for all chaincodes
-func fillCcPreset(tag string, _type string) []*CcVersion {
+func (c *Controller) fillCcPreset(tag string, _type string) []*CcVersion {
 	var s []*CcVersion
-	for _, cc := range config.AllChaincodes {
+	for _, cc := range c.allChaincodes {
 		s = append(s, &CcVersion{
 			Name: cc.Name,
 			Tag:  tag,
@@ -311,6 +316,176 @@ func fillCcPreset(tag string, _type string) []*CcVersion {
 		})
 	}
 	return s
+}
+
+// getLatestVersionedMs function gets latest semantically tagged version of each microservice
+func (c *Controller) getLatestVersionedMs(ctx context.Context) ([]*MsTag, error) {
+	sess, err := session.NewSession(&aws.Config{
+		Region: aws.String("eu-central-1"),
+	})
+	if err != nil {
+		return nil, err
+	}
+	svc := ecr.New(sess)
+	var s []*MsTag
+	for _, ms := range c.allMicroservices {
+		latest, err := getLatestEcrRepoTag(ctx, svc, ms.Repo)
+		if err != nil {
+			return nil, err
+		}
+		s = append(s, &MsTag{
+			Name: ms.Name,
+			Tag:  latest,
+		})
+	}
+	return s, nil
+}
+
+// getLatestVersionedCc function gets latest semantically tagged version of each chaincode
+func (c *Controller) getLatestVersionedCc(ctx context.Context) ([]*CcVersion, error) {
+	var s []*CcVersion
+	token, err := getGithubToken()
+	if err != nil {
+		return nil, err
+	}
+	for _, cc := range c.allChaincodes {
+		latest, err := getLatestGitRepoTag(ctx, token, cc.Repo)
+		if err != nil {
+			return nil, err
+		}
+		s = append(s, &CcVersion{
+			Name: cc.Name,
+			Tag:  latest,
+			Type: "tag",
+		})
+	}
+	return s, nil
+}
+
+// getMsVersions function assumes a role in prod account and then gets -msVersions parameter from paramterer store
+func (c *Controller) getMsVersions(ctx context.Context, clusterName string) ([]*MsTag, []*CcVersion, error) {
+	var ms []*MsTag
+	var ccs []*CcVersion
+
+	sess, err := session.NewSession()
+	if err != nil {
+		return nil, nil, err
+	}
+
+	roleToAssumeArn := "arn:aws:iam::859852753396:role/int-fleet-server"
+
+	sess, err = session.NewSession(&aws.Config{
+		Region: aws.String("eu-central-1"),
+		Credentials: stscreds.NewCredentials(
+			sess,
+			roleToAssumeArn,
+			func(provider *stscreds.AssumeRoleProvider) {
+				provider.RoleSessionName = "fleet_get_ms_versions"
+			},
+		),
+	})
+	if err != nil {
+		return nil, nil, err
+	}
+
+	svc := ssm.New(sess)
+	parameterName := fmt.Sprintf("%s-msVersions", clusterName)
+
+	res, err := svc.GetParameterWithContext(ctx, &ssm.GetParameterInput{
+		Name: &parameterName,
+	})
+	if err != nil {
+		return nil, nil, err
+	}
+
+	var msVersions map[string]string
+	err = json.Unmarshal([]byte(*res.Parameter.Value), &msVersions)
+	if err != nil {
+		return nil, nil, err
+	}
+
+	for _, cc := range c.allChaincodes {
+		if val, ok := msVersions[cc.MsVersionsKey]; ok {
+			ccs = append(ccs, &CcVersion{
+				Name: cc.Name,
+				Tag:  val,
+				Type: "tag",
+			})
+		}
+	}
+
+	if val, ok := msVersions["dvs1"]; ok {
+		msVersions["dvs"] = val // special case for dvs
+	}
+
+	ms = mapToSliceOfMsTag(msVersions)
+	return ms, ccs, nil
+}
+
+// getPreset function gets preset values based on the name of preset (rc, qa/latest, versioned, cluster name)
+func (c *Controller) getPreset(ctx context.Context, name string) ([]*MsTag, []*CcVersion, error) {
+	var ms []*MsTag
+	var cc []*CcVersion
+	var err error
+	switch name {
+	case "rc":
+		{
+			ms = c.fillMsPreset("rc")
+			cc = c.fillCcPreset("release-candidate", "branch")
+		}
+	case "", "qa", "latest":
+		{
+			ms = c.fillMsPreset("latest")
+			cc = c.fillCcPreset("master", "branch")
+		}
+	case "versioned":
+		{
+			ms, err = c.getLatestVersionedMs(ctx)
+			if err != nil {
+				return nil, nil, err
+			}
+			cc, err = c.getLatestVersionedCc(ctx)
+			if err != nil {
+				return nil, nil, err
+			}
+		}
+	default:
+		{
+			ms, cc, err = c.getMsVersions(ctx, name)
+			if err != nil {
+				return nil, nil, err
+			}
+		}
+	}
+	return ms, cc, err
+}
+
+// getVersionConfig function returns slice of MsTag's and slice of CcVersion's ready to use in template
+// by using variables in microservices config received from client (preset and specific versions)
+func (c *Controller) getVersionConfig(ctx context.Context, microservicesConfig *controller.MicroservicesConfig) ([]*MsTag, []*CcVersion, error) {
+	microservicesTags := microservicesConfig.GetMicroserviceTags()
+	chaincodesVersions := microservicesConfig.GetChaincodeVersions()
+
+	preset := microservicesConfig.GetPreset()
+	msPreset, ccPreset, err := c.getPreset(ctx, preset)
+	if err != nil {
+		return nil, nil, status.New(codes.InvalidArgument, fmt.Sprintf("Failed to get preset: %v", err)).Err()
+	}
+
+	for _, ms := range msPreset {
+		if val, ok := microservicesTags[strings.ToLower(ms.Name)]; ok { // ToLower needed because viper lowercases all names on client side
+			ms.Tag = val
+		}
+	}
+
+	for _, cc := range ccPreset {
+		if val, ok := chaincodesVersions[strings.ToLower(cc.Name)]; ok { // ToLower needed because viper lowercases all names on client side
+			cc.Tag = val.GetTag()
+			cc.Type = val.GetType()
+		}
+	}
+
+	return msPreset, ccPreset, nil
 }
 
 // mapToSliceOfMsTag function creates a slice of MsTag instances from a map of names to versions (needed for templating)
@@ -433,174 +608,4 @@ func getLatestGitRepoTag(ctx context.Context, token, name string) (string, error
 		}
 	}
 	return latest, nil
-}
-
-// getLatestVersionedMs function gets latest semantically tagged version of each microservice
-func getLatestVersionedMs(ctx context.Context) ([]*MsTag, error) {
-	sess, err := session.NewSession(&aws.Config{
-		Region: aws.String("eu-central-1"),
-	})
-	if err != nil {
-		return nil, err
-	}
-	svc := ecr.New(sess)
-	var s []*MsTag
-	for _, ms := range config.AllMicroservices {
-		latest, err := getLatestEcrRepoTag(ctx, svc, ms.Repo)
-		if err != nil {
-			return nil, err
-		}
-		s = append(s, &MsTag{
-			Name: ms.Name,
-			Tag:  latest,
-		})
-	}
-	return s, nil
-}
-
-// getLatestVersionedCc function gets latest semantically tagged version of each chaincode
-func getLatestVersionedCc(ctx context.Context) ([]*CcVersion, error) {
-	var s []*CcVersion
-	token, err := getGithubToken()
-	if err != nil {
-		return nil, err
-	}
-	for _, cc := range config.AllChaincodes {
-		latest, err := getLatestGitRepoTag(ctx, token, cc.Repo)
-		if err != nil {
-			return nil, err
-		}
-		s = append(s, &CcVersion{
-			Name: cc.Name,
-			Tag:  latest,
-			Type: "tag",
-		})
-	}
-	return s, nil
-}
-
-// getMsVersions function assumes a role in prod account and then gets -msVersions parameter from paramterer store
-func getMsVersions(ctx context.Context, clusterName string) ([]*MsTag, []*CcVersion, error) {
-	var ms []*MsTag
-	var ccs []*CcVersion
-
-	sess, err := session.NewSession()
-	if err != nil {
-		return nil, nil, err
-	}
-
-	roleToAssumeArn := "arn:aws:iam::859852753396:role/int-fleet-server"
-
-	sess, err = session.NewSession(&aws.Config{
-		Region: aws.String("eu-central-1"),
-		Credentials: stscreds.NewCredentials(
-			sess,
-			roleToAssumeArn,
-			func(provider *stscreds.AssumeRoleProvider) {
-				provider.RoleSessionName = "fleet_get_ms_versions"
-			},
-		),
-	})
-	if err != nil {
-		return nil, nil, err
-	}
-
-	svc := ssm.New(sess)
-	parameterName := fmt.Sprintf("%s-msVersions", clusterName)
-
-	res, err := svc.GetParameterWithContext(ctx, &ssm.GetParameterInput{
-		Name: &parameterName,
-	})
-	if err != nil {
-		return nil, nil, err
-	}
-
-	var msVersions map[string]string
-	err = json.Unmarshal([]byte(*res.Parameter.Value), &msVersions)
-	if err != nil {
-		return nil, nil, err
-	}
-
-	for _, cc := range config.AllChaincodes {
-		if val, ok := msVersions[cc.MsVersionsKey]; ok {
-			ccs = append(ccs, &CcVersion{
-				Name: cc.Name,
-				Tag:  val,
-				Type: "tag",
-			})
-		}
-	}
-
-	if val, ok := msVersions["dvs1"]; ok {
-		msVersions["dvs"] = val // special case for dvs
-	}
-
-	ms = mapToSliceOfMsTag(msVersions)
-	return ms, ccs, nil
-}
-
-// getPreset function gets preset values based on the name of preset (rc, qa/latest, versioned, cluster name)
-func getPreset(ctx context.Context, name string) ([]*MsTag, []*CcVersion, error) {
-	var ms []*MsTag
-	var cc []*CcVersion
-	var err error
-	switch name {
-	case "rc":
-		{
-			ms = fillMsPreset("rc")
-			cc = fillCcPreset("release-candidate", "branch")
-		}
-	case "", "qa", "latest":
-		{
-			ms = fillMsPreset("latest")
-			cc = fillCcPreset("master", "branch")
-		}
-	case "versioned":
-		{
-			ms, err = getLatestVersionedMs(ctx)
-			if err != nil {
-				return nil, nil, err
-			}
-			cc, err = getLatestVersionedCc(ctx)
-			if err != nil {
-				return nil, nil, err
-			}
-		}
-	default:
-		{
-			ms, cc, err = getMsVersions(ctx, name)
-			if err != nil {
-				return nil, nil, err
-			}
-		}
-	}
-	return ms, cc, err
-}
-
-// getVersionConfig function returns slice of MsTag's and slice of CcVersion's ready to use in template
-// by using variables in microservices config received from client (preset and specific versions)
-func getVersionConfig(ctx context.Context, microservicesConfig *controller.MicroservicesConfig) ([]*MsTag, []*CcVersion, error) {
-	microservicesTags := microservicesConfig.GetMicroserviceTags()
-	chaincodesVersions := microservicesConfig.GetChaincodeVersions()
-
-	preset := microservicesConfig.GetPreset()
-	msPreset, ccPreset, err := getPreset(ctx, preset)
-	if err != nil {
-		return nil, nil, status.New(codes.InvalidArgument, fmt.Sprintf("Failed to get preset: %v", err)).Err()
-	}
-
-	for _, ms := range msPreset {
-		if val, ok := microservicesTags[strings.ToLower(ms.Name)]; ok { // ToLower needed because viper lowercases all names on client side
-			ms.Tag = val
-		}
-	}
-
-	for _, cc := range ccPreset {
-		if val, ok := chaincodesVersions[strings.ToLower(cc.Name)]; ok { // ToLower needed because viper lowercases all names on client side
-			cc.Tag = val.GetTag()
-			cc.Type = val.GetType()
-		}
-	}
-
-	return msPreset, ccPreset, nil
 }

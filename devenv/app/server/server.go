@@ -82,7 +82,8 @@ func run(rootCtx context.Context, logger *zap.SugaredLogger) error {
 		return errors.Wrap(err, "fail to start tcp listener")
 	}
 	server := grpc.NewServer()
-	controllerServer := rpc.NewController(db, logger.With("module", "controller"), shutdown, awsEC2, gConf.EC2, gConf.Engineer)
+	controllerServer := rpc.NewController(db, logger.With("module", "controller"), shutdown, awsEC2, gConf.EC2,
+		gConf.Engineer, gConf.Microservices, gConf.Chaincodes)
 	controller.RegisterControllerServer(server, controllerServer)
 	// Channel to listen for errors coming from the listener.
 	serverErrors := make(chan error, 1)

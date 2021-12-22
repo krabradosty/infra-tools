@@ -33,3 +33,48 @@ ec2:
             rm -rf ~/tmp
             {{ if ne .SSHKey "" }}echo "{{ .SSHKey }}" >> /home/ubuntu/.ssh/authorized_keys {{ end }}
             EOF
+microservices:
+  - name: aml
+    repo: aml-service
+  - name: autopayment
+    repo: autopayment-service
+  - name: backoffice
+    repo: banking-backoffice
+  - name: backofficePfsRest
+    repo: banking-backoffice-pfs-rest
+  - name: bankingKernel
+    repo: banking-kernel
+  - name: cardToken
+    repo: card-token-service
+  - name: channelsListener
+    repo: channels-listener-service
+  - name: clientEvent
+    repo: client-events-service
+  - name: clientGateway
+    repo: client-api-gateway
+  - name: document
+    repo: document-service
+  - name: dvs
+    repo: dvs-service
+  - name: email
+    repo: email-service
+  - name: kybBackend
+    repo: kyb-backend
+  - name: migration
+    repo: migration-service
+  - name: pdf
+    repo: pdf-service
+  - name: phone
+    repo: phone-service
+  - name: push
+    repo: push-service
+  - name: subscriptionScheduler
+    repo: subscription-scheduler-service
+  - name: task
+    repo: task-service
+  - name: universalTxFee
+    repo: universal-tx-fee-trigger
+chaincodes:
+  - name: kyc
+    repo: kyc-chaincode
+    msversionskey: kyc-cc

@@ -210,7 +210,7 @@ func prepareServerTest(t *testing.T, wg *sync.WaitGroup, logger *zap.SugaredLogg
 		Tags:    map[string]string{"tag": "tag"},
 	}, config.EngineerConfig{
 		InstanceLimit: 5,
-	})
+	}, []config.Microservice{}, []config.Chaincode{})
 	controller.RegisterControllerServer(s, controllerServer)
 	go func() {
 		err := s.Serve(testState.lis)
