@@ -7,7 +7,7 @@ env:
 
 includes:
   deployer: "tasks/deployer.yml"
-  devenv:   "tasks/devenv.yml"
+  fleet:   "tasks/fleet.yml"
 
 tasks:
   default:
@@ -67,7 +67,7 @@ tasks:
              Dependencies:
              - "go" has to be in PATH
     cmds:
-      - task: devenv:test
+      - task: fleet:test
       - task: deployer:test
       - task: foundation:test
 
@@ -79,8 +79,8 @@ tasks:
              - Docker >= 1.8.0 (https://docs.docker.com/engine/install/)
     cmds:
       - task: deployer:docker:build
-      - task: devenv:docker:build
-      - task: devenv:docker:build:cli
+      - task: fleet:docker:build
+      - task: fleet:docker:build:cli
 
   all:build:
     desc:    This tasks builds all tools in repository
@@ -89,7 +89,7 @@ tasks:
              Dependencies:
              - "go" has to be in PATH
     cmds:
-      - task: devenv:build
+      - task: fleet:build
       - task: deployer:build
 
   all:build:prod:
@@ -99,5 +99,5 @@ tasks:
              Dependencies:
              - "go" has to be in PATH
     cmds:
-      - task: devenv:build:prod
+      - task: fleet:build:prod
       - task: deployer:build:prod

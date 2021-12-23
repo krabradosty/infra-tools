@@ -1,0 +1,17 @@
+devenv_address: "localhost:55601"
+email:          "dima@test.ru"
+secret:         "dima_18"
+ssl:            false
+publickey:      "ssh-rsa <key> <name>"  # optional parameter - ssh key that will be added to authorized_keys
+req_timeout:    30 #seconds
+
+microservices:
+  mode: kyc           # kyc or kyc_banking
+  preset: versioned   # rc, qa/latest, versioned or any cluster that has msVersions (like ecos-q01)
+  microservicesTags:  # will overwrite preset values
+    aml: v1.16.0
+    pdf: 14db5965
+  chaincodeVersions:  # will overwrite preset values
+    kyc:
+      type: branch      # branch or tag
+      tag: development  # name of branch or tag

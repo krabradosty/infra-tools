@@ -1,0 +1,589 @@
+package rpc
+
+import (
+	"bytes"
+	"context"
+	"encoding/base64"
+	"encoding/json"
+	"fmt"
+	"github.com/Optherium/ecs-deployer/fleet/config"
+	"github.com/Optherium/ecs-deployer/fleet/rpc/controller"
+	"github.com/Optherium/ecs-deployer/fleet/rpc/errdetails"
+	"github.com/Optherium/ecs-deployer/fleet/state"
+	awsEC2SDK "github.com/aws/aws-sdk-go-v2/service/ec2"
+	awsEC2SDKTypes "github.com/aws/aws-sdk-go-v2/service/ec2/types"
+	"github.com/aws/aws-sdk-go/aws"
+	"github.com/aws/aws-sdk-go/aws/credentials/stscreds"
+	"github.com/aws/aws-sdk-go/aws/session"
+	"github.com/aws/aws-sdk-go/service/ecr"
+	"github.com/aws/aws-sdk-go/service/ssm"
+	"github.com/go-git/go-git/v5"
+	gitConfig "github.com/go-git/go-git/v5/config"
+	"github.com/go-git/go-git/v5/storage/memory"
+	"github.com/jmoiron/sqlx"
+	_ "github.com/mwitkow/go-proto-validators" // required to compile proto
+	"go.uber.org/zap"
+	"google.golang.org/grpc/codes"
+	"google.golang.org/grpc/metadata"
+	"google.golang.org/grpc/status"
+	"os"
+	"strconv"
+	"strings"
+	"text/template"
+	"time"
+)
+
+// server is used to implement helloworld.GreeterServer.
+type Controller struct {
+	controller.UnimplementedControllerServer
+	instancesDB      *state.Instances
+	engineersDB      *state.Engineers
+	logger           *zap.SugaredLogger
+	shutdown         chan os.Signal
+	awsEC2           EC2Runner
+	ec2Conf          config.EC2Config
+	engConf          config.EngineerConfig
+	githubToken      string
+	allMicroservices []config.Microservice
+	allChaincodes    []config.Chaincode
+}
+
+type EC2Runner interface {
+	RunInstances(context.Context, *awsEC2SDK.RunInstancesInput, ...func(*awsEC2SDK.Options)) (*awsEC2SDK.RunInstancesOutput, error)
+	TerminateInstances(context.Context, *awsEC2SDK.TerminateInstancesInput, ...func(*awsEC2SDK.Options)) (*awsEC2SDK.TerminateInstancesOutput, error)
+}
+
+type MsTag struct {
+	Name string
+	Tag  string
+}
+
+type CcVersion struct {
+	Name string
+	Tag  string
+	Type string // either "branch" or "tag"
+}
+
+type TemplateData struct {
+	SSHKey            string
+	Mode              string
+	MicroserviceTags  []*MsTag
+	ChaincodeVersions []*CcVersion
+}
+
+func NewController(db *sqlx.DB, l *zap.SugaredLogger, sd chan os.Signal, sdk EC2Runner, ec2c config.EC2Config,
+	engConf config.EngineerConfig, githubToken string, microservices []config.Microservice, chaincodes []config.Chaincode) *Controller {
+	return &Controller{
+		instancesDB:      state.NewInstances(l.With("submodule", "db_engineers"), db),
+		engineersDB:      state.NewEngineers(l.With("submodule", "db_instances"), db),
+		shutdown:         sd,
+		logger:           l,
+		awsEC2:           sdk,
+		ec2Conf:          ec2c,
+		engConf:          engConf,
+		githubToken:      githubToken,
+		allMicroservices: microservices,
+		allChaincodes:    chaincodes,
+	}
+}
+
+func (c *Controller) LaunchInstance(ctx context.Context, req *controller.LaunchRequest) (*controller.LaunchReply, error) {
+	md, _ := metadata.FromIncomingContext(ctx)
+	c.logger.Debugf("Got LaunchInstance request, meta: %v", md)
+	err := req.Validate()
+	if err != nil {
+		return nil, err
+	}
+	engID, err := c.authenticate(ctx, req.GetIdentity())
+	if err != nil {
+		return nil, err
+	}
+
+	count, err := c.instancesDB.CountRunning(ctx, engID)
+	if err != nil {
+		c.logger.Error("Fail to count instances in database", err)
+		return nil, status.New(codes.Internal, "internal error").Err()
+	}
+	if count >= c.engConf.InstanceLimit {
+		s := status.New(codes.ResourceExhausted, "exceeded limit of running instances")
+		sd, err := s.WithDetails(&errdetails.QuotaFailure{Violations: []*errdetails.QuotaFailure_Violation{
+			{Subject: "instance_number", Description: "limit is " + strconv.Itoa(c.engConf.InstanceLimit)},
+		}})
+		if err != nil {
+			c.logger.Error("Fail to add details to grpc status", err)
+			return nil, s.Err()
+		}
+		return nil, sd.Err()
+	}
+
+	instName := req.GetName()
+	instID, err := c.instancesDB.Init(ctx, instName, engID)
+	if err != nil {
+		c.logger.Error("Fail to init instance in database", err)
+		return nil, status.New(codes.Internal, "internal error").Err()
+	}
+	var num int32 = 1
+	nameTag := "Name"
+	tags := []awsEC2SDKTypes.Tag{
+		{Key: &nameTag, Value: &instName},
+	}
+	for k, v := range c.ec2Conf.Tags {
+		key := k
+		value := v
+		tags = append(tags, awsEC2SDKTypes.Tag{Key: &key, Value: &value})
+	}
+
+	microservicesConfig := req.GetMicroservices()
+	msTags, ccVersions, err := c.getVersionConfig(ctx, microservicesConfig)
+	if err != nil {
+		return nil, err
+	}
+
+	templateData := TemplateData{
+		SSHKey:            req.GetIdentity().GetPublickey(),
+		Mode:              microservicesConfig.GetMode(),
+		MicroserviceTags:  msTags,
+		ChaincodeVersions: ccVersions,
+	}
+
+	t, err := template.New("UserData").Parse(c.ec2Conf.UserData)
+	if err != nil {
+		return nil, err
+	}
+	var rendered bytes.Buffer
+	err = t.Execute(&rendered, templateData)
+	if err != nil {
+		return nil, err
+	}
+	userData := base64.StdEncoding.EncodeToString(rendered.Bytes())
+	out, err := c.awsEC2.RunInstances(ctx, &awsEC2SDK.RunInstancesInput{
+		MaxCount: &num,
+		MinCount: &num,
+		IamInstanceProfile: &awsEC2SDKTypes.IamInstanceProfileSpecification{
+			Arn: &c.ec2Conf.IAM,
+		},
+		ImageId:          &c.ec2Conf.AMI,
+		InstanceType:     awsEC2SDKTypes.InstanceType(c.ec2Conf.Type),
+		KeyName:          &c.ec2Conf.KeyName,
+		SecurityGroupIds: c.ec2Conf.SG,
+		SubnetId:         &c.ec2Conf.Subnets[0],
+		TagSpecifications: []awsEC2SDKTypes.TagSpecification{
+			{
+				ResourceType: awsEC2SDKTypes.ResourceTypeInstance,
+				Tags:         tags,
+			},
+		},
+		UserData: &userData,
+	})
+	if err != nil {
+		c.logger.Error("Fail to RunInstances in AWS", err)
+		c.failInstance(ctx, instID)
+		return nil, status.New(codes.Internal, "internal error").Err()
+	}
+	if len(out.Instances) != 1 {
+		c.logger.Errorf("Unxecpected answer for RunInstances: got response with %d instances", len(out.Instances))
+		c.failInstance(ctx, instID)
+		st := status.New(codes.Internal, "internal error")
+		return nil, st.Err()
+	}
+	privIP := *out.Instances[0].PrivateIpAddress
+	awsID := *out.Instances[0].InstanceId
+	err = c.instancesDB.AddDetails(ctx, instID, awsID, privIP)
+	if err != nil {
+		c.logger.Error("Fail to add details for launched instance")
+		c.failInstance(ctx, instID)
+		return nil, status.New(codes.Internal, "internal error").Err()
+	}
+	return &controller.LaunchReply{Name: req.Name, Ip: privIP, Id: strconv.Itoa(instID)}, nil
+}
+
+func (c *Controller) TerminateInstance(ctx context.Context, req *controller.TerminateRequest) (*controller.TerminateReply, error) {
+	c.logger.Debugf("Got TerminateInstance request")
+	err := req.Validate()
+	if err != nil {
+		return nil, err
+	}
+	_, err = c.authenticate(ctx, req.GetIdentity())
+	if err != nil {
+		return nil, err
+	}
+
+	instID, err := strconv.Atoi(req.GetId())
+	if err != nil {
+		c.logger.Debug("Bad instance id:", req.GetId())
+		return nil, status.New(codes.InvalidArgument, "bad request").Err()
+	}
+	info, err := c.instancesDB.Get(ctx, instID)
+	if err != nil {
+		c.logger.Error("Fail to get information about instance", err)
+		return nil, err
+	}
+
+	out, err := c.awsEC2.TerminateInstances(ctx, &awsEC2SDK.TerminateInstancesInput{
+		InstanceIds: []string{info.AwsID.String},
+	})
+	if err != nil {
+		c.logger.Error("Fail to terminate instance in aws ", err)
+		c.failInstance(ctx, instID)
+		return nil, err
+	}
+	if len(out.TerminatingInstances) != 1 {
+		c.logger.Error("Fail to terminate instance, bad answer from aws. Number of terminated instances: ", len(out.TerminatingInstances))
+		c.failInstance(ctx, instID)
+		return nil, err
+	}
+
+	err = c.instancesDB.UpdateState(ctx, instID, "terminated")
+	if err != nil {
+		c.logger.Error("Fail to update state of terminated instance", err)
+	}
+	return new(controller.TerminateReply), nil
+}
+
+func (c *Controller) ListInstances(ctx context.Context, req *controller.ListRequest) (*controller.ListReply, error) {
+	c.logger.Debugf("Got ListInstances request")
+	err := req.Validate()
+	if err != nil {
+		return nil, err
+	}
+	id, err := c.authenticate(ctx, req.GetIdentity())
+	if err != nil {
+		return nil, err
+	}
+	list, err := c.instancesDB.List(ctx, id)
+	if err != nil {
+		c.logger.Error("Fail to list instances", err)
+		return nil, err
+	}
+	res := &controller.ListReply{
+		Instances: make([]*controller.InstanceInfo, 0),
+	}
+	for _, v := range list {
+		res.Instances = append(res.Instances, &controller.InstanceInfo{
+			Id:    v.ID,
+			Name:  v.Name,
+			AwsID: v.AwsID.String,
+			Ip:    v.PrivateIP.String,
+			Owner: v.OwnerEmail,
+			State: v.State,
+		})
+	}
+	return res, nil
+}
+
+func (c *Controller) GracefulShutdown(ctx context.Context) error {
+	// TODO
+	return nil
+}
+
+func (c *Controller) authenticate(ctx context.Context, identity *controller.EngineerIdentity) (int, error) {
+	id, err := c.engineersDB.Authenticate(ctx, identity.Email, identity.Secret)
+	if err != nil {
+		c.logger.Debug("Fail to authenticate engineer")
+		return id, err
+	}
+	if id == -1 {
+		return id, status.New(codes.Unauthenticated, "authentication failed").Err()
+	}
+	return id, nil
+}
+
+func (c *Controller) failInstance(ctx context.Context, instID int) {
+	dbErr := c.instancesDB.UpdateState(ctx, instID, "failed")
+	if dbErr != nil {
+		c.logger.Error("Fail to update instance state to failed: ", instID, dbErr)
+	}
+}
+
+// fillMsPreset function fills a microservices preset with the same tag for all microservices
+func (c *Controller) fillMsPreset(tag string) []*MsTag {
+	var s []*MsTag
+	for _, ms := range c.allMicroservices {
+		s = append(s, &MsTag{
+			Name: ms.Name,
+			Tag:  tag,
+		})
+	}
+	return s
+}
+
+// fillCcPreset function fills a chaincodes preset with the same tag and type for all chaincodes
+func (c *Controller) fillCcPreset(tag string, _type string) []*CcVersion {
+	var s []*CcVersion
+	for _, cc := range c.allChaincodes {
+		s = append(s, &CcVersion{
+			Name: cc.Name,
+			Tag:  tag,
+			Type: _type,
+		})
+	}
+	return s
+}
+
+// getLatestVersionedMs function gets latest semantically tagged version of each microservice
+func (c *Controller) getLatestVersionedMs(ctx context.Context) ([]*MsTag, error) {
+	sess, err := session.NewSession(&aws.Config{
+		Region: aws.String("eu-central-1"),
+	})
+	if err != nil {
+		return nil, err
+	}
+	svc := ecr.New(sess)
+	var s []*MsTag
+	for _, ms := range c.allMicroservices {
+		latest, err := getLatestEcrRepoTag(ctx, svc, ms.Repo)
+		if err != nil {
+			return nil, err
+		}
+		s = append(s, &MsTag{
+			Name: ms.Name,
+			Tag:  latest,
+		})
+	}
+	return s, nil
+}
+
+// getLatestVersionedCc function gets latest semantically tagged version of each chaincode
+func (c *Controller) getLatestVersionedCc(ctx context.Context) ([]*CcVersion, error) {
+	var s []*CcVersion
+	for _, cc := range c.allChaincodes {
+		latest, err := getLatestGitRepoTag(ctx, c.githubToken, cc.Repo)
+		if err != nil {
+			return nil, err
+		}
+		s = append(s, &CcVersion{
+			Name: cc.Name,
+			Tag:  latest,
+			Type: "tag",
+		})
+	}
+	return s, nil
+}
+
+// getMsVersions function assumes a role in prod account and then gets -msVersions parameter from paramterer store
+func (c *Controller) getMsVersions(ctx context.Context, clusterName string) ([]*MsTag, []*CcVersion, error) {
+	var ms []*MsTag
+	var ccs []*CcVersion
+
+	sess, err := session.NewSession()
+	if err != nil {
+		return nil, nil, err
+	}
+
+	roleToAssumeArn := "arn:aws:iam::859852753396:role/int-fleet-server"
+
+	sess, err = session.NewSession(&aws.Config{
+		Region: aws.String("eu-central-1"),
+		Credentials: stscreds.NewCredentials(
+			sess,
+			roleToAssumeArn,
+			func(provider *stscreds.AssumeRoleProvider) {
+				provider.RoleSessionName = "fleet_get_ms_versions"
+			},
+		),
+	})
+	if err != nil {
+		return nil, nil, err
+	}
+
+	svc := ssm.New(sess)
+	parameterName := fmt.Sprintf("%s-msVersions", clusterName)
+
+	res, err := svc.GetParameterWithContext(ctx, &ssm.GetParameterInput{
+		Name: &parameterName,
+	})
+	if err != nil {
+		return nil, nil, err
+	}
+
+	var msVersions map[string]string
+	err = json.Unmarshal([]byte(*res.Parameter.Value), &msVersions)
+	if err != nil {
+		return nil, nil, err
+	}
+
+	for _, cc := range c.allChaincodes {
+		if val, ok := msVersions[cc.MsVersionsKey]; ok {
+			ccs = append(ccs, &CcVersion{
+				Name: cc.Name,
+				Tag:  val,
+				Type: "tag",
+			})
+		}
+	}
+
+	if val, ok := msVersions["dvs1"]; ok {
+		msVersions["dvs"] = val // special case for dvs
+	}
+
+	ms = mapToSliceOfMsTag(msVersions)
+	return ms, ccs, nil
+}
+
+// getPreset function gets preset values based on the name of preset (rc, qa/latest, versioned, cluster name)
+func (c *Controller) getPreset(ctx context.Context, name string) ([]*MsTag, []*CcVersion, error) {
+	var ms []*MsTag
+	var cc []*CcVersion
+	var err error
+	switch name {
+	case "rc":
+		{
+			ms = c.fillMsPreset("rc")
+			cc = c.fillCcPreset("release-candidate", "branch")
+		}
+	case "", "qa", "latest":
+		{
+			ms = c.fillMsPreset("latest")
+			cc = c.fillCcPreset("master", "branch")
+		}
+	case "versioned":
+		{
+			ms, err = c.getLatestVersionedMs(ctx)
+			if err != nil {
+				return nil, nil, err
+			}
+			cc, err = c.getLatestVersionedCc(ctx)
+			if err != nil {
+				return nil, nil, err
+			}
+		}
+	default:
+		{
+			ms, cc, err = c.getMsVersions(ctx, name)
+			if err != nil {
+				return nil, nil, err
+			}
+		}
+	}
+	return ms, cc, err
+}
+
+// getVersionConfig function returns slice of MsTag's and slice of CcVersion's ready to use in template
+// by using variables in microservices config received from client (preset and specific versions)
+func (c *Controller) getVersionConfig(ctx context.Context, microservicesConfig *controller.MicroservicesConfig) ([]*MsTag, []*CcVersion, error) {
+	microservicesTags := microservicesConfig.GetMicroserviceTags()
+	chaincodesVersions := microservicesConfig.GetChaincodeVersions()
+
+	preset := microservicesConfig.GetPreset()
+	msPreset, ccPreset, err := c.getPreset(ctx, preset)
+	if err != nil {
+		return nil, nil, status.New(codes.InvalidArgument, fmt.Sprintf("Failed to get preset: %v", err)).Err()
+	}
+
+	for _, ms := range msPreset {
+		if val, ok := microservicesTags[strings.ToLower(ms.Name)]; ok { // ToLower needed because viper lowercases all names on client side
+			ms.Tag = val
+		}
+	}
+
+	for _, cc := range ccPreset {
+		if val, ok := chaincodesVersions[strings.ToLower(cc.Name)]; ok { // ToLower needed because viper lowercases all names on client side
+			cc.Tag = val.GetTag()
+			cc.Type = val.GetType()
+		}
+	}
+
+	return msPreset, ccPreset, nil
+}
+
+// mapToSliceOfMsTag function creates a slice of MsTag instances from a map of names to versions (needed for templating)
+func mapToSliceOfMsTag(m map[string]string) []*MsTag {
+	var s []*MsTag
+	for key, value := range m {
+		s = append(s, &MsTag{
+			Name: key,
+			Tag:  value,
+		})
+	}
+	return s
+}
+
+// recursiveTagLess function compares each part of a semantic tag
+func recursiveTagLess(partsOne, partsTwo []string) bool {
+	if len(partsOne) == 0 {
+		return true
+	}
+	if len(partsTwo) == 0 {
+		return false
+	}
+	partOne, err := strconv.Atoi(partsOne[0])
+	if err != nil {
+		return true
+	}
+	partTwo, err := strconv.Atoi(partsTwo[0])
+	if err != nil {
+		return false
+	}
+
+	if partOne < partTwo {
+		return true
+	} else if partOne > partTwo {
+		return false
+	}
+
+	return recursiveTagLess(partsOne[1:], partsTwo[1:])
+}
+
+// tagLess function compares two semantic tags (e.g. v1.2.3) and returns if the first one is smaller than second
+func tagLess(tagOne, tagTwo string) bool {
+	toParts := func(tag string) []string {
+		return strings.Split(strings.TrimPrefix(tag, "v"), ".")
+	}
+
+	return recursiveTagLess(toParts(tagOne), toParts(tagTwo))
+}
+
+// getLatestEcrRepoTag gets latest semantically versioned tag from ECR repo
+func getLatestEcrRepoTag(ctx context.Context, svc *ecr.ECR, name string) (string, error) {
+	latest := "latest"
+	latestPushedAt := time.Unix(0, 0)
+
+	tagStatus := "TAGGED"
+	registry := "859852753396"
+
+	err := svc.DescribeImagesPagesWithContext(ctx, &ecr.DescribeImagesInput{
+		Filter:         &ecr.DescribeImagesFilter{TagStatus: &tagStatus},
+		RepositoryName: &name,
+		RegistryId:     &registry,
+	}, func(res *ecr.DescribeImagesOutput, _ bool) bool {
+		for _, image := range res.ImageDetails {
+			for _, tag := range image.ImageTags {
+				if strings.HasPrefix(*tag, "v") {
+					if image.ImagePushedAt.After(latestPushedAt) {
+						latest = *tag
+						latestPushedAt = *image.ImagePushedAt
+					}
+				}
+			}
+		}
+		return true
+	})
+	if err != nil {
+		return "", err
+	}
+	return latest, nil
+}
+
+// getLatestGitRepoTag gets latest semantically versioned tag from remote GitHub repo
+func getLatestGitRepoTag(ctx context.Context, token, name string) (string, error) {
+	latest := "HEAD"
+
+	remote := git.NewRemote(memory.NewStorage(), &gitConfig.RemoteConfig{
+		Name: "origin",
+		URLs: []string{
+			fmt.Sprintf("https://Optherium:%s@github.com/Optherium/%s", token, name),
+		},
+	})
+	list, err := remote.ListContext(ctx, &git.ListOptions{})
+	if err != nil {
+		return "", err
+	}
+	for _, ref := range list {
+		if ref.Name().IsTag() && strings.HasPrefix(ref.Name().Short(), "v") {
+			if tagLess(latest, ref.Name().Short()) {
+				latest = ref.Name().Short()
+			}
+		}
+	}
+	return latest, nil
+}
