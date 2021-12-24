@@ -1,4 +1,4 @@
-FROM golang:1.16-alpine3.13 AS builder
+FROM golang:1.17-alpine3.15 AS builder
 LABEL stage=builder
 
 RUN apk update && apk add --no-cache git
@@ -10,7 +10,7 @@ RUN go mod vendor && go mod verify \
     && GOOS=linux GOARCH=amd64 go build -ldflags="-w -s" -o /src/bin/app ./deployer/app/main.go
 
 
-FROM alpine:3.13
+FROM alpine:3.15
 # Create appuser.
 ENV USER=appuser
 ENV UID=10001
