@@ -5,14 +5,14 @@ import (
 	_ "embed" // Calls init function.
 	"encoding/hex"
 	"fmt"
-	"github.com/Optherium/ecs-deployer/foundation/database"
-	"github.com/Optherium/ecs-deployer/foundation/docker"
 	awsEC2SDK "github.com/aws/aws-sdk-go-v2/service/ec2"
 	awsEC2SDKTypes "github.com/aws/aws-sdk-go-v2/service/ec2/types"
 	_ "github.com/golang-migrate/migrate/v4/database/postgres" // required by migrations
 	_ "github.com/golang-migrate/migrate/v4/source/file"       // required by migrations
 	"github.com/jmoiron/sqlx"
 	"github.com/pkg/errors"
+	"infra-tools/foundation/database"
+	"infra-tools/foundation/docker"
 	"math/rand"
 	"testing"
 	"time"

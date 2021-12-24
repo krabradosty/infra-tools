@@ -3,9 +3,9 @@ package dep
 import (
 	"context"
 	"errors"
-	"github.com/Optherium/ecs-deployer/deployer/config"
 	awsECS "github.com/aws/aws-sdk-go-v2/service/ecs"
 	awsECSTypes "github.com/aws/aws-sdk-go-v2/service/ecs/types"
+	"infra-tools/deployer/config"
 	"sync"
 	"testing"
 	"time"

@@ -2,13 +2,13 @@ package main
 
 import (
 	"context"
-	"github.com/Optherium/ecs-deployer/fleet/config"
-	"github.com/Optherium/ecs-deployer/fleet/rpc"
-	"github.com/Optherium/ecs-deployer/fleet/rpc/controller"
-	"github.com/Optherium/ecs-deployer/foundation/database"
-	"github.com/Optherium/ecs-deployer/foundation/log"
 	awsConfig "github.com/aws/aws-sdk-go-v2/config"
 	awsEC2SDK "github.com/aws/aws-sdk-go-v2/service/ec2"
+	"infra-tools/fleet/config"
+	"infra-tools/fleet/rpc"
+	"infra-tools/fleet/rpc/controller"
+	"infra-tools/foundation/database"
+	"infra-tools/foundation/log"
 
 	"github.com/pkg/errors"
 	"go.uber.org/zap"

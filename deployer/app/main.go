@@ -3,9 +3,9 @@ package main
 import (
 	"context"
 	"fmt"
-	"github.com/Optherium/ecs-deployer/deployer/config"
-	"github.com/Optherium/ecs-deployer/deployer/control"
 	log "github.com/sirupsen/logrus"
+	"infra-tools/deployer/config"
+	"infra-tools/deployer/control"
 	"os"
 )
 

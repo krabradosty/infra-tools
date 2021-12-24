@@ -2,9 +2,9 @@ package main
 
 import (
 	"context"
-	"github.com/Optherium/ecs-deployer/fleet/config"
-	"github.com/Optherium/ecs-deployer/foundation/database"
-	"github.com/Optherium/ecs-deployer/foundation/log"
+	"infra-tools/fleet/config"
+	"infra-tools/foundation/database"
+	"infra-tools/foundation/log"
 
 	_ "github.com/golang-migrate/migrate/v4/database/postgres" // required by running migrations
 	_ "github.com/golang-migrate/migrate/v4/source/file"       // required by running migrations

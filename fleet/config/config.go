@@ -2,9 +2,9 @@ package config
 
 import (
 	"context"
-	"github.com/Optherium/ecs-deployer/foundation/config"
-	"github.com/Optherium/ecs-deployer/foundation/database"
 	"github.com/pkg/errors"
+	"infra-tools/foundation/config"
+	"infra-tools/foundation/database"
 )
 
 const (

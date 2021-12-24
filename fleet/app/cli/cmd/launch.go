@@ -3,12 +3,12 @@ package cmd
 import (
 	"context"
 	"fmt"
-	"github.com/Optherium/ecs-deployer/fleet/rpc/controller"
-	"github.com/Optherium/ecs-deployer/fleet/rpc/errdetails"
 	"github.com/pkg/errors"
 	"github.com/spf13/cobra"
 	"github.com/spf13/viper"
 	"google.golang.org/grpc/status"
+	"infra-tools/fleet/rpc/controller"
+	"infra-tools/fleet/rpc/errdetails"
 )
 
 func initLaunch() *cobra.Command {

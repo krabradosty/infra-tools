@@ -3,9 +3,9 @@ package dep
 import (
 	"context"
 	"errors"
-	"github.com/Optherium/ecs-deployer/deployer/config"
 	awsCodeBuild "github.com/aws/aws-sdk-go-v2/service/codebuild"
 	awsCodeBuildTypes "github.com/aws/aws-sdk-go-v2/service/codebuild/types"
+	"infra-tools/deployer/config"
 
 	log "github.com/sirupsen/logrus"
 	"time"

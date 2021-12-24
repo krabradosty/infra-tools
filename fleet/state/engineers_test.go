@@ -2,12 +2,12 @@ package state_test
 
 import (
 	"context"
-	"github.com/Optherium/ecs-deployer/fleet/state"
-	"github.com/Optherium/ecs-deployer/fleet/tests"
-	"github.com/Optherium/ecs-deployer/foundation/docker"
-	"github.com/Optherium/ecs-deployer/foundation/log"
 	"github.com/stretchr/testify/require"
 	"go.uber.org/zap"
+	"infra-tools/fleet/state"
+	"infra-tools/fleet/tests"
+	"infra-tools/foundation/docker"
+	"infra-tools/foundation/log"
 	"os"
 	"testing"
 )

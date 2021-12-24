@@ -3,10 +3,10 @@ package cmd
 import (
 	"context"
 	"fmt"
-	"github.com/Optherium/ecs-deployer/fleet/rpc/controller"
 	"github.com/pkg/errors"
 	"github.com/spf13/cobra"
 	"github.com/spf13/viper"
+	"infra-tools/fleet/rpc/controller"
 )
 
 func initTerminate() *cobra.Command {
