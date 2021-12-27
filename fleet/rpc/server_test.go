@@ -2,16 +2,17 @@ package rpc_test
 
 import (
 	"context"
-	"github.com/Optherium/ecs-deployer/fleet/config"
-	"github.com/Optherium/ecs-deployer/fleet/rpc"
-	"github.com/Optherium/ecs-deployer/fleet/rpc/controller"
-	"github.com/Optherium/ecs-deployer/fleet/tests"
-	"github.com/Optherium/ecs-deployer/foundation/docker"
-	"github.com/Optherium/ecs-deployer/foundation/log"
 	"github.com/stretchr/testify/require"
 	"go.uber.org/zap"
 	"google.golang.org/grpc"
+	"google.golang.org/grpc/credentials/insecure"
 	"google.golang.org/grpc/test/bufconn"
+	"infra-tools/fleet/config"
+	"infra-tools/fleet/rpc"
+	"infra-tools/fleet/rpc/controller"
+	"infra-tools/fleet/tests"
+	"infra-tools/foundation/docker"
+	"infra-tools/foundation/log"
 	"math/rand"
 	"net"
 	"os"
@@ -220,7 +221,7 @@ func prepareServerTest(t *testing.T, wg *sync.WaitGroup, logger *zap.SugaredLogg
 		wg.Done()
 	}()
 	// client set up
-	conn, err := grpc.DialContext(context.TODO(), "", grpc.WithContextDialer(bufDialer), grpc.WithInsecure())
+	conn, err := grpc.DialContext(context.TODO(), "", grpc.WithContextDialer(bufDialer), grpc.WithTransportCredentials(insecure.NewCredentials()))
 	if err != nil {
 		t.Fatal(err)
 	}

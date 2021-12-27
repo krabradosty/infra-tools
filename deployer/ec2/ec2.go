@@ -3,10 +3,10 @@ package ec2
 import (
 	"context"
 	"fmt"
-	"github.com/Optherium/ecs-deployer/deployer/config"
 	awsConfig "github.com/aws/aws-sdk-go-v2/config"
 	awsEC2 "github.com/aws/aws-sdk-go-v2/service/ec2"
 	"github.com/pkg/errors"
+	"infra-tools/deployer/config"
 	"time"
 )
 

@@ -4,12 +4,13 @@ import (
 	"context"
 	"crypto/tls"
 	"fmt"
-	"github.com/Optherium/ecs-deployer/fleet/rpc/controller"
 	"github.com/pkg/errors"
 	"github.com/spf13/cobra"
 	"github.com/spf13/viper"
 	"google.golang.org/grpc"
 	"google.golang.org/grpc/credentials"
+	"google.golang.org/grpc/credentials/insecure"
+	"infra-tools/fleet/rpc/controller"
 	"os"
 	"time"
 )
@@ -72,15 +73,15 @@ func run(h CommandHandler, arg string) {
 func execute(h CommandHandler, arg string) (string, error) {
 	ctx, cancel := context.WithTimeout(context.Background(), 1*time.Second)
 	defer cancel()
-	var creds grpc.DialOption
+	var creds credentials.TransportCredentials
 	if viper.GetBool("ssl") {
-		creds = grpc.WithTransportCredentials(credentials.NewTLS(&tls.Config{
+		creds = credentials.NewTLS(&tls.Config{
 			MinVersion: tls.VersionTLS12,
-		}))
+		})
 	} else {
-		creds = grpc.WithInsecure()
+		creds = insecure.NewCredentials()
 	}
-	conn, err := grpc.DialContext(ctx, viper.GetString("fleet_address"), creds)
+	conn, err := grpc.DialContext(ctx, viper.GetString("fleet_address"), grpc.WithTransportCredentials(creds))
 	if err != nil {
 		return "nil", errors.Wrap(err, "can not connect to server")
 	}

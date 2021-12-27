@@ -2,11 +2,11 @@ package cmd
 
 import (
 	"context"
-	"github.com/Optherium/ecs-deployer/fleet/rpc/controller"
 	"github.com/olekukonko/tablewriter"
 	"github.com/pkg/errors"
 	"github.com/spf13/cobra"
 	"github.com/spf13/viper"
+	"infra-tools/fleet/rpc/controller"
 	"strings"
 )
 

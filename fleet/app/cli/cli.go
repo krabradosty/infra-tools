@@ -2,7 +2,7 @@ package main
 
 import (
 	"fmt"
-	"github.com/Optherium/ecs-deployer/fleet/app/cli/cmd"
+	"infra-tools/fleet/app/cli/cmd"
 	"os"
 )
 

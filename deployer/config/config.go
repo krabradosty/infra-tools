@@ -3,9 +3,9 @@ package config
 import (
 	"context"
 	"errors"
-	"github.com/Optherium/ecs-deployer/foundation/config"
 	awsECSTypes "github.com/aws/aws-sdk-go-v2/service/ecs/types"
 	log "github.com/sirupsen/logrus"
+	"infra-tools/foundation/config"
 )
 
 type GlobalConfig struct {

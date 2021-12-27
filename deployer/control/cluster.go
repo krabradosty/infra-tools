@@ -3,10 +3,10 @@ package control
 import (
 	"context"
 	"fmt"
-	"github.com/Optherium/ecs-deployer/deployer/config"
-	"github.com/Optherium/ecs-deployer/deployer/dep"
-	"github.com/Optherium/ecs-deployer/foundation/telegram"
 	log "github.com/sirupsen/logrus"
+	"infra-tools/deployer/config"
+	"infra-tools/deployer/dep"
+	"infra-tools/foundation/telegram"
 	"strings"
 	"sync"
 	"time"

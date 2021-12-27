@@ -3,13 +3,13 @@ package dep
 import (
 	"context"
 	"encoding/json"
-	"github.com/Optherium/ecs-deployer/deployer/config"
 	"github.com/aws/aws-sdk-go-v2/aws"
 	awsConfig "github.com/aws/aws-sdk-go-v2/config"
 	awsCodeBuild "github.com/aws/aws-sdk-go-v2/service/codebuild"
 	awsECS "github.com/aws/aws-sdk-go-v2/service/ecs"
 	awsSSM "github.com/aws/aws-sdk-go-v2/service/ssm"
 	log "github.com/sirupsen/logrus"
+	"infra-tools/deployer/config"
 	"sync"
 	"time"
 )

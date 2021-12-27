@@ -2,10 +2,10 @@ package state_test
 
 import (
 	"context"
-	"github.com/Optherium/ecs-deployer/fleet/state"
-	"github.com/Optherium/ecs-deployer/fleet/tests"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+	"infra-tools/fleet/state"
+	"infra-tools/fleet/tests"
 	"testing"
 )
 
