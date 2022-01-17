@@ -58,7 +58,7 @@ tasks:
              Dependencies:
              - "go" has to be in PATH
     cmds:
-      - GOMAXPROCS=4 go test -cover -parallel 4 -v ./foundation/telegram ./foundation/textwrap
+      - GOMAXPROCS=4 go test -cover -parallel 4 -v ./foundation/telegram ./foundation/textwrap ./foundation/slack
 
   all:test:
     desc:    This task runs tests on all of the tools in repository

@@ -20,7 +20,7 @@ type GlobalConfig struct {
 	Mode               string                    `mapstructure:"mode"`
 	HTTPRequestTimeout int                       `mapstructure:"httpRequestTimeout"`
 	ReportInterval     int                       `mapstructure:"reportInterval"`
-	TelegramConfig     *TelegramConfig           `mapstructure:"telegram"`
+	SlackConfig        *SlackConfig              `mapstructure:"slack"`
 }
 
 type EcsConfig struct {
@@ -88,10 +88,9 @@ type StatesValidationConfig struct {
 	MinDelay       int `mapstructure:"minDelay"`
 }
 
-type TelegramConfig struct {
-	Enabled bool   `mapstructure:"enabled"`
-	Token   string `mapstructure:"token"`
-	ChatID  int    `mapstructure:"chatID"`
+type SlackConfig struct {
+	Enabled    bool   `mapstructure:"enabled"`
+	WebhookURL string `mapstructure:"webhook"`
 }
 
 var globalConf *GlobalConfig

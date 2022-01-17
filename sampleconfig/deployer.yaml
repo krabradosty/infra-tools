@@ -25,10 +25,9 @@ ecs:
 #    kyc-cc:
 #      version: "1.5.2"
 
-telegram:
+slack:
   enabled: true
-  token: "2020689560:AAGydpB0pjka5zGqIY2fpwBXlGeNhrOmxKw"  # Token for @optherium_notification_dev_bot
-  chatID: 1943651379  # Peer ID for @srsovamorco
+  webhook: "https://hooks.slack.com/services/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"  # URL for test webhook
 
 infra:
 

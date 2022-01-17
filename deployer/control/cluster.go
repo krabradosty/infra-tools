@@ -6,7 +6,7 @@ import (
 	log "github.com/sirupsen/logrus"
 	"infra-tools/deployer/config"
 	"infra-tools/deployer/dep"
-	"infra-tools/foundation/telegram"
+	"infra-tools/foundation/slack"
 	"strings"
 	"sync"
 	"time"
@@ -58,7 +58,7 @@ func (control *ClusterControl) Start(ctx context.Context) string {
 
 	wg.Wait()
 	close(reportDone)
-	control.MakeTelegramReport()
+	control.MakeSlackReport()
 	return control.BuildReport()
 }
 
@@ -76,7 +76,7 @@ func (control *ClusterControl) BuildReport() string {
 	return report
 }
 
-func (control *ClusterControl) internalBuildTelegramReport() string {
+func (control *ClusterControl) internalBuildSlackReport() string {
 	cnf := config.GetConfig()
 
 	report := "Deployment report:\n" +
@@ -123,16 +123,16 @@ func (control *ClusterControl) internalBuildTelegramReport() string {
 	return report
 }
 
-func (control *ClusterControl) MakeTelegramReport() {
+func (control *ClusterControl) MakeSlackReport() {
 	cnf := config.GetConfig()
-	// notifications are disabled if telegram section is missing, or it is explicitly set to disabled
-	if cnf.TelegramConfig == nil || !cnf.TelegramConfig.Enabled {
-		log.Infoln("Telegram notifications disabled, skipping")
+	// notifications are disabled if slack section is missing, or it is explicitly set to disabled
+	if cnf.SlackConfig == nil || !cnf.SlackConfig.Enabled {
+		log.Infoln("Slack notifications disabled, skipping")
 		return
 	}
-	bot := telegram.NewBot(cnf.TelegramConfig.Token)
-	err := bot.SendMessage(cnf.TelegramConfig.ChatID, control.internalBuildTelegramReport())
+	w := slack.NewWebhook(cnf.SlackConfig.WebhookURL)
+	err := w.SendMessage(control.internalBuildSlackReport())
 	if err != nil {
-		log.Errorf("Error while sending telegram report: %v", err)
+		log.Errorf("Error while sending slack report: %v", err)
 	}
 }

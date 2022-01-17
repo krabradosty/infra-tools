@@ -1,0 +1,68 @@
+// Package slack provides simple interface to send messages to Slack chats
+// Webhook should be created using NewWebhook function
+// More info in comments to SendMessage function
+package slack
+
+import (
+	"bytes"
+	"encoding/json"
+	"fmt"
+	"io"
+	"net/http"
+	"strconv"
+	"time"
+)
+
+type Webhook struct {
+	URL      string
+	postFunc func(url, contentType string, body io.Reader) (*http.Response, error) // for mocking in tests
+}
+
+func NewWebhook(URL string) Webhook {
+	return Webhook{
+		URL:      URL,
+		postFunc: http.Post,
+	}
+}
+
+func (w Webhook) postRequest(body map[string]interface{}) error {
+	jsonBody, err := json.Marshal(body)
+	if err != nil {
+		return err
+	}
+	post, err := w.postFunc(
+		w.URL,
+		"application/json",
+		bytes.NewBuffer(jsonBody),
+	)
+	if err != nil {
+		return err
+	}
+	err = post.Body.Close()
+	if err != nil {
+		return err
+	}
+	if post.StatusCode == 429 { // TooManyRequests
+		waitFor, err := strconv.Atoi(post.Header.Get("Retry-After"))
+		if err != nil {
+			waitFor = 1 // Don't raise an error, just use 1 second as default in case something goes wrong
+		}
+		time.Sleep(time.Duration(waitFor) * time.Second)
+		return w.postRequest(body)
+	}
+	if post.StatusCode != 200 {
+		return fmt.Errorf("post request to webhook failed (non-200 status code - %d)", post.StatusCode)
+	}
+	return nil
+}
+
+// SendMessage method to send messages to webhook. Messages are automatically broken into pieces of 4000 characters maximum by Slack
+// This method is synchronous and can take an unspecified amount of time based on how many messages you are trying to send to certain channel at the time
+// This method is safe to call as a goroutine
+// If several SendMessage methods are called simultaneously, the order in which messages will be sent is unspecified
+func (w Webhook) SendMessage(text string) error {
+	body := map[string]interface{}{
+		"text": text,
+	}
+	return w.postRequest(body)
+}
