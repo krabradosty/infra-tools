@@ -6,6 +6,7 @@ import (
 	log "github.com/sirupsen/logrus"
 	"infra-tools/deployer/config"
 	"infra-tools/deployer/dep"
+	"infra-tools/foundation/slack"
 	"infra-tools/foundation/telegram"
 	"strings"
 	"sync"
@@ -58,7 +59,7 @@ func (control *ClusterControl) Start(ctx context.Context) string {
 
 	wg.Wait()
 	close(reportDone)
-	control.MakeTelegramReport()
+	control.MakeReport()
 	return control.BuildReport()
 }
 
@@ -76,7 +77,7 @@ func (control *ClusterControl) BuildReport() string {
 	return report
 }
 
-func (control *ClusterControl) internalBuildTelegramReport() string {
+func (control *ClusterControl) internalBuildMessageReport() string {
 	cnf := config.GetConfig()
 
 	report := "Deployment report:\n" +
@@ -123,16 +124,36 @@ func (control *ClusterControl) internalBuildTelegramReport() string {
 	return report
 }
 
-func (control *ClusterControl) MakeTelegramReport() {
+func (control *ClusterControl) MakeReport() {
+	report := control.internalBuildMessageReport()
+	control.SendSlackReport(report)
+	control.SendTelegramReport(report)
+}
+
+func (control *ClusterControl) SendTelegramReport(report string) {
 	cnf := config.GetConfig()
 	// notifications are disabled if telegram section is missing, or it is explicitly set to disabled
 	if cnf.TelegramConfig == nil || !cnf.TelegramConfig.Enabled {
-		log.Infoln("Telegram notifications disabled, skipping")
+		log.Debugln("Telegram notifications disabled, skipping")
 		return
 	}
-	bot := telegram.NewBot(cnf.TelegramConfig.Token)
-	err := bot.SendMessage(cnf.TelegramConfig.ChatID, control.internalBuildTelegramReport())
+	b := telegram.NewBot(cnf.TelegramConfig.Token)
+	err := b.SendMessage(cnf.TelegramConfig.ChatID, report)
 	if err != nil {
 		log.Errorf("Error while sending telegram report: %v", err)
+	}
+}
+
+func (control *ClusterControl) SendSlackReport(report string) {
+	cnf := config.GetConfig()
+	// notifications are disabled if slack section is missing, or it is explicitly set to disabled
+	if cnf.SlackConfig == nil || !cnf.SlackConfig.Enabled {
+		log.Debugln("Slack notifications disabled, skipping")
+		return
+	}
+	w := slack.NewWebhook(cnf.SlackConfig.WebhookURL)
+	err := w.SendMessage(report)
+	if err != nil {
+		log.Errorf("Error while sending slack report: %v", err)
 	}
 }

@@ -20,6 +20,7 @@ type GlobalConfig struct {
 	Mode               string                    `mapstructure:"mode"`
 	HTTPRequestTimeout int                       `mapstructure:"httpRequestTimeout"`
 	ReportInterval     int                       `mapstructure:"reportInterval"`
+	SlackConfig        *SlackConfig              `mapstructure:"slack"`
 	TelegramConfig     *TelegramConfig           `mapstructure:"telegram"`
 }
 
@@ -92,6 +93,11 @@ type TelegramConfig struct {
 	Enabled bool   `mapstructure:"enabled"`
 	Token   string `mapstructure:"token"`
 	ChatID  int    `mapstructure:"chatID"`
+}
+
+type SlackConfig struct {
+	Enabled    bool   `mapstructure:"enabled"`
+	WebhookURL string `mapstructure:"webhook"`
 }
 
 var globalConf *GlobalConfig
