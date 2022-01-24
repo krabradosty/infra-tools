@@ -1,0 +1,34 @@
+mode: "ecs"
+
+ecs:
+  targets:
+    - cluster-1
+  services:
+    fake-service-1:
+      imageTag: "tag1"
+  chaincodes:
+    chain-1:
+      version: "v1"
+
+
+infra:
+  clusters:
+    cluster-1:
+      servicesPrefix: ""
+      subnets:
+        - "subnet-e28792ab"
+      securityGroups:
+        - "sg-07b3c57a6b63a0ccc"
+    cluster-2:
+      servicesPrefix: ""
+      subnets:
+        - "subnet-e28792ab"
+      securityGroups:
+        - "sg-07b3c57a6b63a0ccc"
+  services:
+    fake-service-1:
+      name: "fakeService"
+      containerName: "fake-container-name"
+  chaincodes:
+    chain-1:
+      name: "chain-1"

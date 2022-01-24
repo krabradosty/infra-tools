@@ -2,10 +2,12 @@ package config
 
 import (
 	"context"
-	"errors"
 	awsECSTypes "github.com/aws/aws-sdk-go-v2/service/ecs/types"
+	"github.com/pkg/errors"
 	log "github.com/sirupsen/logrus"
 	"infra-tools/foundation/config"
+	"os"
+	"strings"
 )
 
 type GlobalConfig struct {
@@ -100,6 +102,7 @@ type SlackConfig struct {
 	WebhookURL string `mapstructure:"webhook"`
 }
 
+// TODO get rid of global variable -> bad practices: already faced a problem in unit test
 var globalConf *GlobalConfig
 
 func GetConfig() *GlobalConfig {
@@ -113,19 +116,20 @@ func LoadDeployerConfig(ctx context.Context, path string) (*GlobalConfig, error)
 	if globalConf != nil {
 		return globalConf, nil
 	}
-	v, err := config.LoadConfig(ctx, path)
+	c, err := loadConfig(ctx, path)
 	if err != nil {
 		return nil, err
 	}
-
-	globalConf = new(GlobalConfig)
-	if err = v.Unmarshal(globalConf); err != nil {
-		log.Infoln("fail to parse config: ", err)
-		return nil, err
-	}
+	globalConf = c
 
 	if globalConf.Mode == "ecs" {
-		if err := ValidateConfigECSMode(globalConf); err != nil {
+		// config override
+		if len(os.Getenv("ECS_TARGETS")) > 0 {
+			if err := overrideECS(globalConf); err != nil {
+				return nil, err
+			}
+		}
+		if err := validateECSMode(globalConf); err != nil {
 			return nil, err
 		}
 	}
@@ -133,31 +137,81 @@ func LoadDeployerConfig(ctx context.Context, path string) (*GlobalConfig, error)
 	return globalConf, nil
 }
 
-func ValidateConfigECSMode(config *GlobalConfig) error {
+// Parses environment variables and overrides "ecs" section of `config` var
+func overrideECS(config *GlobalConfig) error {
+	targets := strings.Split(os.Getenv("ECS_TARGETS"), ";")
+	config.Ecs.Targets = targets
+
+	env := os.Getenv("ECS_SERVICES")
+	srv := make([]string, 0)
+	if len(env) > 0 {
+		srv = strings.Split(env, ";")
+	}
+	srvConf := make(map[string]*ServiceConfig)
+	config.Ecs.Services = srvConf
+	for _, s := range srv {
+		r := strings.Split(s, ":")
+		if len(r) != 2 {
+			return errors.New("env ECS_SERVICE - wrong format")
+		}
+		srvConf[r[0]] = &ServiceConfig{ImageTag: r[1]}
+	}
+
+	env = os.Getenv("ECS_CHAINCODES")
+	chains := make([]string, 0)
+	if len(env) > 0 {
+		chains = strings.Split(env, ";")
+	}
+	chainsConf := make(map[string]*ChainConfig)
+	config.Ecs.Chaincodes = chainsConf
+	for _, c := range chains {
+		r := strings.Split(c, ":")
+		if len(r) < 2 {
+			return errors.New("env ECS_CHAINCODES - wrong format")
+		}
+		chainsConf[r[0]] = &ChainConfig{Version: r[1]}
+		if len(r) == 3 {
+			chainsConf[r[0]].DeployTag = r[2]
+		}
+	}
+	return nil
+}
+
+// Validates "ecs" sections of config
+func validateECSMode(config *GlobalConfig) error {
 	if config.Infra == nil || config.Infra.Clusters == nil || config.Infra.Services == nil {
-		log.Errorf("Infra section is missed")
 		return errors.New("config_missed_infra")
 	}
 
 	for _, clusterName := range config.Ecs.Targets {
 		if config.Infra.Clusters[clusterName] == nil {
-			log.Errorf("No infra data for cluster: %s", clusterName)
 			return errors.New("config_missed_cluster_data")
 		}
 	}
 
 	for sName := range config.Ecs.Services {
 		if config.Infra.Services[sName] == nil {
-			log.Errorf("No infra data for service: %s", sName)
 			return errors.New("config_missed_service_data")
 		}
 	}
 
 	for ccName := range config.Ecs.Chaincodes {
 		if config.Infra.Chaincodes[ccName] == nil {
-			log.Errorf("No infra data for service: %s", ccName)
-			return errors.New("config_missed_service_data")
+			return errors.New("config_missed_chain_data")
 		}
 	}
 	return nil
+}
+
+func loadConfig(ctx context.Context, path string) (*GlobalConfig, error) {
+	v, err := config.LoadConfig(ctx, path)
+	if err != nil {
+		return nil, err
+	}
+
+	conf := new(GlobalConfig)
+	if err = v.Unmarshal(conf); err != nil {
+		return nil, errors.Wrap(err, "fail to parse")
+	}
+	return conf, nil
 }
