@@ -88,4 +88,4 @@ tasks:
              Dependencies:
              - "go" has to be in PATH
     cmds:
-      - GOMAXPROCS=4 go test -cover -parallel 4 -v ./deployer/dep
+      - GOMAXPROCS=4 go test -cover -parallel 4 -v ./deployer/dep ./deployer/config

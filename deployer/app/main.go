@@ -20,6 +20,7 @@ func main() {
 	ctx := context.Background()
 	conf, err := config.LoadDeployerConfig(ctx, "./sampleconfig/deployer.yaml")
 	if err != nil {
+		log.Info("Fail to load config: ", err)
 		os.Exit(1)
 	}
 	log.Debug("Config: ", conf)
