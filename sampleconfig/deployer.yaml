@@ -65,7 +65,7 @@ infra:
       name: "channel-listener"
       containerName: "channel-listener"
       imageName: "channels-listener-service"
-      migrateCmd: "listener migrate" # optional, default values is `migrate`
+      migrateCmd: "listener migrate" # optional, default value is `migrate`
       migrations: false
       lb: false
       forever: true
