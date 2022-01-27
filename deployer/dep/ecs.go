@@ -181,6 +181,10 @@ func (s *RunDBMigrationsState) UpdateState(ctx context.Context) DeployState {
 			},
 		}
 	}
+	migrateCmd := gConf.Infra.Services[s.context.ServiceKey].MigrateCmd
+	if len(migrateCmd) == 0 {
+		migrateCmd = "migrate"
+	}
 	output, err := s.context.ECSClient.RunTask(rCtx, &awsECS.RunTaskInput{
 		Cluster:              &s.context.Cluster,
 		TaskDefinition:       &fullName,
@@ -193,7 +197,7 @@ func (s *RunDBMigrationsState) UpdateState(ctx context.Context) DeployState {
 			ContainerOverrides: []awsECSTypes.ContainerOverride{
 				{
 					Command: []string{
-						"migrate",
+						migrateCmd,
 					},
 					Name: &containerName,
 				},
