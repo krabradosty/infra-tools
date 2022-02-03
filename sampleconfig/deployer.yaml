@@ -42,7 +42,7 @@ infra:
         - "subnet-e28792ab"
       securityGroups:
         - "sg-08c44e1aeb8e660c5"
-      clusterVersionsKey: "test-msVersions"
+      clusterVersionsKey: "test-msVersions" # optional. Can be omitted if "versions" config file doesn't exist, or you don't want to update it
     test2:
       mode: "FARGATE"
       chainPrefix: "qa2-"

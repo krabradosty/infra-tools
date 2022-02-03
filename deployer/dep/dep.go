@@ -130,6 +130,12 @@ func (c *ClusterDeploy) Deploy(ctx context.Context) {
 
 func (c *ClusterDeploy) updateDeploymentVersionsConfig(ctx context.Context) error {
 	globalConfig := config.GetConfig()
+	versionsKey := globalConfig.Infra.Clusters[c.Name].ClusterVersionsKey
+	// if ClusterVersionsKey parameter is omitted than do nothing
+	if len(versionsKey) == 0 {
+		return nil
+	}
+
 	ssmClient := awsSSM.NewFromConfig(*c.awsConf, func(options *awsSSM.Options) {
 		options.Region = globalConfig.Region
 		// Note: standard retry is configured by default
@@ -138,7 +144,7 @@ func (c *ClusterDeploy) updateDeploymentVersionsConfig(ctx context.Context) erro
 	defer cancel()
 
 	out, err := ssmClient.GetParameter(rCtx, &awsSSM.GetParameterInput{
-		Name: &globalConfig.Infra.Clusters[c.Name].ClusterVersionsKey,
+		Name: &versionsKey,
 	})
 	if err != nil {
 		return err
@@ -175,7 +181,7 @@ func (c *ClusterDeploy) updateDeploymentVersionsConfig(ctx context.Context) erro
 	rCtx, cancel = context.WithTimeout(ctx, time.Duration(globalConfig.HTTPRequestTimeout)*time.Second)
 	defer cancel()
 	_, err = ssmClient.PutParameter(rCtx, &awsSSM.PutParameterInput{
-		Name:      &globalConfig.Infra.Clusters[c.Name].ClusterVersionsKey,
+		Name:      &versionsKey,
 		Value:     &updatedVersions,
 		Overwrite: true,
 	})
