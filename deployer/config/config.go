@@ -71,6 +71,7 @@ type InfraServiceConfig struct {
 	ContainerName string `mapstructure:"containerName"`
 	ImageName     string `mapstructure:"imageName"`
 	Migrations    bool   `mapstructure:"migrations"`
+	MigrateCmd    string `mapstucture:"migrateCmd"`
 	Lb            bool   `mapstructure:"lb"`
 	Forever       bool   `mapstructure:"forever"`
 }
