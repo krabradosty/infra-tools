@@ -7,10 +7,12 @@ import (
 	"github.com/pkg/errors"
 	"github.com/spf13/cobra"
 	"github.com/spf13/viper"
+	"go.opentelemetry.io/contrib/instrumentation/google.golang.org/grpc/otelgrpc"
 	"google.golang.org/grpc"
 	"google.golang.org/grpc/credentials"
 	"google.golang.org/grpc/credentials/insecure"
 	"infra-tools/fleet/rpc/controller"
+	"infra-tools/foundation/telemetry"
 	"os"
 	"time"
 )
@@ -71,7 +73,29 @@ func run(h CommandHandler, arg string) {
 }
 
 func execute(h CommandHandler, arg string) (string, error) {
-	ctx, cancel := context.WithTimeout(context.Background(), 1*time.Second)
+	rootCtx, rootCancel := context.WithTimeout(context.Background(), time.Duration(viper.GetInt("req_timeout"))*time.Second)
+	defer rootCancel()
+	// ================================================================
+	// Set up Telemetry
+	traceConf := viper.Sub("tracing")
+	traceProviderStop := func() {}
+	if traceConf != nil && traceConf.GetBool("enabled") {
+		tp, err := telemetry.SetupTraceProvider(rootCtx, "fleet-cli", viper.GetString("version"), traceConf.GetString("url"), traceConf.GetBool("tls"))
+		if err != nil {
+			return "", errors.Wrap(err, "setup trace provider")
+		}
+		traceProviderStop = func() {
+			ctx, c := context.WithTimeout(rootCtx, 1*time.Second)
+			defer c()
+			if err := tp.Shutdown(ctx); err != nil {
+				fmt.Println(err)
+			}
+		}
+	}
+
+	// =====================================================================
+	// prepare grpc request
+	ctx, cancel := context.WithTimeout(rootCtx, 1*time.Second)
 	defer cancel()
 	var creds credentials.TransportCredentials
 	if viper.GetBool("ssl") {
@@ -81,20 +105,20 @@ func execute(h CommandHandler, arg string) (string, error) {
 	} else {
 		creds = insecure.NewCredentials()
 	}
-	conn, err := grpc.DialContext(ctx, viper.GetString("fleet_address"), grpc.WithTransportCredentials(creds))
+	conn, err := grpc.DialContext(ctx, viper.GetString("fleet_address"),
+		grpc.WithTransportCredentials(creds),
+		grpc.WithUnaryInterceptor(otelgrpc.UnaryClientInterceptor()))
 	if err != nil {
 		return "nil", errors.Wrap(err, "can not connect to server")
 	}
 	defer conn.Close()
 
+	// =========================================================================
+	// invoke command handler
 	ctrlClient := controller.NewControllerClient(conn)
-	ctx, cancel = context.WithTimeout(context.Background(), time.Duration(viper.GetInt("req_timeout"))*time.Second)
-	defer cancel()
-
 	errDone := make(chan error)
 	done := make(chan string)
-	go h(ctx, ctrlClient, arg, done, errDone)
-
+	go h(rootCtx, ctrlClient, arg, done, errDone)
 	spinnerStop := make(chan struct{})
 	go func() {
 		spinner := [8]string{"⣾", "⣽", "⣻", "⢿", "⡿", "⣟", "⣯", "⣷"}
@@ -118,6 +142,7 @@ func execute(h CommandHandler, arg string) (string, error) {
 
 	select {
 	case out := <-done:
+		traceProviderStop()
 		close(spinnerStop)
 		return out, nil
 	case e := <-errDone:

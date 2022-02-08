@@ -33,7 +33,7 @@ import (
 	"time"
 )
 
-// server is used to implement helloworld.GreeterServer.
+// Implements ControllerServer interface
 type Controller struct {
 	controller.UnimplementedControllerServer
 	instancesDB      *state.Instances
@@ -242,19 +242,24 @@ func (c *Controller) TerminateInstance(ctx context.Context, req *controller.Term
 
 func (c *Controller) ListInstances(ctx context.Context, req *controller.ListRequest) (*controller.ListReply, error) {
 	c.logger.Debugf("Got ListInstances request")
+	//span := trace.SpanFromContext(ctx)
+	//span.AddEvent("validate request")
 	err := req.Validate()
 	if err != nil {
 		return nil, err
 	}
+	//span.AddEvent("authentication", trace.WithAttributes(attribute.Int("id", 4328)))
 	id, err := c.authenticate(ctx, req.GetIdentity())
 	if err != nil {
 		return nil, err
 	}
+	//_, dbSpan := otel.Tracer("fleet").Start(ctx, "db_list_instances")
 	list, err := c.instancesDB.List(ctx, id)
 	if err != nil {
 		c.logger.Error("Fail to list instances", err)
 		return nil, err
 	}
+	//dbSpan.End()
 	res := &controller.ListReply{
 		Instances: make([]*controller.InstanceInfo, 0),
 	}
