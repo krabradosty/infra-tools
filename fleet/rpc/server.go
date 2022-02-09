@@ -26,6 +26,7 @@ import (
 	"infra-tools/fleet/rpc/controller"
 	"infra-tools/fleet/rpc/errdetails"
 	"infra-tools/fleet/state"
+	"infra-tools/foundation/log"
 	"os"
 	"strconv"
 	"strings"
@@ -241,7 +242,8 @@ func (c *Controller) TerminateInstance(ctx context.Context, req *controller.Term
 }
 
 func (c *Controller) ListInstances(ctx context.Context, req *controller.ListRequest) (*controller.ListReply, error) {
-	c.logger.Debugf("Got ListInstances request")
+	logger := log.EnrichWithTrace(ctx, c.logger)
+	logger.Debugf("Got ListInstances request")
 	//span := trace.SpanFromContext(ctx)
 	//span.AddEvent("validate request")
 	err := req.Validate()
@@ -256,7 +258,7 @@ func (c *Controller) ListInstances(ctx context.Context, req *controller.ListRequ
 	//_, dbSpan := otel.Tracer("fleet").Start(ctx, "db_list_instances")
 	list, err := c.instancesDB.List(ctx, id)
 	if err != nil {
-		c.logger.Error("Fail to list instances", err)
+		logger.Error("Fail to list instances", err)
 		return nil, err
 	}
 	//dbSpan.End()
