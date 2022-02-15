@@ -125,14 +125,14 @@ func (c *Controller) LaunchInstance(ctx context.Context, req *controller.LaunchR
 		return nil, status.New(codes.Internal, "internal error").Err()
 	}
 	var num int32 = 1
-	nameTag := "Name"
-	tags := []awsEC2SDKTypes.Tag{
-		{Key: &nameTag, Value: &instName},
-	}
+	tags := c.ec2Conf.Tags
+	tags["Name"] = "devFleet-" + instName
+	tags["fleet.owner"] = strconv.Itoa(engID)
+	var awsTags []awsEC2SDKTypes.Tag
 	for k, v := range c.ec2Conf.Tags {
 		key := k
 		value := v
-		tags = append(tags, awsEC2SDKTypes.Tag{Key: &key, Value: &value})
+		awsTags = append(awsTags, awsEC2SDKTypes.Tag{Key: &key, Value: &value})
 	}
 
 	microservicesConfig := req.GetMicroservices()
@@ -178,7 +178,7 @@ func (c *Controller) LaunchInstance(ctx context.Context, req *controller.LaunchR
 		TagSpecifications: []awsEC2SDKTypes.TagSpecification{
 			{
 				ResourceType: awsEC2SDKTypes.ResourceTypeInstance,
-				Tags:         tags,
+				Tags:         awsTags,
 			},
 		},
 		UserData: &userData,
