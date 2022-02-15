@@ -158,6 +158,12 @@ func (c *Controller) LaunchInstance(ctx context.Context, req *controller.LaunchR
 		return nil, err
 	}
 	userData := base64.StdEncoding.EncodeToString(rendered.Bytes())
+
+	instanceType := req.GetType()
+	if len(instanceType) == 0 {
+		instanceType = c.ec2Conf.Type
+	}
+
 	out, err := c.awsEC2.RunInstances(ctx, &awsEC2SDK.RunInstancesInput{
 		MaxCount: &num,
 		MinCount: &num,
@@ -165,7 +171,7 @@ func (c *Controller) LaunchInstance(ctx context.Context, req *controller.LaunchR
 			Arn: &c.ec2Conf.IAM,
 		},
 		ImageId:          &c.ec2Conf.AMI,
-		InstanceType:     awsEC2SDKTypes.InstanceType(c.ec2Conf.Type),
+		InstanceType:     awsEC2SDKTypes.InstanceType(instanceType),
 		KeyName:          &c.ec2Conf.KeyName,
 		SecurityGroupIds: c.ec2Conf.SG,
 		SubnetId:         &c.ec2Conf.Subnets[0],

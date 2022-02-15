@@ -17,6 +17,8 @@ var _ = proto.Marshal
 var _ = fmt.Errorf
 var _ = math.Inf
 
+var _regex_LaunchRequest_Type = regexp.MustCompile(`^(?:t[23]\.(?:nano|micro|small|medium|(?:2?x)?large))?$`)
+
 func (this *LaunchRequest) Validate() error {
 	if !(len(this.Name) > 2) {
 		return github_com_mwitkow_go_proto_validators.FieldError("Name", fmt.Errorf(`value '%v' must have a length greater than '2'`, this.Name))
@@ -36,6 +38,9 @@ func (this *LaunchRequest) Validate() error {
 		if err := github_com_mwitkow_go_proto_validators.CallValidatorIfExists(this.Microservices); err != nil {
 			return github_com_mwitkow_go_proto_validators.FieldError("Microservices", err)
 		}
+	}
+	if !_regex_LaunchRequest_Type.MatchString(this.Type) {
+		return github_com_mwitkow_go_proto_validators.FieldError("Type", fmt.Errorf(`value '%v' must be a string conforming to regex "^(?:t[23]\\.(?:nano|micro|small|medium|(?:2?x)?large))?$"`, this.Type))
 	}
 	return nil
 }
