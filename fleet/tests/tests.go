@@ -108,18 +108,18 @@ func executeDBQuery(host string, query string) error {
 	return nil
 }
 
-func NewAwsEC2Mock(runInstancesError, terminateInstancesError bool) *AwsEC2ClientMock {
+func NewAwsEC2Mock(runInstancesError, changeInstanceStateError bool) *AwsEC2ClientMock {
 	return &AwsEC2ClientMock{
-		runInstancesAlwaysError:       runInstancesError,
-		terminateInstancesAlwaysError: terminateInstancesError,
-		instances:                     make(map[string]string),
+		runInstancesAlwaysError:        runInstancesError,
+		changeInstanceStateAlwaysError: changeInstanceStateError,
+		instances:                      make(map[string]string),
 	}
 }
 
 type AwsEC2ClientMock struct {
-	runInstancesAlwaysError       bool
-	terminateInstancesAlwaysError bool
-	instances                     map[string]string
+	runInstancesAlwaysError        bool
+	changeInstanceStateAlwaysError bool
+	instances                      map[string]string
 }
 
 func (m *AwsEC2ClientMock) RunInstances(context.Context, *awsEC2SDK.RunInstancesInput, ...func(*awsEC2SDK.Options)) (*awsEC2SDK.RunInstancesOutput, error) {
@@ -142,7 +142,7 @@ func (m *AwsEC2ClientMock) RunInstances(context.Context, *awsEC2SDK.RunInstances
 }
 
 func (m *AwsEC2ClientMock) TerminateInstances(ctx context.Context, in *awsEC2SDK.TerminateInstancesInput, o ...func(*awsEC2SDK.Options)) (*awsEC2SDK.TerminateInstancesOutput, error) {
-	if m.terminateInstancesAlwaysError {
+	if m.changeInstanceStateAlwaysError {
 		return nil, errors.New("fake transient error")
 	}
 	awsID := in.InstanceIds[0]
@@ -152,6 +152,38 @@ func (m *AwsEC2ClientMock) TerminateInstances(ctx context.Context, in *awsEC2SDK
 	}
 	return &awsEC2SDK.TerminateInstancesOutput{
 		TerminatingInstances: []awsEC2SDKTypes.InstanceStateChange{
+			{InstanceId: &awsID},
+		},
+	}, nil
+}
+
+func (m *AwsEC2ClientMock) StopInstances(ctx context.Context, in *awsEC2SDK.StopInstancesInput, o ...func(*awsEC2SDK.Options)) (*awsEC2SDK.StopInstancesOutput, error) {
+	if m.changeInstanceStateAlwaysError {
+		return nil, errors.New("fake transient error")
+	}
+	awsID := in.InstanceIds[0]
+	_, ok := m.instances[awsID]
+	if !ok {
+		return nil, errors.New("fake instance doesn't exist")
+	}
+	return &awsEC2SDK.StopInstancesOutput{
+		StoppingInstances: []awsEC2SDKTypes.InstanceStateChange{
+			{InstanceId: &awsID},
+		},
+	}, nil
+}
+
+func (m *AwsEC2ClientMock) StartInstances(ctx context.Context, in *awsEC2SDK.StartInstancesInput, o ...func(*awsEC2SDK.Options)) (*awsEC2SDK.StartInstancesOutput, error) {
+	if m.changeInstanceStateAlwaysError {
+		return nil, errors.New("fake transient error")
+	}
+	awsID := in.InstanceIds[0]
+	_, ok := m.instances[awsID]
+	if !ok {
+		return nil, errors.New("fake instance doesn't exist")
+	}
+	return &awsEC2SDK.StartInstancesOutput{
+		StartingInstances: []awsEC2SDKTypes.InstanceStateChange{
 			{InstanceId: &awsID},
 		},
 	}, nil
