@@ -303,14 +303,16 @@ func (c *Controller) ListInstances(ctx context.Context, req *controller.ListRequ
 		Instances: make([]*controller.InstanceInfo, 0),
 	}
 	for _, v := range list {
-		res.Instances = append(res.Instances, &controller.InstanceInfo{
-			Id:    v.ID,
-			Name:  v.Name,
-			AwsID: v.AwsID.String,
-			Ip:    v.PrivateIP.String,
-			Owner: v.OwnerEmail,
-			State: v.State,
-		})
+		if req.GetAll() || (containsString(state.InstanceRunningStates, v.State)) {
+			res.Instances = append(res.Instances, &controller.InstanceInfo{
+				Id:    v.ID,
+				Name:  v.Name,
+				AwsID: v.AwsID.String,
+				Ip:    v.PrivateIP.String,
+				Owner: v.OwnerEmail,
+				State: v.State,
+			})
+		}
 	}
 	return res, nil
 }
@@ -630,4 +632,14 @@ func getLatestGitRepoTag(ctx context.Context, token, name string) (string, error
 		}
 	}
 	return latest, nil
+}
+
+// containsString function tests if slice of strings contains an element
+func containsString(s []string, e string) bool {
+	for _, i := range s {
+		if e == i {
+			return true
+		}
+	}
+	return false
 }

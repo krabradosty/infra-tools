@@ -54,6 +54,7 @@ message ChangeInstanceStateReply {
 
 message ListRequest {
   EngineerIdentity identity = 1 [(validator.field) = {msg_exists : true}];
+  bool all = 2;
 }
 
 message ListReply {

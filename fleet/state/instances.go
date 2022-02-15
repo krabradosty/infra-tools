@@ -5,9 +5,15 @@ import (
 	"database/sql"
 	"fmt"
 	"github.com/jmoiron/sqlx"
+	"github.com/lib/pq"
 	"github.com/pkg/errors"
 	"go.uber.org/zap"
 )
+
+// InstanceRunningStates **constant** includes states that count as running for
+// 1. instance limit
+// 2. displaying only running instances in list without --all
+var InstanceRunningStates = []string{"running", "provisioned", "initialized", "stopped"}
 
 type Instances struct {
 	logger *zap.SugaredLogger
@@ -100,7 +106,7 @@ func (inst Instances) List(ctx context.Context, engineerID int) ([]InstanceInfo,
 
 func (inst Instances) CountRunning(ctx context.Context, engineerID int) (int, error) {
 	var count int
-	err := inst.db.GetContext(ctx, &count, "SELECT COUNT(id) FROM instances WHERE owner = $1 and state IN ('running', 'provisioned', 'initialized')", engineerID)
+	err := inst.db.GetContext(ctx, &count, "SELECT COUNT(id) FROM instances WHERE owner = $1 and state = any($2)", engineerID, pq.Array(InstanceRunningStates))
 	if err != nil {
 		return 0, err
 	}
