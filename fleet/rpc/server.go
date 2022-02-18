@@ -126,8 +126,9 @@ func (c *Controller) LaunchInstance(ctx context.Context, req *controller.LaunchR
 	}
 	var num int32 = 1
 	tags := c.ec2Conf.Tags
-	tags["Name"] = "devFleet-" + instName
-	tags["fleet.owner"] = strconv.Itoa(engID)
+	tags["Name"] = "fleet-dev-" + instName
+	tags["fleet.owner"] = req.GetIdentity().Email
+	tags["group"] = "dev"
 	var awsTags []awsEC2SDKTypes.Tag
 	for k, v := range c.ec2Conf.Tags {
 		key := k
