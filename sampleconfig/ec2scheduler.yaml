@@ -1,0 +1,10 @@
+region: "eu-west-1"
+httpRequestTimeout: 10
+
+action: "stop" # start,stop
+instanceIds:   # list of instance ids, will be stopped/started regardless of tags
+ - "i-04c9bbc691bd8ed0c"
+tags:  # tags used to filter ALL instances to find which ones to stop/start
+  system: fleet
+  group: dev
+tagsMatchAll: true  # if true - matches only instances with all specified tags, if false - matches instances with any of the specified tags
