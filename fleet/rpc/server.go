@@ -51,6 +51,8 @@ type Controller struct {
 type EC2Runner interface {
 	RunInstances(context.Context, *awsEC2SDK.RunInstancesInput, ...func(*awsEC2SDK.Options)) (*awsEC2SDK.RunInstancesOutput, error)
 	TerminateInstances(context.Context, *awsEC2SDK.TerminateInstancesInput, ...func(*awsEC2SDK.Options)) (*awsEC2SDK.TerminateInstancesOutput, error)
+	StopInstances(context.Context, *awsEC2SDK.StopInstancesInput, ...func(*awsEC2SDK.Options)) (*awsEC2SDK.StopInstancesOutput, error)
+	StartInstances(context.Context, *awsEC2SDK.StartInstancesInput, ...func(*awsEC2SDK.Options)) (*awsEC2SDK.StartInstancesOutput, error)
 }
 
 type MsTag struct {
@@ -123,14 +125,15 @@ func (c *Controller) LaunchInstance(ctx context.Context, req *controller.LaunchR
 		return nil, status.New(codes.Internal, "internal error").Err()
 	}
 	var num int32 = 1
-	nameTag := "Name"
-	tags := []awsEC2SDKTypes.Tag{
-		{Key: &nameTag, Value: &instName},
-	}
+	tags := c.ec2Conf.Tags
+	tags["Name"] = "fleet-dev-" + instName
+	tags["fleet.owner"] = req.GetIdentity().Email
+	tags["group"] = "dev"
+	var awsTags []awsEC2SDKTypes.Tag
 	for k, v := range c.ec2Conf.Tags {
 		key := k
 		value := v
-		tags = append(tags, awsEC2SDKTypes.Tag{Key: &key, Value: &value})
+		awsTags = append(awsTags, awsEC2SDKTypes.Tag{Key: &key, Value: &value})
 	}
 
 	microservicesConfig := req.GetMicroservices()
@@ -156,6 +159,12 @@ func (c *Controller) LaunchInstance(ctx context.Context, req *controller.LaunchR
 		return nil, err
 	}
 	userData := base64.StdEncoding.EncodeToString(rendered.Bytes())
+
+	instanceType := req.GetType()
+	if len(instanceType) == 0 {
+		instanceType = c.ec2Conf.Type
+	}
+
 	out, err := c.awsEC2.RunInstances(ctx, &awsEC2SDK.RunInstancesInput{
 		MaxCount: &num,
 		MinCount: &num,
@@ -163,14 +172,14 @@ func (c *Controller) LaunchInstance(ctx context.Context, req *controller.LaunchR
 			Arn: &c.ec2Conf.IAM,
 		},
 		ImageId:          &c.ec2Conf.AMI,
-		InstanceType:     awsEC2SDKTypes.InstanceType(c.ec2Conf.Type),
+		InstanceType:     awsEC2SDKTypes.InstanceType(instanceType),
 		KeyName:          &c.ec2Conf.KeyName,
 		SecurityGroupIds: c.ec2Conf.SG,
 		SubnetId:         &c.ec2Conf.Subnets[0],
 		TagSpecifications: []awsEC2SDKTypes.TagSpecification{
 			{
 				ResourceType: awsEC2SDKTypes.ResourceTypeInstance,
-				Tags:         tags,
+				Tags:         awsTags,
 			},
 		},
 		UserData: &userData,
@@ -197,13 +206,13 @@ func (c *Controller) LaunchInstance(ctx context.Context, req *controller.LaunchR
 	return &controller.LaunchReply{Name: req.Name, Ip: privIP, Id: strconv.Itoa(instID)}, nil
 }
 
-func (c *Controller) TerminateInstance(ctx context.Context, req *controller.TerminateRequest) (*controller.TerminateReply, error) {
-	c.logger.Debugf("Got TerminateInstance request")
+func (c *Controller) ChangeInstanceState(ctx context.Context, req *controller.ChangeInstanceStateRequest) (*controller.ChangeInstanceStateReply, error) {
+	c.logger.Debugf("Got ChangeInstanceState request with action %s", req.GetAction())
 	err := req.Validate()
 	if err != nil {
 		return nil, err
 	}
-	_, err = c.authenticate(ctx, req.GetIdentity())
+	engID, err := c.authenticate(ctx, req.GetIdentity())
 	if err != nil {
 		return nil, err
 	}
@@ -218,26 +227,62 @@ func (c *Controller) TerminateInstance(ctx context.Context, req *controller.Term
 		c.logger.Error("Fail to get information about instance", err)
 		return nil, err
 	}
+	if info.OwnerID != engID {
+		c.logger.Debugf("Engineer %d tried to %s instance id %s with owner %d", engID, req.GetAction(), info.ID, info.OwnerID)
+		return nil, status.New(codes.PermissionDenied, fmt.Sprintf("unauthorized to %s this instance", req.GetAction())).Err()
+	}
 
-	out, err := c.awsEC2.TerminateInstances(ctx, &awsEC2SDK.TerminateInstancesInput{
-		InstanceIds: []string{info.AwsID.String},
-	})
+	var out interface{}
+	resState := "failed"
+	switch req.GetAction() {
+	case "start":
+		{
+			out, err = c.awsEC2.StartInstances(ctx, &awsEC2SDK.StartInstancesInput{
+				InstanceIds: []string{info.AwsID.String},
+			})
+			resState = "running"
+		}
+	case "stop":
+		{
+			out, err = c.awsEC2.StopInstances(ctx, &awsEC2SDK.StopInstancesInput{
+				InstanceIds: []string{info.AwsID.String},
+			})
+			resState = "stopped"
+		}
+	case "terminate":
+		{
+			out, err = c.awsEC2.TerminateInstances(ctx, &awsEC2SDK.TerminateInstancesInput{
+				InstanceIds: []string{info.AwsID.String},
+			})
+			resState = "terminated"
+		}
+	}
 	if err != nil {
-		c.logger.Error("Fail to terminate instance in aws ", err)
+		c.logger.Errorf("Fail to %s instance in aws: %v", req.GetAction(), err)
 		c.failInstance(ctx, instID)
 		return nil, err
 	}
-	if len(out.TerminatingInstances) != 1 {
-		c.logger.Error("Fail to terminate instance, bad answer from aws. Number of terminated instances: ", len(out.TerminatingInstances))
+
+	var instCount int
+	switch req.GetAction() {
+	case "start":
+		instCount = len(out.(*awsEC2SDK.StartInstancesOutput).StartingInstances)
+	case "stop":
+		instCount = len(out.(*awsEC2SDK.StopInstancesOutput).StoppingInstances)
+	case "terminate":
+		instCount = len(out.(*awsEC2SDK.TerminateInstancesOutput).TerminatingInstances)
+	}
+	if instCount != 1 {
+		c.logger.Errorf("Fail to %s instance, bad answer from aws. Number of %s instances: %d", req.GetAction(), resState, instCount)
 		c.failInstance(ctx, instID)
 		return nil, err
 	}
 
-	err = c.instancesDB.UpdateState(ctx, instID, "terminated")
+	err = c.instancesDB.UpdateState(ctx, instID, resState)
 	if err != nil {
-		c.logger.Error("Fail to update state of terminated instance", err)
+		c.logger.Errorf("Fail to update state of %s instance: %v", resState, err)
 	}
-	return new(controller.TerminateReply), nil
+	return new(controller.ChangeInstanceStateReply), nil
 }
 
 func (c *Controller) ListInstances(ctx context.Context, req *controller.ListRequest) (*controller.ListReply, error) {
@@ -259,14 +304,16 @@ func (c *Controller) ListInstances(ctx context.Context, req *controller.ListRequ
 		Instances: make([]*controller.InstanceInfo, 0),
 	}
 	for _, v := range list {
-		res.Instances = append(res.Instances, &controller.InstanceInfo{
-			Id:    v.ID,
-			Name:  v.Name,
-			AwsID: v.AwsID.String,
-			Ip:    v.PrivateIP.String,
-			Owner: v.OwnerEmail,
-			State: v.State,
-		})
+		if req.GetAll() || (containsString(state.InstanceRunningStates, v.State)) {
+			res.Instances = append(res.Instances, &controller.InstanceInfo{
+				Id:    v.ID,
+				Name:  v.Name,
+				AwsID: v.AwsID.String,
+				Ip:    v.PrivateIP.String,
+				Owner: v.OwnerEmail,
+				State: v.State,
+			})
+		}
 	}
 	return res, nil
 }
@@ -586,4 +633,14 @@ func getLatestGitRepoTag(ctx context.Context, token, name string) (string, error
 		}
 	}
 	return latest, nil
+}
+
+// containsString function tests if slice of strings contains an element
+func containsString(s []string, e string) bool {
+	for _, i := range s {
+		if e == i {
+			return true
+		}
+	}
+	return false
 }

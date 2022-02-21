@@ -12,16 +12,16 @@ postgres:
 ec2:
   region:   eu-west-1
   type:     t3.medium
-  ami:      ami-06fb3d714e5ec3f41
+  ami:      ami-0f5458ae6fb7bc650
   subnets:
     - subnet-08097bff98b3ddd6e
   sg:
-    - sg-053a021412d7916bb
-  iam: arn:aws:iam::247521507133:instance-profile/int-server
-  key: vasilii-personal
+    - sg-07e613c869854fbd8
+  iam: arn:aws:iam::247521507133:instance-profile/int-ec2Instance
+  key: int-default
   tags:
     system: int
-    cluster: fleet
+    owner: fleet
   userdata: |
             #!/bin/bash
             sudo -i -u ubuntu bash << EOF
@@ -36,8 +36,6 @@ ec2:
             {{ if ne .SSHKey "" }}echo "{{ .SSHKey }}" >> /home/ubuntu/.ssh/authorized_keys {{ end }}
             EOF
 microservices:
-  - name: aml
-    repo: aml-service
   - name: autopayment
     repo: autopayment-service
   - name: backoffice
@@ -48,35 +46,17 @@ microservices:
     repo: banking-kernel
   - name: cardToken
     repo: card-token-service
-  - name: channelsListener
-    repo: channels-listener-service
-  - name: clientEvent
-    repo: client-events-service
-  - name: clientGateway
-    repo: client-api-gateway
-  - name: document
-    repo: document-service
-  - name: dvs
-    repo: dvs-service
-  - name: email
-    repo: email-service
   - name: kybBackend
     repo: kyb-backend
+  - name: kyc
+    repo: kyc
   - name: migration
     repo: migration-service
   - name: pdf
     repo: pdf-service
-  - name: phone
-    repo: phone-service
-  - name: push
-    repo: push-service
   - name: subscriptionScheduler
     repo: subscription-scheduler-service
   - name: task
     repo: task-service
   - name: universalTxFee
     repo: universal-tx-fee-trigger
-chaincodes:
-  - name: kyc
-    repo: kyc-chaincode
-    msversionskey: kyc-cc

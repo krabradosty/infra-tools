@@ -20,7 +20,7 @@ func initLaunch() *cobra.Command {
 		},
 		Args: cobra.ExactArgs(1),
 	}
-	launchCmd.Flags().StringP("type", "t", "t3.large", "type of EC2 instance")
+	launchCmd.Flags().StringP("type", "t", "t3.medium", "type of EC2 instance, has to be t2 or t3 up to 2xlarge")
 	if err := viper.BindPFlag("type", launchCmd.LocalFlags().Lookup("type")); err != nil {
 		panic(err)
 	}
@@ -66,6 +66,7 @@ func launchHandler(ctx context.Context, c controller.ControllerClient, name stri
 			MicroserviceTags:  msTags,
 			ChaincodeVersions: ccVersions,
 		},
+		Type: viper.GetString("type"),
 	})
 	if err != nil {
 		st := status.Convert(err)

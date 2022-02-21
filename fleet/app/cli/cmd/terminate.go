@@ -23,10 +23,12 @@ func initTerminate() *cobra.Command {
 }
 
 func terminateHandler(ctx context.Context, c controller.ControllerClient, id string, done chan string, errDone chan error) {
-	_, err := c.TerminateInstance(ctx, &controller.TerminateRequest{Id: id, Identity: &controller.EngineerIdentity{
+	_, err := c.ChangeInstanceState(ctx, &controller.ChangeInstanceStateRequest{Id: id, Identity: &controller.EngineerIdentity{
 		Email:  viper.GetString("email"),
 		Secret: viper.GetString("secret"),
-	}})
+	},
+		Action: "terminate",
+	})
 	if err != nil {
 		errDone <- errors.Wrap(err, "terminate instance")
 		close(errDone)

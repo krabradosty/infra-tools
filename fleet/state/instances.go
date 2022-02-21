@@ -5,9 +5,15 @@ import (
 	"database/sql"
 	"fmt"
 	"github.com/jmoiron/sqlx"
+	"github.com/lib/pq"
 	"github.com/pkg/errors"
 	"go.uber.org/zap"
 )
+
+// InstanceRunningStates **constant** includes states that count as running for
+// 1. instance limit
+// 2. displaying only running instances in list without --all
+var InstanceRunningStates = []string{"running", "provisioned", "initialized", "stopped"}
 
 type Instances struct {
 	logger *zap.SugaredLogger
@@ -19,6 +25,7 @@ type InstanceInfo struct {
 	Name       string         `db:"name"`
 	AwsID      sql.NullString `db:"aws_id"`
 	PrivateIP  sql.NullString `db:"private_ip"`
+	OwnerID    int            `db:"owner"`
 	OwnerEmail string         `db:"owner_email"`
 	State      string         `db:"state"`
 }
@@ -78,7 +85,7 @@ func (inst Instances) UpdateState(ctx context.Context, id int, state string) err
 func (inst Instances) Get(ctx context.Context, id int) (*InstanceInfo, error) {
 	instInfo := new(InstanceInfo)
 	err := inst.db.GetContext(ctx, instInfo,
-		`SELECT instances.id as id, instances.name as name, aws_id, private_ip, email as owner_email  FROM instances INNER JOIN engineers ON instances.owner = engineers.id
+		`SELECT instances.id as id, instances.name as name, aws_id, private_ip, owner, email as owner_email  FROM instances INNER JOIN engineers ON instances.owner = engineers.id
 		WHERE instances.id = $1`, id)
 	if err != nil {
 		return nil, errors.Wrap(err, "Get instance query failed")
@@ -99,7 +106,7 @@ func (inst Instances) List(ctx context.Context, engineerID int) ([]InstanceInfo,
 
 func (inst Instances) CountRunning(ctx context.Context, engineerID int) (int, error) {
 	var count int
-	err := inst.db.GetContext(ctx, &count, "SELECT COUNT(id) FROM instances WHERE owner = $1 and state IN ('running', 'provisioned', 'initialized')", engineerID)
+	err := inst.db.GetContext(ctx, &count, "SELECT COUNT(id) FROM instances WHERE owner = $1 and state = any($2)", engineerID, pq.Array(InstanceRunningStates))
 	if err != nil {
 		return 0, err
 	}
