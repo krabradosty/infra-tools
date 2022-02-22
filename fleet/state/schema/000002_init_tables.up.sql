@@ -10,7 +10,7 @@ CREATE TABLE IF NOT EXISTS engineers (
 CREATE TABLE IF NOT EXISTS instances (
    id serial PRIMARY KEY,
    aws_id TEXT UNIQUE,
-   name TEXT NOT NULL,
+   name TEXT NOT NULL UNIQUE,
    private_ip TEXT,
    state instance_state NOT NULL,
    owner serial NOT NULL REFERENCES engineers(id),

@@ -1,0 +1,1 @@
+ALTER TABLE instances DROP CONSTRAINT IF EXISTS instances_name_key;
