@@ -65,25 +65,26 @@ func (c *Control) Start(ctx context.Context, conf *config.Config) string {
 
 		go func(id string) {
 			defer wg.Done()
-			c.mutex.Lock()
+			c.mutex.RLock()              // trying to read instance status
 			_, exists := c.instances[id] // check uniqueness
+			c.mutex.RUnlock()
 			if exists {
 				log.Debugf("Skipping repeating instance: %s", id)
-				c.mutex.Unlock()
 				return
 			}
+			c.mutex.Lock() // writing to map
 			c.instances[id] = &Info{Status: InfoStatusInProgress}
 			c.mutex.Unlock()
 
 			err := c.registry.UpdateInstanceStatus(ctx, id, conf.Action, conf.HTTPRequestTimeout)
-			c.mutex.Lock()
+			c.mutex.RLock() // reading pointer from map to update status
 			if err != nil {
 				log.Errorf("error occurred during updating ec2 instance %s state: %s.", id, err)
 				c.instances[id].Status = InfoStatusFailure
 			} else {
 				c.instances[id].Status = InfoStatusSuccess
 			}
-			c.mutex.Unlock()
+			c.mutex.RUnlock()
 		}(instanceID)
 	}
 	wg.Wait()
