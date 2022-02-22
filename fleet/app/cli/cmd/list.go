@@ -19,7 +19,7 @@ func initList() *cobra.Command {
 		},
 		//Args: cobra.ExactArgs(0),
 	}
-	listCmd.Flags().Bool("all", false, "list all development environments")
+	listCmd.Flags().Bool("all", false, "list all development environments, not only running")
 	if err := viper.BindPFlag("list_all", listCmd.LocalFlags().Lookup("all")); err != nil {
 		panic(err)
 	}
@@ -30,7 +30,9 @@ func listHandler(ctx context.Context, c controller.ControllerClient, id string, 
 	res, err := c.ListInstances(ctx, &controller.ListRequest{Identity: &controller.EngineerIdentity{
 		Email:  viper.GetString("email"),
 		Secret: viper.GetString("secret"),
-	}})
+	},
+		All: viper.GetBool("list_all"),
+	})
 	if err != nil {
 		errDone <- errors.Wrap(err, "list instances")
 		close(errDone)

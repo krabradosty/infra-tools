@@ -7,7 +7,7 @@ package controller;
 
 service Controller {
   rpc LaunchInstance (LaunchRequest) returns (LaunchReply) {}
-  rpc TerminateInstance (TerminateRequest) returns (TerminateReply) {}
+  rpc ChangeInstanceState (ChangeInstanceStateRequest) returns (ChangeInstanceStateReply) {}
   rpc ListInstances (ListRequest) returns (ListReply) {}
 }
 
@@ -15,6 +15,7 @@ message LaunchRequest {
   string name = 1 [(validator.field) = {length_gt: 2}];
   EngineerIdentity identity = 2 [(validator.field) = {msg_exists : true}];
   MicroservicesConfig microservices = 3 [(validator.field) = {msg_exists : true}];
+  string type = 4 [(validator.field) = {regex: "^(?:t[23]\\.(?:nano|micro|small|medium|(?:2?x)?large))?$"}];  // TODO: remove xlarge and 2xlarge
 }
 
 message EngineerIdentity {
@@ -25,7 +26,7 @@ message EngineerIdentity {
 
 message MicroservicesConfig {
   string mode = 1 [(validator.field) = {regex: "^kyc(?:_banking)?$", msg_exists: true}];
-  string preset = 2 [(validator.field) = {regex: "^(?:|rc|qa|latest|versioned|(?:eco[sp2]-.+))$"}];
+  string preset = 2 [(validator.field) = {regex: "^(?:rc|qa|latest|versioned|(?:eco[sp2]-.+))?$"}];
   map<string, string> microserviceTags = 3;
   map<string, ChaincodeVersion> chaincodeVersions = 4;
 }
@@ -41,17 +42,19 @@ message LaunchReply {
   string ip = 3;
 }
 
-message TerminateRequest {
+message ChangeInstanceStateRequest {
   string id = 1 [(validator.field) = {length_gt: 0}];
   EngineerIdentity identity = 2 [(validator.field) = {msg_exists : true}];
+  string action = 3 [(validator.field) = {regex: "stop|start|terminate", msg_exists: true}];
 }
 
-message TerminateReply {
+message ChangeInstanceStateReply {
 
 }
 
 message ListRequest {
   EngineerIdentity identity = 1 [(validator.field) = {msg_exists : true}];
+  bool all = 2;
 }
 
 message ListReply {

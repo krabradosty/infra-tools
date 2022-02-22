@@ -19,7 +19,7 @@ const _ = grpc.SupportPackageIsVersion7
 // For semantics around ctx use and closing/ending streaming RPCs, please refer to https://pkg.go.dev/google.golang.org/grpc/?tab=doc#ClientConn.NewStream.
 type ControllerClient interface {
 	LaunchInstance(ctx context.Context, in *LaunchRequest, opts ...grpc.CallOption) (*LaunchReply, error)
-	TerminateInstance(ctx context.Context, in *TerminateRequest, opts ...grpc.CallOption) (*TerminateReply, error)
+	ChangeInstanceState(ctx context.Context, in *ChangeInstanceStateRequest, opts ...grpc.CallOption) (*ChangeInstanceStateReply, error)
 	ListInstances(ctx context.Context, in *ListRequest, opts ...grpc.CallOption) (*ListReply, error)
 }
 
@@ -40,9 +40,9 @@ func (c *controllerClient) LaunchInstance(ctx context.Context, in *LaunchRequest
 	return out, nil
 }
 
-func (c *controllerClient) TerminateInstance(ctx context.Context, in *TerminateRequest, opts ...grpc.CallOption) (*TerminateReply, error) {
-	out := new(TerminateReply)
-	err := c.cc.Invoke(ctx, "/controller.Controller/TerminateInstance", in, out, opts...)
+func (c *controllerClient) ChangeInstanceState(ctx context.Context, in *ChangeInstanceStateRequest, opts ...grpc.CallOption) (*ChangeInstanceStateReply, error) {
+	out := new(ChangeInstanceStateReply)
+	err := c.cc.Invoke(ctx, "/controller.Controller/ChangeInstanceState", in, out, opts...)
 	if err != nil {
 		return nil, err
 	}
@@ -63,7 +63,7 @@ func (c *controllerClient) ListInstances(ctx context.Context, in *ListRequest, o
 // for forward compatibility
 type ControllerServer interface {
 	LaunchInstance(context.Context, *LaunchRequest) (*LaunchReply, error)
-	TerminateInstance(context.Context, *TerminateRequest) (*TerminateReply, error)
+	ChangeInstanceState(context.Context, *ChangeInstanceStateRequest) (*ChangeInstanceStateReply, error)
 	ListInstances(context.Context, *ListRequest) (*ListReply, error)
 	mustEmbedUnimplementedControllerServer()
 }
@@ -75,8 +75,8 @@ type UnimplementedControllerServer struct {
 func (UnimplementedControllerServer) LaunchInstance(context.Context, *LaunchRequest) (*LaunchReply, error) {
 	return nil, status.Errorf(codes.Unimplemented, "method LaunchInstance not implemented")
 }
-func (UnimplementedControllerServer) TerminateInstance(context.Context, *TerminateRequest) (*TerminateReply, error) {
-	return nil, status.Errorf(codes.Unimplemented, "method TerminateInstance not implemented")
+func (UnimplementedControllerServer) ChangeInstanceState(context.Context, *ChangeInstanceStateRequest) (*ChangeInstanceStateReply, error) {
+	return nil, status.Errorf(codes.Unimplemented, "method ChangeInstanceState not implemented")
 }
 func (UnimplementedControllerServer) ListInstances(context.Context, *ListRequest) (*ListReply, error) {
 	return nil, status.Errorf(codes.Unimplemented, "method ListInstances not implemented")
@@ -112,20 +112,20 @@ func _Controller_LaunchInstance_Handler(srv interface{}, ctx context.Context, de
 	return interceptor(ctx, in, info, handler)
 }
 
-func _Controller_TerminateInstance_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
-	in := new(TerminateRequest)
+func _Controller_ChangeInstanceState_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(ChangeInstanceStateRequest)
 	if err := dec(in); err != nil {
 		return nil, err
 	}
 	if interceptor == nil {
-		return srv.(ControllerServer).TerminateInstance(ctx, in)
+		return srv.(ControllerServer).ChangeInstanceState(ctx, in)
 	}
 	info := &grpc.UnaryServerInfo{
 		Server:     srv,
-		FullMethod: "/controller.Controller/TerminateInstance",
+		FullMethod: "/controller.Controller/ChangeInstanceState",
 	}
 	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
-		return srv.(ControllerServer).TerminateInstance(ctx, req.(*TerminateRequest))
+		return srv.(ControllerServer).ChangeInstanceState(ctx, req.(*ChangeInstanceStateRequest))
 	}
 	return interceptor(ctx, in, info, handler)
 }
@@ -160,8 +160,8 @@ var Controller_ServiceDesc = grpc.ServiceDesc{
 			Handler:    _Controller_LaunchInstance_Handler,
 		},
 		{
-			MethodName: "TerminateInstance",
-			Handler:    _Controller_TerminateInstance_Handler,
+			MethodName: "ChangeInstanceState",
+			Handler:    _Controller_ChangeInstanceState_Handler,
 		},
 		{
 			MethodName: "ListInstances",

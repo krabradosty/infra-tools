@@ -1,0 +1,1 @@
+ALTER TABLE instances ADD CONSTRAINT instances_name_key UNIQUE (name);

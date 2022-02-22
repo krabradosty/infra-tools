@@ -1,0 +1,91 @@
+version: '3'
+
+tasks:
+  docker:build:
+    desc:    This task builds Docker image for ec2scheduler tool
+    summary: |
+             This task builds Docker image for ec2scheduler tool
+             Dependencies:
+             - Docker >= 1.8.0 (https://docs.docker.com/engine/install/)
+    cmds:
+      - DOCKER_BUILDKIT=1 docker build --tag infra-tools/ec2scheduler:latest -f ec2scheduler/Dockerfile .
+
+  docker:run:
+    desc:    This task creates an image for ec2scheduler tool and runs it
+    summary: |
+             This task creates an image for ec2scheduler tool and runs it
+             Dependencies:
+             - Docker >= 1.8.0 (https://docs.docker.com/engine/install/)
+    cmds:
+      - task: docker:build
+      - docker run -it infra-tools/ec2scheduler:latest
+
+  build:windows:
+    cmds:
+      - env GOOS=windows GOARCH=amd64 bash -c 'go build -o $BIN/ec2scheduler/$GOOS/$GOARCH/ ./ec2scheduler/app/...'
+      - env GOOS=windows GOARCH=386 bash -c 'go build -o $BIN/ec2scheduler/$GOOS/$GOARCH/ ./ec2scheduler/app/...'
+
+  build:linux:
+    cmds:
+      - env GOOS=linux GOARCH=amd64 bash -c 'go build -o $BIN/ec2scheduler/$GOOS/$GOARCH/ ./ec2scheduler/app/...'
+      - env GOOS=linux GOARCH=386 bash -c 'go build -o $BIN/ec2scheduler/$GOOS/$GOARCH/ ./ec2scheduler/app/...'
+
+  build:macos:
+    cmds:
+      - env GOOS=darwin GOARCH=amd64 bash -c 'go build -o $BIN/ec2scheduler/$GOOS/$GOARCH/ ./ec2scheduler/app/...'
+  #      - env GOOS=darwin GOARCH=386 bash -c 'go build -o $BIN/ec2scheduler/$GOOS/$GOARCH/ ./ec2scheduler/app/...'  # throws an error
+
+  build:
+    desc:    This task builds ec2scheduler tool
+    summary: |
+             This task builds ec2scheduler tool
+             Dependencies:
+             - "go" has to be in PATH
+    cmds:
+      - task: build:linux
+      - task: build:macos
+      - task: build:windows
+
+  build:prod:windows:
+    cmds:
+      - env GOOS=windows GOARCH=amd64 bash -c 'go build -ldflags "-s -w" -o $BIN/prod/ec2scheduler/$GOOS/$GOARCH/ ./ec2scheduler/app/...'
+      - env GOOS=windows GOARCH=386 bash -c 'go build -ldflags "-s -w" -o $BIN/prod/ec2scheduler/$GOOS/$GOARCH/ ./ec2scheduler/app/...'
+
+  build:prod:linux:
+    cmds:
+      - env GOOS=linux GOARCH=amd64 bash -c 'go build -ldflags "-s -w" -o $BIN/prod/ec2scheduler/$GOOS/$GOARCH/ ./ec2scheduler/app/...'
+      - env GOOS=linux GOARCH=386 bash -c 'go build -ldflags "-s -w" -o $BIN/prod/ec2scheduler/$GOOS/$GOARCH/ ./ec2scheduler/app/...'
+
+  build:prod:macos:
+    cmds:
+      - env GOOS=darwin GOARCH=amd64 bash -c 'go build -ldflags "-s -w" -o $BIN/prod/ec2scheduler/$GOOS/$GOARCH/ ./ec2scheduler/app/...'
+  #      - env GOOS=darwin GOARCH=386 bash -c 'go build -ldflags "-s -w" -o $BIN/prod/ec2scheduler/$GOOS/$GOARCH/ ./ec2scheduler/app/...'  # throws an error
+
+  build:prod:
+    desc:    This task builds ec2scheduler tool for prod
+    summary: |
+             This task builds ec2scheduler tool for prod
+             Dependencies:
+             - "go" has to be in PATH
+    cmds:
+      - task: build:prod:linux
+      - task: build:prod:macos
+      - task: build:prod:windows
+
+  run:
+    desc:    This task runs ec2scheduler tool
+    summary: |
+             This task runs ec2scheduler tool
+             Dependencies:
+             - "go" has to be in PATH
+    cmds:
+      - go run ./ec2scheduler/app/main.go
+
+  test:
+    desc:    This task runs tests for ec2scheduler tool
+    summary: |
+             This task runs tests for ec2scheduler tool
+             Dependencies:
+             - "go" has to be in PATH
+    cmds:
+      - GOMAXPROCS=4 go test -cover -parallel 4 -v ./ec2scheduler/ec2

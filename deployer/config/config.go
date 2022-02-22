@@ -13,7 +13,6 @@ import (
 type GlobalConfig struct {
 	Ecs                *EcsConfig                `mapstructure:"ecs"`
 	Ecr                map[string]*EcrRepoConfig `mapstructure:"ecr"`
-	EC2                EC2Config                 `mapstructure:"ec2"`
 	Infra              *InfraConfig              `mapstructure:"infra"`
 	ECSStates          *StatesConfig             `mapstructure:"ecsStates"`
 	ChainStates        *StatesConfig             `mapstructure:"chainStates"`
@@ -44,10 +43,6 @@ type EcrRepoConfig struct {
 	ImageTag string `mapstructure:"imageTag"`
 	NewTag   string `mapstructure:"newTag"`
 }
-type EC2Config struct {
-	Action      string   `mapstructure:"action"`
-	InstanceIds []string `mapstructure:"instanceIds"`
-}
 
 type InfraConfig struct {
 	Clusters   map[string]*InfraClusterConfig `mapstructure:"clusters"`
@@ -70,7 +65,7 @@ type InfraServiceConfig struct {
 	Name          string `mapstructure:"name"`
 	ContainerName string `mapstructure:"containerName"`
 	ImageName     string `mapstructure:"imageName"`
-	MigrateCmd    string `mapstucture:"migrateCmd"`
+	MigrateCmd    string `mapstructure:"migrateCmd"`
 	Migrations    bool   `mapstructure:"migrations"`
 	Lb            bool   `mapstructure:"lb"`
 	Forever       bool   `mapstructure:"forever"`

@@ -2,6 +2,7 @@ package rpc_test
 
 import (
 	"context"
+	"fmt"
 	"github.com/stretchr/testify/require"
 	"go.uber.org/zap"
 	"google.golang.org/grpc"
@@ -28,14 +29,16 @@ var postgres = docker.ContainerDef{
 }
 
 var testState = struct {
-	pgc        docker.Container
-	engineerID *controller.EngineerIdentity
-	msConfig   *controller.MicroservicesConfig
-	lis        *bufconn.Listener
-	logger     *zap.SugaredLogger
+	pgc              docker.Container
+	engineerID       *controller.EngineerIdentity
+	secondEngineerID *controller.EngineerIdentity
+	msConfig         *controller.MicroservicesConfig
+	lis              *bufconn.Listener
+	logger           *zap.SugaredLogger
 }{
-	engineerID: &controller.EngineerIdentity{Email: "rpc@test.com", Secret: "test"},
-	msConfig:   &controller.MicroservicesConfig{Mode: "kyc_banking"},
+	engineerID:       &controller.EngineerIdentity{Email: "rpc@test.com", Secret: "test"},
+	secondEngineerID: &controller.EngineerIdentity{Email: "rpc2@test.com", Secret: "test2"},
+	msConfig:         &controller.MicroservicesConfig{Mode: "kyc_banking"},
 }
 
 func TestMain(t *testing.M) {
@@ -64,32 +67,60 @@ func TestMain(t *testing.M) {
 }
 
 func TestServer(t *testing.T) {
-	t.Run("Can launch and terminate", func(t *testing.T) {
+	t.Run("Can launch, start, stop and terminate", func(t *testing.T) {
 		var wg sync.WaitGroup
 		wg.Add(1)
 		ctrlClient := prepareServerTest(t, &wg, testState.logger, tests.NewAwsEC2Mock(false, false))
 		// test cases
 		l1Out, err := ctrlClient.LaunchInstance(context.TODO(), &controller.LaunchRequest{Name: "fake-name-1", Identity: testState.engineerID, Microservices: testState.msConfig})
+		fmt.Println(err)
 		require.Nil(t, err, "LaunchInstance should not fail")
+
 		list1Out, err := ctrlClient.ListInstances(context.TODO(), &controller.ListRequest{Identity: testState.engineerID})
 		require.Nil(t, err, "ListInstance should not fail")
 		require.Equal(t, 1, len(list1Out.Instances))
-		l2Out, err := ctrlClient.LaunchInstance(context.TODO(), &controller.LaunchRequest{Name: "fake-name-11", Identity: testState.engineerID, Microservices: testState.msConfig})
+
+		l2Out, err := ctrlClient.LaunchInstance(context.TODO(), &controller.LaunchRequest{Name: "fake-name-1", Identity: testState.engineerID, Microservices: testState.msConfig})
 		require.Nil(t, err, "LaunchInstance should not fail")
+
 		list2Out, err := ctrlClient.ListInstances(context.TODO(), &controller.ListRequest{Identity: testState.engineerID})
 		require.Nil(t, err, "ListInstance should not fail")
 		require.Equal(t, 2, len(list2Out.Instances))
 		for _, v := range list2Out.Instances {
 			require.Equal(t, "running", v.State)
 		}
-		_, err = ctrlClient.TerminateInstance(context.TODO(), &controller.TerminateRequest{Id: l1Out.Id, Identity: testState.engineerID})
-		require.Nil(t, err, "TerminateInstance should not fail")
-		_, err = ctrlClient.TerminateInstance(context.TODO(), &controller.TerminateRequest{Id: l2Out.Id, Identity: testState.engineerID})
-		require.Nil(t, err, "TerminateInstance should not fail")
+
+		_, err = ctrlClient.ChangeInstanceState(context.TODO(), &controller.ChangeInstanceStateRequest{Id: l1Out.Id, Identity: testState.engineerID, Action: "stop"})
+		require.Nil(t, err, "ChangeInstanceState stop should not fail")
+
+		_, err = ctrlClient.ChangeInstanceState(context.TODO(), &controller.ChangeInstanceStateRequest{Id: l2Out.Id, Identity: testState.engineerID, Action: "stop"})
+		require.Nil(t, err, "ChangeInstanceState stop should not fail")
+
 		list3Out, err := ctrlClient.ListInstances(context.TODO(), &controller.ListRequest{Identity: testState.engineerID})
 		require.Nil(t, err, "ListInstance should not fail")
 		require.Equal(t, 2, len(list3Out.Instances))
 		for _, v := range list3Out.Instances {
+			require.Equal(t, "stopped", v.State)
+		}
+
+		_, err = ctrlClient.ChangeInstanceState(context.TODO(), &controller.ChangeInstanceStateRequest{Id: l1Out.Id, Identity: testState.engineerID, Action: "start"})
+		require.Nil(t, err, "ChangeInstanceState start should not fail")
+
+		_, err = ctrlClient.ChangeInstanceState(context.TODO(), &controller.ChangeInstanceStateRequest{Id: l2Out.Id, Identity: testState.engineerID, Action: "terminate"})
+		require.Nil(t, err, "ChangeInstanceState terminate should not fail")
+
+		list4Out, err := ctrlClient.ListInstances(context.TODO(), &controller.ListRequest{Identity: testState.engineerID})
+		require.Nil(t, err, "ListInstance should not fail")
+		require.Equal(t, 1, len(list4Out.Instances))
+		require.Equal(t, "running", list4Out.Instances[0].State)
+
+		_, err = ctrlClient.ChangeInstanceState(context.TODO(), &controller.ChangeInstanceStateRequest{Id: l1Out.Id, Identity: testState.engineerID, Action: "terminate"})
+		require.Nil(t, err, "ChangeInstanceState terminate should not fail")
+
+		list5Out, err := ctrlClient.ListInstances(context.TODO(), &controller.ListRequest{Identity: testState.engineerID, All: true})
+		require.Nil(t, err, "ListInstance should not fail")
+		require.Equal(t, 2, len(list5Out.Instances))
+		for _, v := range list5Out.Instances {
 			require.Equal(t, "terminated", v.State)
 		}
 		// terminate rpc server and wait
@@ -101,23 +132,33 @@ func TestServer(t *testing.T) {
 		}
 	})
 
-	t.Run("Can launch and fail to terminate", func(t *testing.T) {
+	t.Run("Can launch but fail to change state", func(t *testing.T) {
 		var wg sync.WaitGroup
 		wg.Add(1)
 		ctrlClient := prepareServerTest(t, &wg, testState.logger, tests.NewAwsEC2Mock(false, true))
 		// test cases
 		lOut, err := ctrlClient.LaunchInstance(context.TODO(), &controller.LaunchRequest{Name: "fake-name-2", Identity: testState.engineerID, Microservices: testState.msConfig})
 		require.Nil(t, err, "LaunchInstance should not fail")
+
 		list1Out, err := ctrlClient.ListInstances(context.TODO(), &controller.ListRequest{Identity: testState.engineerID})
 		require.Nil(t, err, "ListInstance should not fail")
 		require.Equal(t, 1, len(list1Out.Instances))
 		require.Equal(t, "running", list1Out.Instances[0].State)
-		_, err = ctrlClient.TerminateInstance(context.TODO(), &controller.TerminateRequest{Id: lOut.Id, Identity: testState.engineerID})
-		require.NotNil(t, err, "TerminateInstance should fail")
+
+		_, err = ctrlClient.ChangeInstanceState(context.TODO(), &controller.ChangeInstanceStateRequest{Id: lOut.Id, Identity: testState.engineerID, Action: "terminate"})
+		require.NotNil(t, err, "ChangeInstanceState terminate should fail")
+
+		_, err = ctrlClient.ChangeInstanceState(context.TODO(), &controller.ChangeInstanceStateRequest{Id: lOut.Id, Identity: testState.engineerID, Action: "stop"})
+		require.NotNil(t, err, "ChangeInstanceState stop should fail")
+
 		list2Out, err := ctrlClient.ListInstances(context.TODO(), &controller.ListRequest{Identity: testState.engineerID})
 		require.Nil(t, err, "ListInstance should not fail")
-		require.Equal(t, 1, len(list2Out.Instances))
-		require.Equal(t, "failed", list2Out.Instances[0].State)
+		require.Equal(t, 0, len(list2Out.Instances))
+
+		list3Out, err := ctrlClient.ListInstances(context.TODO(), &controller.ListRequest{Identity: testState.engineerID, All: true})
+		require.Nil(t, err, "ListInstance should not fail")
+		require.Equal(t, 1, len(list3Out.Instances))
+		require.Equal(t, "failed", list3Out.Instances[0].State)
 		// terminate rpc server and wait
 		testState.lis.Close()
 		wg.Wait()
@@ -134,12 +175,19 @@ func TestServer(t *testing.T) {
 		// test cases
 		_, err := ctrlClient.LaunchInstance(context.TODO(), &controller.LaunchRequest{Name: "fake-name-3", Identity: testState.engineerID, Microservices: testState.msConfig})
 		require.NotNil(t, err, "LaunchInstance should fail")
+
 		list1Out, err := ctrlClient.ListInstances(context.TODO(), &controller.ListRequest{Identity: testState.engineerID})
 		require.Nil(t, err, "ListInstance should not fail")
-		require.Equal(t, 1, len(list1Out.Instances))
-		require.Equal(t, "failed", list1Out.Instances[0].State)
-		_, err = ctrlClient.TerminateInstance(context.TODO(), &controller.TerminateRequest{Id: "100001", Identity: testState.engineerID})
-		require.NotNil(t, err, "TerminateInstance should fail")
+		require.Equal(t, 0, len(list1Out.Instances))
+
+		list2Out, err := ctrlClient.ListInstances(context.TODO(), &controller.ListRequest{Identity: testState.engineerID, All: true})
+		require.Nil(t, err, "ListInstance should not fail")
+		require.Equal(t, 1, len(list2Out.Instances))
+		require.Equal(t, "failed", list2Out.Instances[0].State)
+
+		_, err = ctrlClient.ChangeInstanceState(context.TODO(), &controller.ChangeInstanceStateRequest{Id: "100001", Identity: testState.engineerID, Action: "terminate"})
+		require.NotNil(t, err, "ChangeInstanceState terminate should fail")
+
 		// terminate rpc server and wait
 		testState.lis.Close()
 		wg.Wait()
@@ -154,29 +202,67 @@ func TestServer(t *testing.T) {
 		wg.Add(1)
 		ctrlClient := prepareServerTest(t, &wg, testState.logger, tests.NewAwsEC2Mock(false, false))
 		// test cases
-		_, err := ctrlClient.TerminateInstance(context.TODO(), &controller.TerminateRequest{Id: "fake", Identity: testState.engineerID})
-		require.NotNil(t, err, "TerminateInstance should fail")
-		_, err = ctrlClient.TerminateInstance(context.TODO(), &controller.TerminateRequest{Id: "99999999", Identity: testState.engineerID})
-		require.NotNil(t, err, "TerminateInstance should fail")
-		_, err = ctrlClient.LaunchInstance(context.TODO(), &controller.LaunchRequest{Name: "fake-name-4", Identity: testState.engineerID, Microservices: testState.msConfig})
+		_, err := ctrlClient.ChangeInstanceState(context.TODO(), &controller.ChangeInstanceStateRequest{Id: "fake", Identity: testState.engineerID, Action: "terminate"})
+		require.NotNil(t, err, "ChangeInstanceState terminate should fail")
+
+		_, err = ctrlClient.ChangeInstanceState(context.TODO(), &controller.ChangeInstanceStateRequest{Id: "99999999", Identity: testState.engineerID, Action: "stop"})
+		require.NotNil(t, err, "ChangeInstanceState stop should fail")
+
+		_, err = ctrlClient.ChangeInstanceState(context.TODO(), &controller.ChangeInstanceStateRequest{Id: "123456789", Identity: testState.engineerID, Action: "start"})
+		require.NotNil(t, err, "ChangeInstanceState start should fail")
+
+		_, err = ctrlClient.ChangeInstanceState(context.TODO(), &controller.ChangeInstanceStateRequest{Id: "1", Identity: testState.engineerID, Action: "something"})
+		require.NotNil(t, err, "ChangeInstanceState something should fail")
+
+		launch1Out, err := ctrlClient.LaunchInstance(context.TODO(), &controller.LaunchRequest{Name: "fake-name-4", Identity: testState.engineerID, Microservices: testState.msConfig})
 		require.Nil(t, err, "LaunchInstance should not fail")
-		_, err = ctrlClient.LaunchInstance(context.TODO(), &controller.LaunchRequest{Name: "fake-name-4", Identity: testState.engineerID, Microservices: testState.msConfig})
+
+		for i := 0; i < 4; i++ {
+			_, err = ctrlClient.LaunchInstance(context.TODO(), &controller.LaunchRequest{Name: "fake-name", Identity: testState.engineerID, Microservices: testState.msConfig})
+			require.Nil(t, err, "LaunchInstance should not fail")
+		}
+
+		_, err = ctrlClient.LaunchInstance(context.TODO(), &controller.LaunchRequest{Name: "fake-name", Identity: testState.engineerID, Microservices: testState.msConfig})
 		require.NotNil(t, err, "LaunchInstance should fail")
+
+		_, err = ctrlClient.ChangeInstanceState(context.TODO(), &controller.ChangeInstanceStateRequest{Id: launch1Out.Id, Identity: testState.secondEngineerID, Action: "terminate"})
+		require.NotNil(t, err, "ChangeInstanceState terminate should fail")
+
+		_, err = ctrlClient.ChangeInstanceState(context.TODO(), &controller.ChangeInstanceStateRequest{Id: launch1Out.Id, Identity: testState.secondEngineerID, Action: "stop"})
+		require.NotNil(t, err, "ChangeInstanceState stop should fail")
+
+		_, err = ctrlClient.ChangeInstanceState(context.TODO(), &controller.ChangeInstanceStateRequest{Id: launch1Out.Id, Identity: testState.secondEngineerID, Action: "start"})
+		require.NotNil(t, err, "ChangeInstanceState start should fail")
+
+		_, err = ctrlClient.ChangeInstanceState(context.TODO(), &controller.ChangeInstanceStateRequest{Id: launch1Out.Id, Identity: testState.engineerID, Action: "terminate"})
+		require.Nil(t, err, "ChangeInstanceState terminate should not fail")
+
+		launch2Out, err := ctrlClient.LaunchInstance(context.TODO(), &controller.LaunchRequest{Name: "fake-name", Identity: testState.engineerID, Microservices: testState.msConfig})
+		require.Nil(t, err, "LaunchInstance should not fail")
+
+		_, err = ctrlClient.ChangeInstanceState(context.TODO(), &controller.ChangeInstanceStateRequest{Id: launch2Out.Id, Identity: testState.engineerID, Action: "terminate"})
+		require.Nil(t, err, "ChangeInstanceState terminate should not fail")
+
 		_, err = ctrlClient.LaunchInstance(context.TODO(), &controller.LaunchRequest{Name: "fake-name-5",
 			Identity: &controller.EngineerIdentity{Email: "fake", Secret: "fake"}, Microservices: testState.msConfig})
 		require.NotNil(t, err, "LaunchInstance should fail")
+
 		_, err = ctrlClient.LaunchInstance(context.TODO(), &controller.LaunchRequest{Name: "fake-name-6", Identity: testState.engineerID})
 		require.NotNil(t, err, "LaunchInstance should fail")
+
 		_, err = ctrlClient.LaunchInstance(context.TODO(), &controller.LaunchRequest{Name: "fake-name-7", Identity: testState.engineerID,
 			Microservices: &controller.MicroservicesConfig{Mode: "abc"}})
 		require.NotNil(t, err, "LaunchInstance should fail")
+
 		_, err = ctrlClient.LaunchInstance(context.TODO(), &controller.LaunchRequest{Name: "fake-name-8", Identity: testState.engineerID,
 			Microservices: &controller.MicroservicesConfig{Mode: "kyc", Preset: "cccd"}})
 		require.NotNil(t, err, "LaunchInstance should fail")
+
 		_, err = ctrlClient.LaunchInstance(context.TODO(), &controller.LaunchRequest{Name: "fake-name-9", Identity: testState.engineerID,
 			Microservices: &controller.MicroservicesConfig{Mode: "kyc",
 				Preset: "qa", ChaincodeVersions: map[string]*controller.ChaincodeVersion{"kyc": {Tag: "HEAD", Type: "branch"}}}})
 		require.Nil(t, err, "LaunchInstance should not fail")
+
 		_, err = ctrlClient.ListInstances(context.TODO(), &controller.ListRequest{
 			Identity: &controller.EngineerIdentity{Email: "fake", Secret: "fake"}})
 		require.NotNil(t, err, "ListInstance should fail")

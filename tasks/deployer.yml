@@ -8,7 +8,7 @@ tasks:
              Dependencies:
              - Docker >= 1.8.0 (https://docs.docker.com/engine/install/)
     cmds:
-      - docker build --tag infra-tools/deployer:latest -f deployer/Dockerfile .
+      - DOCKER_BUILDKIT=1 docker build --tag infra-tools/deployer:latest -f deployer/Dockerfile .
 
   docker:run:
     desc:    This task creates an image for deployer tool and runs it
