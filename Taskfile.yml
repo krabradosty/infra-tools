@@ -8,6 +8,7 @@ env:
 includes:
   deployer: "tasks/deployer.yml"
   fleet:   "tasks/fleet.yml"
+  ec2scheduler: "tasks/ec2scheduler.yml"
 
 tasks:
   default:
@@ -70,6 +71,7 @@ tasks:
       - task: fleet:test
       - task: deployer:test
       - task: foundation:test
+      - task: ec2scheduler:test
 
   all:docker:build:
     desc:    This task builds Docker images for all tools in repository
@@ -81,6 +83,7 @@ tasks:
       - task: deployer:docker:build
       - task: fleet:docker:build
       - task: fleet:docker:build:cli
+      - task: ec2scheduler:docker:build
 
   all:build:
     desc:    This tasks builds all tools in repository
@@ -91,6 +94,7 @@ tasks:
     cmds:
       - task: fleet:build
       - task: deployer:build
+      - task: ec2scheduler:build
 
   all:build:prod:
     desc:    This tasks builds all tools in repository for prod
@@ -101,3 +105,4 @@ tasks:
     cmds:
       - task: fleet:build:prod
       - task: deployer:build:prod
+      - task: ec2scheduler:build:prod

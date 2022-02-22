@@ -13,7 +13,6 @@ import (
 type GlobalConfig struct {
 	Ecs                *EcsConfig                `mapstructure:"ecs"`
 	Ecr                map[string]*EcrRepoConfig `mapstructure:"ecr"`
-	EC2                EC2Config                 `mapstructure:"ec2"`
 	Infra              *InfraConfig              `mapstructure:"infra"`
 	ECSStates          *StatesConfig             `mapstructure:"ecsStates"`
 	ChainStates        *StatesConfig             `mapstructure:"chainStates"`
@@ -43,10 +42,6 @@ type ServiceConfig struct {
 type EcrRepoConfig struct {
 	ImageTag string `mapstructure:"imageTag"`
 	NewTag   string `mapstructure:"newTag"`
-}
-type EC2Config struct {
-	Action      string   `mapstructure:"action"`
-	InstanceIds []string `mapstructure:"instanceIds"`
 }
 
 type InfraConfig struct {

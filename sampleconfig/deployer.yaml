@@ -4,12 +4,6 @@ reportInterval: 10 # seconds
 httpRequestTimeout: 10
 mode: "ecs" # ecs, ecr, ec2-state
 
-ec2:
-  action: "stop" # start,stop
-  instanceIds:
-    - "i-059f92999874e2047"
-    - "i-0307b9e3f88ea8351"
-
 ecr:
   channels-listener-service:
     imageTag: "testing"
