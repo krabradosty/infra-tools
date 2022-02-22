@@ -140,13 +140,15 @@ func execute(h CommandHandler, arg string) (string, error) {
 		ticker.Stop()
 	}()
 
+	var output string
+	var e error
 	select {
-	case out := <-done:
-		traceProviderStop()
-		close(spinnerStop)
-		return out, nil
-	case e := <-errDone:
-		close(spinnerStop)
-		return "", e
+	case output = <-done:
+		break
+	case e = <-errDone:
+		break
 	}
+	traceProviderStop()
+	close(spinnerStop)
+	return output, e
 }

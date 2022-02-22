@@ -18,6 +18,10 @@ import (
 	"github.com/go-git/go-git/v5/storage/memory"
 	"github.com/jmoiron/sqlx"
 	_ "github.com/mwitkow/go-proto-validators" // required to compile proto
+	"go.opentelemetry.io/otel"
+	"go.opentelemetry.io/otel/attribute"
+	otelCodes "go.opentelemetry.io/otel/codes"
+	"go.opentelemetry.io/otel/trace"
 	"go.uber.org/zap"
 	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/metadata"
@@ -244,24 +248,34 @@ func (c *Controller) TerminateInstance(ctx context.Context, req *controller.Term
 func (c *Controller) ListInstances(ctx context.Context, req *controller.ListRequest) (*controller.ListReply, error) {
 	logger := log.EnrichWithTrace(ctx, c.logger)
 	logger.Debugf("Got ListInstances request")
-	//span := trace.SpanFromContext(ctx)
-	//span.AddEvent("validate request")
+	span := trace.SpanFromContext(ctx)
+	span.SetAttributes(attribute.String("id_email", req.Identity.Email))
+
+	span.AddEvent("request validation")
 	err := req.Validate()
 	if err != nil {
+		span.RecordError(err)
+		span.SetStatus(otelCodes.Error, "validation failed")
 		return nil, err
 	}
-	//span.AddEvent("authentication", trace.WithAttributes(attribute.Int("id", 4328)))
+	span.AddEvent("request authentication")
 	id, err := c.authenticate(ctx, req.GetIdentity())
 	if err != nil {
+		span.RecordError(err)
+		span.SetStatus(otelCodes.Error, "authentication failed")
 		return nil, err
 	}
-	//_, dbSpan := otel.Tracer("fleet").Start(ctx, "db_list_instances")
+	span.SetAttributes(attribute.Int("id", id))
+
+	_, dbSpan := otel.Tracer("fleet").Start(ctx, "db/instances/list")
 	list, err := c.instancesDB.List(ctx, id)
 	if err != nil {
+		span.RecordError(err)
+		span.SetStatus(otelCodes.Error, "list db instances failed")
 		logger.Error("Fail to list instances", err)
 		return nil, err
 	}
-	//dbSpan.End()
+	dbSpan.End()
 	res := &controller.ListReply{
 		Instances: make([]*controller.InstanceInfo, 0),
 	}
