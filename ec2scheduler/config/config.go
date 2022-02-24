@@ -17,10 +17,10 @@ type Config struct {
 
 func LoadConfig(ctx context.Context, path string) (*Config, error) {
 	v, err := config.LoadConfig(ctx, path)
-	v.SetDefault("tagsMatchAll", true)
 	if err != nil {
 		return nil, err
 	}
+	v.SetDefault("tagsMatchAll", true)
 
 	conf := new(Config)
 	if err = v.Unmarshal(conf); err != nil {
