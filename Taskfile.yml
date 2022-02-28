@@ -81,7 +81,7 @@ tasks:
              - "go" has to be in PATH
              - "gta" - (go get github.com/digitalocean/gta/...)
     cmds:
-      - OUTPUT=$(gta) && if [ ! -z "$OUTPUT" ]; then GOMAXPROCS=4 go test -cover -parallel 4 -v $OUTPUT; else echo No tests to run; fi
+      - OUTPUT=$(gta -base master) && if [ ! -z "$OUTPUT" ]; then GOMAXPROCS=4 go test -cover -parallel 4 -v $OUTPUT; else echo No tests to run; fi
 
   all:docker:build:
     desc:    This task builds Docker images for all tools in repository
