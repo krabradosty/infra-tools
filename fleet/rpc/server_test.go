@@ -41,6 +41,8 @@ var testState = struct {
 	msConfig:         &controller.MicroservicesConfig{Mode: "kyc_banking"},
 }
 
+const NotifyToken = "secret"
+
 func TestMain(t *testing.M) {
 	//set up
 	rand.Seed(time.Now().UnixNano())
@@ -90,8 +92,22 @@ func TestServer(t *testing.T) {
 			require.Equal(t, "provisioned", v.State)
 		}
 
+		_, err = ctrlClient.NotifyReadiness(context.TODO(), &controller.ReadinessRequest{InstanceId: l1Out.Id, NotifyToken: NotifyToken})
+		require.Nil(t, err, "NotifyReadiness should not fail")
+		_, err = ctrlClient.NotifyReadiness(context.TODO(), &controller.ReadinessRequest{InstanceId: l2Out.Id, NotifyToken: NotifyToken})
+		require.Nil(t, err, "NotifyReadiness should not fail")
+
+		list2Out, err = ctrlClient.ListInstances(context.TODO(), &controller.ListRequest{Identity: testState.engineerID})
+		require.Nil(t, err, "ListInstance should not fail")
+		require.Equal(t, 2, len(list2Out.Instances))
+		for _, v := range list2Out.Instances {
+			require.Equal(t, "running", v.State)
+		}
+
 		_, err = ctrlClient.ChangeInstanceState(context.TODO(), &controller.ChangeInstanceStateRequest{Id: l1Out.Id, Identity: testState.engineerID, Action: "stop"})
 		require.Nil(t, err, "ChangeInstanceState stop should not fail")
+		_, err = ctrlClient.NotifyReadiness(context.TODO(), &controller.ReadinessRequest{InstanceId: l1Out.Id, NotifyToken: NotifyToken})
+		require.NotNil(t, err, "NotifyReadiness should fail")
 
 		_, err = ctrlClient.ChangeInstanceState(context.TODO(), &controller.ChangeInstanceStateRequest{Id: l2Out.Id, Identity: testState.engineerID, Action: "stop"})
 		require.Nil(t, err, "ChangeInstanceState stop should not fail")
@@ -214,8 +230,14 @@ func TestServer(t *testing.T) {
 		_, err = ctrlClient.ChangeInstanceState(context.TODO(), &controller.ChangeInstanceStateRequest{Id: "1", Identity: testState.engineerID, Action: "something"})
 		require.NotNil(t, err, "ChangeInstanceState something should fail")
 
+		_, err = ctrlClient.NotifyReadiness(context.TODO(), &controller.ReadinessRequest{InstanceId: "fake", NotifyToken: NotifyToken})
+		require.NotNil(t, err, "NotifyReadiness should fail")
+
 		launch1Out, err := ctrlClient.LaunchInstance(context.TODO(), &controller.LaunchRequest{Name: "fake-name-4", Identity: testState.engineerID, Microservices: testState.msConfig})
 		require.Nil(t, err, "LaunchInstance should not fail")
+
+		_, err = ctrlClient.NotifyReadiness(context.TODO(), &controller.ReadinessRequest{InstanceId: launch1Out.Id, NotifyToken: "fake"})
+		require.NotNil(t, err, "NotifyReadiness should fail")
 
 		for i := 0; i < 4; i++ {
 			_, err = ctrlClient.LaunchInstance(context.TODO(), &controller.LaunchRequest{Name: "fake-name", Identity: testState.engineerID, Microservices: testState.msConfig})
@@ -287,14 +309,15 @@ func prepareServerTest(t *testing.T, wg *sync.WaitGroup, logger *zap.SugaredLogg
 	testState.lis = bufconn.Listen(1024)
 	s := grpc.NewServer()
 	controllerServer := rpc.NewController(db, logger.With("module", "controller"), shutdown, ec2Mock, config.EC2Config{
-		Region:  "string",
-		Type:    "string",
-		AMI:     "string",
-		Subnets: []string{"string"},
-		SG:      []string{"string"},
-		IAM:     "string",
-		KeyName: "string",
-		Tags:    map[string]string{"tag": "tag"},
+		Region:         "string",
+		Type:           "string",
+		AMI:            "string",
+		Subnets:        []string{"string"},
+		SG:             []string{"string"},
+		IAM:            "string",
+		KeyName:        "string",
+		Tags:           map[string]string{"tag": "tag"},
+		ReadinessToken: NotifyToken,
 	}, config.EngineerConfig{
 		InstanceLimit: 5,
 	}, "stub", []config.Microservice{}, []config.Chaincode{})
