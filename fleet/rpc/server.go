@@ -36,16 +36,17 @@ import (
 // Controller server is used to implement helloworld.GreeterServer.
 type Controller struct {
 	controller.UnimplementedControllerServer
-	instancesDB      *state.Instances
-	engineersDB      *state.Engineers
-	logger           *zap.SugaredLogger
-	shutdown         chan os.Signal
-	awsEC2           EC2Runner
-	ec2Conf          config.EC2Config
-	engConf          config.EngineerConfig
-	githubToken      string
-	allMicroservices []config.Microservice
-	allChaincodes    []config.Chaincode
+	instancesDB        *state.Instances
+	engineersDB        *state.Engineers
+	logger             *zap.SugaredLogger
+	shutdown           chan os.Signal
+	awsEC2             EC2Runner
+	ec2Conf            config.EC2Config
+	engConf            config.EngineerConfig
+	githubToken        string
+	allMicroservices   []config.Microservice
+	allChaincodes      []config.Chaincode
+	readinessCallbacks map[int]chan struct{}
 }
 
 type EC2Runner interface {
@@ -78,16 +79,17 @@ type TemplateData struct {
 func NewController(db *sqlx.DB, l *zap.SugaredLogger, sd chan os.Signal, sdk EC2Runner, ec2c config.EC2Config,
 	engConf config.EngineerConfig, githubToken string, microservices []config.Microservice, chaincodes []config.Chaincode) *Controller {
 	return &Controller{
-		instancesDB:      state.NewInstances(l.With("submodule", "db_engineers"), db),
-		engineersDB:      state.NewEngineers(l.With("submodule", "db_instances"), db),
-		shutdown:         sd,
-		logger:           l,
-		awsEC2:           sdk,
-		ec2Conf:          ec2c,
-		engConf:          engConf,
-		githubToken:      githubToken,
-		allMicroservices: microservices,
-		allChaincodes:    chaincodes,
+		instancesDB:        state.NewInstances(l.With("submodule", "db_engineers"), db),
+		engineersDB:        state.NewEngineers(l.With("submodule", "db_instances"), db),
+		shutdown:           sd,
+		logger:             l,
+		awsEC2:             sdk,
+		ec2Conf:            ec2c,
+		engConf:            engConf,
+		githubToken:        githubToken,
+		allMicroservices:   microservices,
+		allChaincodes:      chaincodes,
+		readinessCallbacks: make(map[int]chan struct{}),
 	}
 }
 
@@ -207,6 +209,11 @@ func (c *Controller) LaunchInstance(ctx context.Context, req *controller.LaunchR
 		c.failInstance(ctx, instID)
 		return nil, status.New(codes.Internal, "internal error").Err()
 	}
+
+	readinessDone := make(chan struct{})
+	go c.handleReadiness(instID, readinessDone, c.ec2Conf.ReadinessTimeout)
+	c.readinessCallbacks[instID] = readinessDone
+
 	return &controller.LaunchReply{Name: req.Name, Ip: privIP, Id: strconv.Itoa(instID)}, nil
 }
 
@@ -340,6 +347,11 @@ func (c *Controller) NotifyReadiness(ctx context.Context, req *controller.Readin
 		return nil, status.New(codes.InvalidArgument, "bad request").Err()
 	}
 
+	if readinessDone, ok := c.readinessCallbacks[instID]; ok {
+		close(readinessDone)
+		delete(c.readinessCallbacks, instID)
+	}
+
 	instInfo, err := c.instancesDB.Get(ctx, instID)
 	if err != nil {
 		c.logger.Error("Fail to get instance info", instID, err)
@@ -361,6 +373,23 @@ func (c *Controller) NotifyReadiness(ctx context.Context, req *controller.Readin
 func (c *Controller) GracefulShutdown(ctx context.Context) error {
 	// TODO
 	return nil
+}
+
+func (c *Controller) handleReadiness(instID int, done chan struct{}, timeout int) {
+	t := time.NewTimer(time.Duration(timeout) * time.Millisecond)
+	select {
+	case <-done:
+		t.Stop()
+		break
+	case <-t.C:
+		ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+		defer cancel()
+		err := c.instancesDB.UpdateState(ctx, instID, "failed")
+		if err != nil {
+			c.logger.Errorf("Fail to set instance state to be 'failed': %v", err)
+		}
+		break
+	}
 }
 
 func (c *Controller) authenticate(ctx context.Context, identity *controller.EngineerIdentity) (int, error) {
