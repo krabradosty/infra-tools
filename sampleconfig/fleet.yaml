@@ -2,7 +2,7 @@ port: 55601
 engineer:
   instance_limit: 0
 github:
-  token: "PS->arn:aws:ssm:eu-west-1:247521507133:parameter/central-ms-gitHubToken"
+  token: "PSS->arn:aws:ssm:eu-west-1:247521507133:parameter/central-ms-gitHubToken"
 postgres:
   host: "localhost:5432"
   db: "postgres"
@@ -35,6 +35,7 @@ ec2:
             rm -rf ~/tmp
             {{ if ne .SSHKey "" }}echo "{{ .SSHKey }}" >> /home/ubuntu/.ssh/authorized_keys {{ end }}
             EOF
+  readiness_token: 5xexNwF0oqW307pPercepINe
 microservices:
   - name: autopayment
     repo: autopayment-service

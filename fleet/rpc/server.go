@@ -33,7 +33,7 @@ import (
 	"time"
 )
 
-// server is used to implement helloworld.GreeterServer.
+// Controller server is used to implement helloworld.GreeterServer.
 type Controller struct {
 	controller.UnimplementedControllerServer
 	instancesDB      *state.Instances
@@ -281,6 +281,7 @@ func (c *Controller) ChangeInstanceState(ctx context.Context, req *controller.Ch
 	err = c.instancesDB.UpdateState(ctx, instID, resState)
 	if err != nil {
 		c.logger.Errorf("Fail to update state of %s instance: %v", resState, err)
+		return nil, err
 	}
 	return new(controller.ChangeInstanceStateReply), nil
 }
@@ -316,6 +317,41 @@ func (c *Controller) ListInstances(ctx context.Context, req *controller.ListRequ
 		}
 	}
 	return res, nil
+}
+
+func (c *Controller) NotifyReadiness(ctx context.Context, req *controller.ReadinessRequest) (*controller.ReadinessReply, error) {
+	c.logger.Debugf("Got NotifyReadiness request")
+	err := req.Validate()
+	if err != nil {
+		return nil, err
+	}
+
+	if req.GetAccessToken() != c.ec2Conf.ReadinessToken {
+		return nil, status.New(codes.Unauthenticated, "incorrect access token").Err()
+	}
+
+	instID, err := strconv.Atoi(req.GetInstanceId())
+	if err != nil {
+		c.logger.Debug("Bad instance id:", req.GetInstanceId())
+		return nil, status.New(codes.InvalidArgument, "bad request").Err()
+	}
+
+	instInfo, err := c.instancesDB.Get(ctx, instID)
+	if err != nil {
+		c.logger.Error("Fail to get instance info", instID, err)
+		return nil, status.New(codes.Internal, "internal error").Err()
+	}
+	if instInfo.State != "provisioned" {
+		c.logger.Debugf("Instance %v is in state '%s', but should be 'provisioned'", instID, instInfo.State)
+		return nil, status.New(codes.FailedPrecondition, "unexpected state").Err()
+	}
+
+	err = c.instancesDB.UpdateState(ctx, instID, "running")
+	if err != nil {
+		c.logger.Errorf("Fail to set instance state to be 'running': %v", err)
+		return nil, status.New(codes.Internal, "internal error").Err()
+	}
+	return new(controller.ReadinessReply), nil
 }
 
 func (c *Controller) GracefulShutdown(ctx context.Context) error {

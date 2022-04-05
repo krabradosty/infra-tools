@@ -1,5 +1,6 @@
 syntax = "proto3";
 import "github.com/mwitkow/go-proto-validators/validator.proto";
+import "google/protobuf/empty.proto";
 
 option go_package = "ecs-deployer/fleet/rpc/controller";
 
@@ -9,6 +10,7 @@ service Controller {
   rpc LaunchInstance (LaunchRequest) returns (LaunchReply) {}
   rpc ChangeInstanceState (ChangeInstanceStateRequest) returns (ChangeInstanceStateReply) {}
   rpc ListInstances (ListRequest) returns (ListReply) {}
+  rpc NotifyReadiness(ReadinessRequest) returns (ReadinessReply) {}
 }
 
 message LaunchRequest {
@@ -69,3 +71,10 @@ message InstanceInfo {
   string owner = 5;
   string state = 6;
 }
+
+message ReadinessRequest {
+  string instanceId = 1 [(validator.field) = {length_gt: 0}];
+  string accessToken = 2 [(validator.field) = {length_gt: 0}];
+}
+
+message ReadinessReply {}

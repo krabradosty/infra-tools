@@ -1,13 +1,13 @@
 FROM golang:1.17-alpine3.15 AS builder
 LABEL stage=builder
 
-RUN apk update && apk add --no-cache git
 WORKDIR /src
 COPY fleet fleet
 COPY foundation foundation
-COPY go.mod .
+COPY go.mod go.sum ./
 RUN go mod vendor && go mod verify \
-    && GOOS=linux GOARCH=amd64 go build -ldflags="-w -s" -o /src/bin/app ./fleet/app/cli/cli.go
+    && GOOS=linux GOARCH=amd64 go build -ldflags="-w -s" -o /src/bin/app ./fleet/app/cli/cli.go \
+    && GOOS=linux GOARCH=amd64 go build -ldflags="-w -s" -o /src/bin/sys ./fleet/app/sys/sys.go
 
 
 FROM alpine:3.15
@@ -26,10 +26,8 @@ RUN adduser \
 WORKDIR /src
 COPY --from=builder /src/bin/ ./
 COPY sampleconfig/fleet-cli.yaml sampleconfig/fleet-cli.yaml
+COPY tasks/fleet-cli.sh run.sh
+RUN chmod 755 run.sh
 USER appuser:appuser
 
-# ENTRYPOINT and not CMD because otherwise the command would override the executable and user would have to write
-# "docker run -it infra-tools/fleet-cli ./app --config sampleconfig/fleet-cli.yaml list"
-# instead of just
-# "docker run -it infra-tools/fleet-cli list"
-ENTRYPOINT ["./app", "--config", "sampleconfig/fleet-cli.yaml"]
+ENTRYPOINT ["./run.sh"]

@@ -48,7 +48,7 @@ func (inst Instances) Init(ctx context.Context, name string, engineerID int) (in
 
 func (inst Instances) AddDetails(ctx context.Context, id int, awsID, privateIP string) error {
 	r, err := inst.db.ExecContext(ctx,
-		"UPDATE instances SET aws_id = $1, private_ip = $2, state = 'running' WHERE id = $3",
+		"UPDATE instances SET aws_id = $1, private_ip = $2, state = 'provisioned' WHERE id = $3",
 		awsID, privateIP, id)
 	if err != nil {
 		return errors.Wrap(err, "add instance details query failed")
