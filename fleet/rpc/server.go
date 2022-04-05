@@ -69,6 +69,8 @@ type CcVersion struct {
 type TemplateData struct {
 	SSHKey            string
 	Mode              string
+	InstanceID        string
+	NotifyToken       string
 	MicroserviceTags  []*MsTag
 	ChaincodeVersions []*CcVersion
 }
@@ -94,7 +96,7 @@ func (c *Controller) LaunchInstance(ctx context.Context, req *controller.LaunchR
 	c.logger.Debugf("Got LaunchInstance request, meta: %v", md)
 	err := req.Validate()
 	if err != nil {
-		return nil, err
+		return nil, status.New(codes.InvalidArgument, err.Error()).Err()
 	}
 	engID, err := c.authenticate(ctx, req.GetIdentity())
 	if err != nil {
@@ -151,12 +153,14 @@ func (c *Controller) LaunchInstance(ctx context.Context, req *controller.LaunchR
 
 	t, err := template.New("UserData").Parse(c.ec2Conf.UserData)
 	if err != nil {
-		return nil, err
+		c.logger.Error("Fail to parse UserData:", err)
+		return nil, status.New(codes.Internal, "internal error").Err()
 	}
 	var rendered bytes.Buffer
 	err = t.Execute(&rendered, templateData)
 	if err != nil {
-		return nil, err
+		c.logger.Error("Fail to render UserData:", err)
+		return nil, status.New(codes.Internal, "internal error").Err()
 	}
 	userData := base64.StdEncoding.EncodeToString(rendered.Bytes())
 
@@ -210,7 +214,7 @@ func (c *Controller) ChangeInstanceState(ctx context.Context, req *controller.Ch
 	c.logger.Debugf("Got ChangeInstanceState request with action %s", req.GetAction())
 	err := req.Validate()
 	if err != nil {
-		return nil, err
+		return nil, status.New(codes.InvalidArgument, err.Error()).Err()
 	}
 	engID, err := c.authenticate(ctx, req.GetIdentity())
 	if err != nil {
@@ -225,7 +229,7 @@ func (c *Controller) ChangeInstanceState(ctx context.Context, req *controller.Ch
 	info, err := c.instancesDB.Get(ctx, instID)
 	if err != nil {
 		c.logger.Error("Fail to get information about instance", err)
-		return nil, err
+		return nil, status.New(codes.Internal, "internal error").Err()
 	}
 	if info.OwnerID != engID {
 		c.logger.Debugf("Engineer %d tried to %s instance id %s with owner %d", engID, req.GetAction(), info.ID, info.OwnerID)
@@ -260,7 +264,7 @@ func (c *Controller) ChangeInstanceState(ctx context.Context, req *controller.Ch
 	if err != nil {
 		c.logger.Errorf("Fail to %s instance in aws: %v", req.GetAction(), err)
 		c.failInstance(ctx, instID)
-		return nil, err
+		return nil, status.New(codes.Internal, "internal error").Err()
 	}
 
 	var instCount int
@@ -275,13 +279,13 @@ func (c *Controller) ChangeInstanceState(ctx context.Context, req *controller.Ch
 	if instCount != 1 {
 		c.logger.Errorf("Fail to %s instance, bad answer from aws. Number of %s instances: %d", req.GetAction(), resState, instCount)
 		c.failInstance(ctx, instID)
-		return nil, err
+		return nil, status.New(codes.Internal, "internal error").Err()
 	}
 
 	err = c.instancesDB.UpdateState(ctx, instID, resState)
 	if err != nil {
 		c.logger.Errorf("Fail to update state of %s instance: %v", resState, err)
-		return nil, err
+		return nil, status.New(codes.Internal, "internal error").Err()
 	}
 	return new(controller.ChangeInstanceStateReply), nil
 }
@@ -290,7 +294,7 @@ func (c *Controller) ListInstances(ctx context.Context, req *controller.ListRequ
 	c.logger.Debugf("Got ListInstances request")
 	err := req.Validate()
 	if err != nil {
-		return nil, err
+		return nil, status.New(codes.InvalidArgument, err.Error()).Err()
 	}
 	id, err := c.authenticate(ctx, req.GetIdentity())
 	if err != nil {
@@ -299,7 +303,7 @@ func (c *Controller) ListInstances(ctx context.Context, req *controller.ListRequ
 	list, err := c.instancesDB.List(ctx, id)
 	if err != nil {
 		c.logger.Error("Fail to list instances", err)
-		return nil, err
+		return nil, status.New(codes.Internal, "internal error").Err()
 	}
 	res := &controller.ListReply{
 		Instances: make([]*controller.InstanceInfo, 0),
@@ -323,10 +327,10 @@ func (c *Controller) NotifyReadiness(ctx context.Context, req *controller.Readin
 	c.logger.Debugf("Got NotifyReadiness request")
 	err := req.Validate()
 	if err != nil {
-		return nil, err
+		return nil, status.New(codes.InvalidArgument, err.Error()).Err()
 	}
 
-	if req.GetAccessToken() != c.ec2Conf.ReadinessToken {
+	if req.GetNotifyToken() != c.ec2Conf.ReadinessToken {
 		return nil, status.New(codes.Unauthenticated, "incorrect access token").Err()
 	}
 
@@ -362,8 +366,8 @@ func (c *Controller) GracefulShutdown(ctx context.Context) error {
 func (c *Controller) authenticate(ctx context.Context, identity *controller.EngineerIdentity) (int, error) {
 	id, err := c.engineersDB.Authenticate(ctx, identity.Email, identity.Secret)
 	if err != nil {
-		c.logger.Debug("Fail to authenticate engineer")
-		return id, err
+		c.logger.Error("Fail to authenticate engineer:", err)
+		return id, status.New(codes.Internal, "internal error").Err()
 	}
 	if id == -1 {
 		return id, status.New(codes.Unauthenticated, "authentication failed").Err()

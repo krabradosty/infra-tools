@@ -87,7 +87,7 @@ func TestServer(t *testing.T) {
 		require.Nil(t, err, "ListInstance should not fail")
 		require.Equal(t, 2, len(list2Out.Instances))
 		for _, v := range list2Out.Instances {
-			require.Equal(t, "running", v.State)
+			require.Equal(t, "provisioned", v.State)
 		}
 
 		_, err = ctrlClient.ChangeInstanceState(context.TODO(), &controller.ChangeInstanceStateRequest{Id: l1Out.Id, Identity: testState.engineerID, Action: "stop"})
@@ -143,7 +143,7 @@ func TestServer(t *testing.T) {
 		list1Out, err := ctrlClient.ListInstances(context.TODO(), &controller.ListRequest{Identity: testState.engineerID})
 		require.Nil(t, err, "ListInstance should not fail")
 		require.Equal(t, 1, len(list1Out.Instances))
-		require.Equal(t, "running", list1Out.Instances[0].State)
+		require.Equal(t, "provisioned", list1Out.Instances[0].State)
 
 		_, err = ctrlClient.ChangeInstanceState(context.TODO(), &controller.ChangeInstanceStateRequest{Id: lOut.Id, Identity: testState.engineerID, Action: "terminate"})
 		require.NotNil(t, err, "ChangeInstanceState terminate should fail")

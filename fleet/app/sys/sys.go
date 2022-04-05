@@ -46,7 +46,7 @@ func main() {
 
 		_, err = controller.NewControllerClient(conn).NotifyReadiness(ctx, &controller.ReadinessRequest{
 			InstanceId:  cmd.id,
-			AccessToken: cmd.token,
+			NotifyToken: cmd.token,
 		})
 		if err != nil {
 			fmt.Println("notification about readiness has failed: ", err)

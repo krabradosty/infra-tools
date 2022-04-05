@@ -5,12 +5,11 @@ package controller
 
 import (
 	fmt "fmt"
-	proto "github.com/golang/protobuf/proto"
-	_ "github.com/golang/protobuf/ptypes/empty"
-	_ "github.com/mwitkow/go-proto-validators"
-	github_com_mwitkow_go_proto_validators "github.com/mwitkow/go-proto-validators"
 	math "math"
+	proto "github.com/golang/protobuf/proto"
+	_ "github.com/mwitkow/go-proto-validators"
 	regexp "regexp"
+	github_com_mwitkow_go_proto_validators "github.com/mwitkow/go-proto-validators"
 )
 
 // Reference imports to suppress errors if they are not otherwise used.
@@ -132,8 +131,8 @@ func (this *ReadinessRequest) Validate() error {
 	if !(len(this.InstanceId) > 0) {
 		return github_com_mwitkow_go_proto_validators.FieldError("InstanceId", fmt.Errorf(`value '%v' must have a length greater than '0'`, this.InstanceId))
 	}
-	if !(len(this.AccessToken) > 0) {
-		return github_com_mwitkow_go_proto_validators.FieldError("AccessToken", fmt.Errorf(`value '%v' must have a length greater than '0'`, this.AccessToken))
+	if !(len(this.NotifyToken) > 0) {
+		return github_com_mwitkow_go_proto_validators.FieldError("NotifyToken", fmt.Errorf(`value '%v' must have a length greater than '0'`, this.NotifyToken))
 	}
 	return nil
 }

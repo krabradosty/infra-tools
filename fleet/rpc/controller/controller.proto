@@ -1,6 +1,5 @@
 syntax = "proto3";
 import "github.com/mwitkow/go-proto-validators/validator.proto";
-import "google/protobuf/empty.proto";
 
 option go_package = "ecs-deployer/fleet/rpc/controller";
 
@@ -74,7 +73,7 @@ message InstanceInfo {
 
 message ReadinessRequest {
   string instanceId = 1 [(validator.field) = {length_gt: 0}];
-  string accessToken = 2 [(validator.field) = {length_gt: 0}];
+  string notifyToken = 2 [(validator.field) = {length_gt: 0}];
 }
 
 message ReadinessReply {}
