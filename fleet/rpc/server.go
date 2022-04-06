@@ -349,7 +349,8 @@ func (c *Controller) NotifyReadiness(ctx context.Context, req *controller.Readin
 
 	if readinessDone, ok := c.readinessCallbacks[instID]; ok {
 		close(readinessDone)
-		delete(c.readinessCallbacks, instID)
+	} else {
+		c.logger.Error("Readiness callback was not found for instance ID", instID)
 	}
 
 	instInfo, err := c.instancesDB.Get(ctx, instID)
@@ -390,6 +391,7 @@ func (c *Controller) handleReadiness(instID int, done chan struct{}, timeout int
 		}
 		break
 	}
+	delete(c.readinessCallbacks, instID)
 }
 
 func (c *Controller) authenticate(ctx context.Context, identity *controller.EngineerIdentity) (int, error) {
