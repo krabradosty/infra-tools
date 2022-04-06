@@ -85,7 +85,7 @@ func execute(h CommandHandler, arg string) (string, error) {
 	}
 	conn, err := grpc.DialContext(ctx, viper.GetString("fleet_address"), grpc.WithTransportCredentials(creds))
 	if err != nil {
-		return "", errors.Wrap(err, "can not connect to server")
+		return "", errors.Wrap(err, "cannot connect to server")
 	}
 	defer conn.Close()
 

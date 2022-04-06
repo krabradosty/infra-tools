@@ -95,7 +95,7 @@ func connect(address string, ssl bool) (*grpc.ClientConn, error) {
 	}
 	conn, err := grpc.DialContext(ctx, address, grpc.WithTransportCredentials(creds))
 	if err != nil {
-		return nil, fmt.Errorf("can not connect to server: %w", err)
+		return nil, fmt.Errorf("cannot connect to server: %w", err)
 	}
 
 	return conn, nil

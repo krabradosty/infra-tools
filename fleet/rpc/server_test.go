@@ -308,7 +308,7 @@ func TestServer(t *testing.T) {
 		time.Sleep(100 * time.Millisecond)
 		list1Out, err = ctrlClient.ListInstances(context.TODO(), &controller.ListRequest{Identity: testState.engineerID})
 		require.Nil(t, err, "ListInstance should not fail")
-		require.Equal(t, 0, len(list1Out.Instances), "Instance should be in failed state and hided")
+		require.Equal(t, 0, len(list1Out.Instances), "Instance should be in failed state and hidden")
 		// terminate rpc server and wait
 		testState.lis.Close()
 		wg.Wait()
