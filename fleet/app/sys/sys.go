@@ -28,7 +28,6 @@ func main() {
 	}
 
 	switch os.Args[1] {
-
 	case "instance-ready":
 		cmd, err := parseInstanceReady()
 		if err != nil {
@@ -53,7 +52,6 @@ func main() {
 			os.Exit(1)
 		}
 		fmt.Println("notified")
-		break
 	default:
 		fmt.Println("unsupported command")
 		os.Exit(1)
