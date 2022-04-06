@@ -48,7 +48,7 @@ func (inst Instances) Init(ctx context.Context, name string, engineerID int) (in
 
 func (inst Instances) AddDetails(ctx context.Context, id int, awsID, privateIP string) error {
 	r, err := inst.db.ExecContext(ctx,
-		"UPDATE instances SET aws_id = $1, private_ip = $2, state = 'running' WHERE id = $3",
+		"UPDATE instances SET aws_id = $1, private_ip = $2, state = 'provisioned' WHERE id = $3",
 		awsID, privateIP, id)
 	if err != nil {
 		return errors.Wrap(err, "add instance details query failed")
@@ -85,7 +85,7 @@ func (inst Instances) UpdateState(ctx context.Context, id int, state string) err
 func (inst Instances) Get(ctx context.Context, id int) (*InstanceInfo, error) {
 	instInfo := new(InstanceInfo)
 	err := inst.db.GetContext(ctx, instInfo,
-		`SELECT instances.id as id, instances.name as name, aws_id, private_ip, owner, email as owner_email  FROM instances INNER JOIN engineers ON instances.owner = engineers.id
+		`SELECT instances.id as id, instances.name as name, aws_id, private_ip, owner, email as owner_email, state  FROM instances INNER JOIN engineers ON instances.owner = engineers.id
 		WHERE instances.id = $1`, id)
 	if err != nil {
 		return nil, errors.Wrap(err, "Get instance query failed")

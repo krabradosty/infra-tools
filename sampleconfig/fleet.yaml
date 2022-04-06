@@ -34,7 +34,10 @@ ec2:
             rm /home/ubuntu/.github_token
             rm -rf ~/tmp
             {{ if ne .SSHKey "" }}echo "{{ .SSHKey }}" >> /home/ubuntu/.ssh/authorized_keys {{ end }}
+            docker run --rm 247521507133.dkr.ecr.eu-west-1.amazonaws.com/fleet-cli:latest sys instance-ready -ssl -fleet int-fleet.internal.optherium.io:443 -id {{ .InstanceID }} -token {{ .NotifyToken }}
             EOF
+  readiness_token: 5xexNwF0oqW307pPercepINe
+  readiness_timeout: 1200000 # ms
 microservices:
   - name: autopayment
     repo: autopayment-service

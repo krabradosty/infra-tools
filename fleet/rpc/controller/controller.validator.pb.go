@@ -127,3 +127,15 @@ func (this *ListReply) Validate() error {
 func (this *InstanceInfo) Validate() error {
 	return nil
 }
+func (this *ReadinessRequest) Validate() error {
+	if !(len(this.InstanceId) > 0) {
+		return github_com_mwitkow_go_proto_validators.FieldError("InstanceId", fmt.Errorf(`value '%v' must have a length greater than '0'`, this.InstanceId))
+	}
+	if !(len(this.NotifyToken) > 0) {
+		return github_com_mwitkow_go_proto_validators.FieldError("NotifyToken", fmt.Errorf(`value '%v' must have a length greater than '0'`, this.NotifyToken))
+	}
+	return nil
+}
+func (this *ReadinessReply) Validate() error {
+	return nil
+}

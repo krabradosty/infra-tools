@@ -1,11 +1,10 @@
 FROM golang:1.17-alpine3.15 AS builder
 LABEL stage=builder
 
-RUN apk update && apk add --no-cache git
 WORKDIR /src
 COPY deployer deployer
 COPY foundation foundation
-COPY go.mod .
+COPY go.mod go.sum ./
 RUN go mod vendor && go mod verify \
     && GOOS=linux GOARCH=amd64 go build -ldflags="-w -s" -o /src/bin/app ./deployer/app/main.go
 
