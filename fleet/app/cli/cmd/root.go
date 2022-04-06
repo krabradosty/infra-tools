@@ -111,7 +111,7 @@ func execute(h CommandHandler, arg string) (string, error) {
 		grpc.WithTransportCredentials(creds),
 		grpc.WithUnaryInterceptor(otelgrpc.UnaryClientInterceptor()))
 	if err != nil {
-		return "nil", errors.Wrap(err, "can not connect to server")
+		return "", errors.Wrap(err, "cannot connect to server")
 	}
 	defer conn.Close()
 

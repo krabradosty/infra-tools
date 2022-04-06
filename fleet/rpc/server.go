@@ -38,19 +38,20 @@ import (
 	"time"
 )
 
-// Implements ControllerServer interface
+// Controller server is used to implement helloworld.GreeterServer.
 type Controller struct {
 	controller.UnimplementedControllerServer
-	instancesDB      *state.Instances
-	engineersDB      *state.Engineers
-	logger           *zap.SugaredLogger
-	shutdown         chan os.Signal
-	awsEC2           EC2Runner
-	ec2Conf          config.EC2Config
-	engConf          config.EngineerConfig
-	githubToken      string
-	allMicroservices []config.Microservice
-	allChaincodes    []config.Chaincode
+	instancesDB        *state.Instances
+	engineersDB        *state.Engineers
+	logger             *zap.SugaredLogger
+	shutdown           chan os.Signal
+	awsEC2             EC2Runner
+	ec2Conf            config.EC2Config
+	engConf            config.EngineerConfig
+	githubToken        string
+	allMicroservices   []config.Microservice
+	allChaincodes      []config.Chaincode
+	readinessCallbacks map[int]chan struct{}
 }
 
 type EC2Runner interface {
@@ -74,6 +75,8 @@ type CcVersion struct {
 type TemplateData struct {
 	SSHKey            string
 	Mode              string
+	InstanceID        string
+	NotifyToken       string
 	MicroserviceTags  []*MsTag
 	ChaincodeVersions []*CcVersion
 }
@@ -81,16 +84,17 @@ type TemplateData struct {
 func NewController(db *sqlx.DB, l *zap.SugaredLogger, sd chan os.Signal, sdk EC2Runner, ec2c config.EC2Config,
 	engConf config.EngineerConfig, githubToken string, microservices []config.Microservice, chaincodes []config.Chaincode) *Controller {
 	return &Controller{
-		instancesDB:      state.NewInstances(l.With("submodule", "db_engineers"), db),
-		engineersDB:      state.NewEngineers(l.With("submodule", "db_instances"), db),
-		shutdown:         sd,
-		logger:           l,
-		awsEC2:           sdk,
-		ec2Conf:          ec2c,
-		engConf:          engConf,
-		githubToken:      githubToken,
-		allMicroservices: microservices,
-		allChaincodes:    chaincodes,
+		instancesDB:        state.NewInstances(l.With("submodule", "db_engineers"), db),
+		engineersDB:        state.NewEngineers(l.With("submodule", "db_instances"), db),
+		shutdown:           sd,
+		logger:             l,
+		awsEC2:             sdk,
+		ec2Conf:            ec2c,
+		engConf:            engConf,
+		githubToken:        githubToken,
+		allMicroservices:   microservices,
+		allChaincodes:      chaincodes,
+		readinessCallbacks: make(map[int]chan struct{}),
 	}
 }
 
@@ -99,7 +103,7 @@ func (c *Controller) LaunchInstance(ctx context.Context, req *controller.LaunchR
 	c.logger.Debugf("Got LaunchInstance request, meta: %v", md)
 	err := req.Validate()
 	if err != nil {
-		return nil, err
+		return nil, status.New(codes.InvalidArgument, err.Error()).Err()
 	}
 	engID, err := c.authenticate(ctx, req.GetIdentity())
 	if err != nil {
@@ -156,12 +160,14 @@ func (c *Controller) LaunchInstance(ctx context.Context, req *controller.LaunchR
 
 	t, err := template.New("UserData").Parse(c.ec2Conf.UserData)
 	if err != nil {
-		return nil, err
+		c.logger.Error("Fail to parse UserData:", err)
+		return nil, status.New(codes.Internal, "internal error").Err()
 	}
 	var rendered bytes.Buffer
 	err = t.Execute(&rendered, templateData)
 	if err != nil {
-		return nil, err
+		c.logger.Error("Fail to render UserData:", err)
+		return nil, status.New(codes.Internal, "internal error").Err()
 	}
 	userData := base64.StdEncoding.EncodeToString(rendered.Bytes())
 
@@ -208,6 +214,11 @@ func (c *Controller) LaunchInstance(ctx context.Context, req *controller.LaunchR
 		c.failInstance(ctx, instID)
 		return nil, status.New(codes.Internal, "internal error").Err()
 	}
+
+	readinessDone := make(chan struct{})
+	go c.handleReadiness(instID, readinessDone, c.ec2Conf.ReadinessTimeout)
+	c.readinessCallbacks[instID] = readinessDone
+
 	return &controller.LaunchReply{Name: req.Name, Ip: privIP, Id: strconv.Itoa(instID)}, nil
 }
 
@@ -215,7 +226,7 @@ func (c *Controller) ChangeInstanceState(ctx context.Context, req *controller.Ch
 	c.logger.Debugf("Got ChangeInstanceState request with action %s", req.GetAction())
 	err := req.Validate()
 	if err != nil {
-		return nil, err
+		return nil, status.New(codes.InvalidArgument, err.Error()).Err()
 	}
 	engID, err := c.authenticate(ctx, req.GetIdentity())
 	if err != nil {
@@ -230,7 +241,7 @@ func (c *Controller) ChangeInstanceState(ctx context.Context, req *controller.Ch
 	info, err := c.instancesDB.Get(ctx, instID)
 	if err != nil {
 		c.logger.Error("Fail to get information about instance", err)
-		return nil, err
+		return nil, status.New(codes.Internal, "internal error").Err()
 	}
 	if info.OwnerID != engID {
 		c.logger.Debugf("Engineer %d tried to %s instance id %s with owner %d", engID, req.GetAction(), info.ID, info.OwnerID)
@@ -265,7 +276,7 @@ func (c *Controller) ChangeInstanceState(ctx context.Context, req *controller.Ch
 	if err != nil {
 		c.logger.Errorf("Fail to %s instance in aws: %v", req.GetAction(), err)
 		c.failInstance(ctx, instID)
-		return nil, err
+		return nil, status.New(codes.Internal, "internal error").Err()
 	}
 
 	var instCount int
@@ -280,12 +291,13 @@ func (c *Controller) ChangeInstanceState(ctx context.Context, req *controller.Ch
 	if instCount != 1 {
 		c.logger.Errorf("Fail to %s instance, bad answer from aws. Number of %s instances: %d", req.GetAction(), resState, instCount)
 		c.failInstance(ctx, instID)
-		return nil, err
+		return nil, status.New(codes.Internal, "internal error").Err()
 	}
 
 	err = c.instancesDB.UpdateState(ctx, instID, resState)
 	if err != nil {
 		c.logger.Errorf("Fail to update state of %s instance: %v", resState, err)
+		return nil, status.New(codes.Internal, "internal error").Err()
 	}
 	return new(controller.ChangeInstanceStateReply), nil
 }
@@ -301,7 +313,7 @@ func (c *Controller) ListInstances(ctx context.Context, req *controller.ListRequ
 	if err != nil {
 		span.RecordError(err)
 		span.SetStatus(otelCodes.Error, "validation failed")
-		return nil, err
+		return nil, status.New(codes.InvalidArgument, err.Error()).Err()
 	}
 	span.AddEvent("request authentication")
 	id, err := c.authenticate(ctx, req.GetIdentity())
@@ -318,7 +330,7 @@ func (c *Controller) ListInstances(ctx context.Context, req *controller.ListRequ
 		span.RecordError(err)
 		span.SetStatus(otelCodes.Error, "list db instances failed")
 		logger.Error("Fail to list instances", err)
-		return nil, err
+		return nil, status.New(codes.Internal, "internal error").Err()
 	}
 	dbSpan.End()
 	res := &controller.ListReply{
@@ -339,16 +351,75 @@ func (c *Controller) ListInstances(ctx context.Context, req *controller.ListRequ
 	return res, nil
 }
 
+func (c *Controller) NotifyReadiness(ctx context.Context, req *controller.ReadinessRequest) (*controller.ReadinessReply, error) {
+	c.logger.Debugf("Got NotifyReadiness request")
+	err := req.Validate()
+	if err != nil {
+		return nil, status.New(codes.InvalidArgument, err.Error()).Err()
+	}
+
+	if req.GetNotifyToken() != c.ec2Conf.ReadinessToken {
+		return nil, status.New(codes.Unauthenticated, "incorrect access token").Err()
+	}
+
+	instID, err := strconv.Atoi(req.GetInstanceId())
+	if err != nil {
+		c.logger.Debug("Bad instance id:", req.GetInstanceId())
+		return nil, status.New(codes.InvalidArgument, "bad request").Err()
+	}
+
+	if readinessDone, ok := c.readinessCallbacks[instID]; ok {
+		close(readinessDone)
+	} else {
+		c.logger.Error("Readiness callback was not found for instance ID", instID)
+	}
+
+	instInfo, err := c.instancesDB.Get(ctx, instID)
+	if err != nil {
+		c.logger.Error("Fail to get instance info", instID, err)
+		return nil, status.New(codes.Internal, "internal error").Err()
+	}
+	if instInfo.State != "provisioned" {
+		c.logger.Debugf("Instance %v is in state '%s', but should be 'provisioned'", instID, instInfo.State)
+		return nil, status.New(codes.FailedPrecondition, "unexpected state").Err()
+	}
+
+	err = c.instancesDB.UpdateState(ctx, instID, "running")
+	if err != nil {
+		c.logger.Errorf("Fail to set instance state to be 'running': %v", err)
+		return nil, status.New(codes.Internal, "internal error").Err()
+	}
+	return new(controller.ReadinessReply), nil
+}
+
 func (c *Controller) GracefulShutdown(ctx context.Context) error {
 	// TODO
 	return nil
 }
 
+func (c *Controller) handleReadiness(instID int, done chan struct{}, timeout int) {
+	t := time.NewTimer(time.Duration(timeout) * time.Millisecond)
+	select {
+	case <-done:
+		t.Stop()
+		break
+	case <-t.C:
+		ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+		defer cancel()
+		err := c.instancesDB.UpdateState(ctx, instID, "failed")
+		if err != nil {
+			c.logger.Errorf("Fail to set instance state to be 'failed': %v", err)
+		}
+		break
+	}
+	delete(c.readinessCallbacks, instID)
+}
+
 func (c *Controller) authenticate(ctx context.Context, identity *controller.EngineerIdentity) (int, error) {
 	id, err := c.engineersDB.Authenticate(ctx, identity.Email, identity.Secret)
 	if err != nil {
-		c.logger.Debug("Fail to authenticate engineer")
-		return id, err
+		c.logger.Error("Fail to authenticate engineer:", err)
+		return id, status.New(codes.Internal, "internal error").Err()
 	}
 	if id == -1 {
 		return id, status.New(codes.Unauthenticated, "authentication failed").Err()

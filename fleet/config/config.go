@@ -24,15 +24,17 @@ type GlobalConfig struct {
 }
 
 type EC2Config struct {
-	Region   string
-	Type     string
-	AMI      string
-	Subnets  []string
-	SG       []string
-	IAM      string
-	Tags     map[string]string
-	KeyName  string `mapstructure:"key"`
-	UserData string
+	Region           string
+	Type             string
+	AMI              string
+	Subnets          []string
+	SG               []string
+	IAM              string
+	Tags             map[string]string
+	KeyName          string `mapstructure:"key"`
+	UserData         string
+	ReadinessToken   string `mapstructure:"readiness_token"`
+	ReadinessTimeout int    `mapstructure:"readiness_timeout"`
 }
 
 type EngineerConfig struct {

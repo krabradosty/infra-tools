@@ -2,7 +2,6 @@ package rpc_test
 
 import (
 	"context"
-	"fmt"
 	"github.com/stretchr/testify/require"
 	"go.uber.org/zap"
 	"google.golang.org/grpc"
@@ -41,6 +40,8 @@ var testState = struct {
 	msConfig:         &controller.MicroservicesConfig{Mode: "kyc_banking"},
 }
 
+const NotifyToken = "secret"
+
 func TestMain(t *testing.M) {
 	//set up
 	rand.Seed(time.Now().UnixNano())
@@ -73,7 +74,6 @@ func TestServer(t *testing.T) {
 		ctrlClient := prepareServerTest(t, &wg, testState.logger, tests.NewAwsEC2Mock(false, false))
 		// test cases
 		l1Out, err := ctrlClient.LaunchInstance(context.TODO(), &controller.LaunchRequest{Name: "fake-name-1", Identity: testState.engineerID, Microservices: testState.msConfig})
-		fmt.Println(err)
 		require.Nil(t, err, "LaunchInstance should not fail")
 
 		list1Out, err := ctrlClient.ListInstances(context.TODO(), &controller.ListRequest{Identity: testState.engineerID})
@@ -87,11 +87,25 @@ func TestServer(t *testing.T) {
 		require.Nil(t, err, "ListInstance should not fail")
 		require.Equal(t, 2, len(list2Out.Instances))
 		for _, v := range list2Out.Instances {
+			require.Equal(t, "provisioned", v.State)
+		}
+
+		_, err = ctrlClient.NotifyReadiness(context.TODO(), &controller.ReadinessRequest{InstanceId: l1Out.Id, NotifyToken: NotifyToken})
+		require.Nil(t, err, "NotifyReadiness should not fail")
+		_, err = ctrlClient.NotifyReadiness(context.TODO(), &controller.ReadinessRequest{InstanceId: l2Out.Id, NotifyToken: NotifyToken})
+		require.Nil(t, err, "NotifyReadiness should not fail")
+
+		list2Out, err = ctrlClient.ListInstances(context.TODO(), &controller.ListRequest{Identity: testState.engineerID})
+		require.Nil(t, err, "ListInstance should not fail")
+		require.Equal(t, 2, len(list2Out.Instances))
+		for _, v := range list2Out.Instances {
 			require.Equal(t, "running", v.State)
 		}
 
 		_, err = ctrlClient.ChangeInstanceState(context.TODO(), &controller.ChangeInstanceStateRequest{Id: l1Out.Id, Identity: testState.engineerID, Action: "stop"})
 		require.Nil(t, err, "ChangeInstanceState stop should not fail")
+		_, err = ctrlClient.NotifyReadiness(context.TODO(), &controller.ReadinessRequest{InstanceId: l1Out.Id, NotifyToken: NotifyToken})
+		require.NotNil(t, err, "NotifyReadiness should fail")
 
 		_, err = ctrlClient.ChangeInstanceState(context.TODO(), &controller.ChangeInstanceStateRequest{Id: l2Out.Id, Identity: testState.engineerID, Action: "stop"})
 		require.Nil(t, err, "ChangeInstanceState stop should not fail")
@@ -143,7 +157,7 @@ func TestServer(t *testing.T) {
 		list1Out, err := ctrlClient.ListInstances(context.TODO(), &controller.ListRequest{Identity: testState.engineerID})
 		require.Nil(t, err, "ListInstance should not fail")
 		require.Equal(t, 1, len(list1Out.Instances))
-		require.Equal(t, "running", list1Out.Instances[0].State)
+		require.Equal(t, "provisioned", list1Out.Instances[0].State)
 
 		_, err = ctrlClient.ChangeInstanceState(context.TODO(), &controller.ChangeInstanceStateRequest{Id: lOut.Id, Identity: testState.engineerID, Action: "terminate"})
 		require.NotNil(t, err, "ChangeInstanceState terminate should fail")
@@ -214,8 +228,14 @@ func TestServer(t *testing.T) {
 		_, err = ctrlClient.ChangeInstanceState(context.TODO(), &controller.ChangeInstanceStateRequest{Id: "1", Identity: testState.engineerID, Action: "something"})
 		require.NotNil(t, err, "ChangeInstanceState something should fail")
 
+		_, err = ctrlClient.NotifyReadiness(context.TODO(), &controller.ReadinessRequest{InstanceId: "fake", NotifyToken: NotifyToken})
+		require.NotNil(t, err, "NotifyReadiness should fail")
+
 		launch1Out, err := ctrlClient.LaunchInstance(context.TODO(), &controller.LaunchRequest{Name: "fake-name-4", Identity: testState.engineerID, Microservices: testState.msConfig})
 		require.Nil(t, err, "LaunchInstance should not fail")
+
+		_, err = ctrlClient.NotifyReadiness(context.TODO(), &controller.ReadinessRequest{InstanceId: launch1Out.Id, NotifyToken: "fake"})
+		require.NotNil(t, err, "NotifyReadiness should fail")
 
 		for i := 0; i < 4; i++ {
 			_, err = ctrlClient.LaunchInstance(context.TODO(), &controller.LaunchRequest{Name: "fake-name", Identity: testState.engineerID, Microservices: testState.msConfig})
@@ -274,28 +294,66 @@ func TestServer(t *testing.T) {
 			t.Fatal("Fail to clean instances: ", err)
 		}
 	})
+
+	t.Run("Instance should fail after readiness timeout", func(t *testing.T) {
+		var wg sync.WaitGroup
+		wg.Add(1)
+		ctrlClient := prepareServerTest(t, &wg, testState.logger, tests.NewAwsEC2Mock(false, false), WithReadinessTimeout(100))
+		// test cases
+		_, err := ctrlClient.LaunchInstance(context.TODO(), &controller.LaunchRequest{Name: "name-1", Identity: testState.engineerID, Microservices: testState.msConfig})
+		require.Nil(t, err, "LaunchInstance should not fail")
+		list1Out, err := ctrlClient.ListInstances(context.TODO(), &controller.ListRequest{Identity: testState.engineerID})
+		require.Nil(t, err, "ListInstance should not fail")
+		require.Equal(t, 1, len(list1Out.Instances))
+		time.Sleep(100 * time.Millisecond)
+		list1Out, err = ctrlClient.ListInstances(context.TODO(), &controller.ListRequest{Identity: testState.engineerID})
+		require.Nil(t, err, "ListInstance should not fail")
+		require.Equal(t, 0, len(list1Out.Instances), "Instance should be in failed state and hidden")
+		// terminate rpc server and wait
+		testState.lis.Close()
+		wg.Wait()
+		err = tests.CleanInstances(testState.pgc.Host)
+		if err != nil {
+			t.Fatal("Fail to clean instances: ", err)
+		}
+	})
 }
 
 func bufDialer(ctx context.Context, address string) (net.Conn, error) {
 	return testState.lis.Dial()
 }
 
-func prepareServerTest(t *testing.T, wg *sync.WaitGroup, logger *zap.SugaredLogger, ec2Mock rpc.EC2Runner) controller.ControllerClient {
+type TestOption func(*config.EC2Config)
+
+func WithReadinessTimeout(timeout int) TestOption {
+	return func(c *config.EC2Config) {
+		c.ReadinessTimeout = timeout
+	}
+}
+
+func prepareServerTest(t *testing.T, wg *sync.WaitGroup, logger *zap.SugaredLogger, ec2Mock rpc.EC2Runner, options ...TestOption) controller.ControllerClient {
 	// server setup
 	shutdown := make(chan os.Signal, 1)
 	db := tests.NewDBConn(t, testState.pgc.Host)
 	testState.lis = bufconn.Listen(1024)
 	s := grpc.NewServer()
-	controllerServer := rpc.NewController(db, logger.With("module", "controller"), shutdown, ec2Mock, config.EC2Config{
-		Region:  "string",
-		Type:    "string",
-		AMI:     "string",
-		Subnets: []string{"string"},
-		SG:      []string{"string"},
-		IAM:     "string",
-		KeyName: "string",
-		Tags:    map[string]string{"tag": "tag"},
-	}, config.EngineerConfig{
+	ec2Conf := config.EC2Config{
+		Region:           "string",
+		Type:             "string",
+		AMI:              "string",
+		Subnets:          []string{"string"},
+		SG:               []string{"string"},
+		IAM:              "string",
+		KeyName:          "string",
+		Tags:             map[string]string{"tag": "tag"},
+		ReadinessToken:   NotifyToken,
+		ReadinessTimeout: 1200000,
+	}
+	for _, opt := range options {
+		opt(&ec2Conf)
+	}
+
+	controllerServer := rpc.NewController(db, logger.With("module", "controller"), shutdown, ec2Mock, ec2Conf, config.EngineerConfig{
 		InstanceLimit: 5,
 	}, "stub", []config.Microservice{}, []config.Chaincode{})
 	controller.RegisterControllerServer(s, controllerServer)
