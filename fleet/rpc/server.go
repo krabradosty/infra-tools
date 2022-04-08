@@ -99,20 +99,34 @@ func NewController(db *sqlx.DB, l *zap.SugaredLogger, sd chan os.Signal, sdk EC2
 }
 
 func (c *Controller) LaunchInstance(ctx context.Context, req *controller.LaunchRequest) (*controller.LaunchReply, error) {
+	logger := log.EnrichWithTrace(ctx, c.logger).With("user_email", req.Identity.Email)
+	span := trace.SpanFromContext(ctx)
+	span.SetAttributes(attribute.String("user_email", req.Identity.Email))
+
 	md, _ := metadata.FromIncomingContext(ctx)
-	c.logger.Debugf("Got LaunchInstance request, meta: %v", md)
+	logger.Debugw("Got LaunchInstance request", "meta", md)
 	err := req.Validate()
 	if err != nil {
+		span.AddEvent("validation failed")
+		span.RecordError(err)
+		span.SetStatus(otelCodes.Error, "fail")
 		return nil, status.New(codes.InvalidArgument, err.Error()).Err()
 	}
 	engID, err := c.authenticate(ctx, req.GetIdentity())
 	if err != nil {
+		span.AddEvent("authentication failed")
+		span.RecordError(err)
+		span.SetStatus(otelCodes.Error, "fail")
 		return nil, err
 	}
+	span.SetAttributes(attribute.Int("user_id", engID))
 
 	count, err := c.instancesDB.CountRunning(ctx, engID)
 	if err != nil {
-		c.logger.Error("Fail to count instances in database", err)
+		span.AddEvent("fail to count instances")
+		span.RecordError(err)
+		span.SetStatus(otelCodes.Error, "fail")
+		logger.Error("Fail to count instances in database", err)
 		return nil, status.New(codes.Internal, "internal error").Err()
 	}
 	if count >= c.engConf.InstanceLimit {
@@ -120,8 +134,11 @@ func (c *Controller) LaunchInstance(ctx context.Context, req *controller.LaunchR
 		sd, err := s.WithDetails(&errdetails.QuotaFailure{Violations: []*errdetails.QuotaFailure_Violation{
 			{Subject: "instance_number", Description: "limit is " + strconv.Itoa(c.engConf.InstanceLimit)},
 		}})
+		span.AddEvent("instance limit exceeded")
+		span.SetStatus(otelCodes.Ok, "limit exceeded")
 		if err != nil {
-			c.logger.Error("Fail to add details to grpc status", err)
+			span.AddEvent("fail to add details")
+			logger.Error("Fail to add details to grpc status", err)
 			return nil, s.Err()
 		}
 		return nil, sd.Err()
@@ -130,9 +147,13 @@ func (c *Controller) LaunchInstance(ctx context.Context, req *controller.LaunchR
 	instName := req.GetName()
 	instID, err := c.instancesDB.Init(ctx, instName, engID)
 	if err != nil {
-		c.logger.Error("Fail to init instance in database", err)
+		span.AddEvent("fail to init instance")
+		span.RecordError(err)
+		span.SetStatus(otelCodes.Error, "fail")
+		logger.Error("Fail to init instance in database", err)
 		return nil, status.New(codes.Internal, "internal error").Err()
 	}
+
 	var num int32 = 1
 	tags := c.ec2Conf.Tags
 	tags["Name"] = "fleet-dev-" + instName
@@ -144,29 +165,41 @@ func (c *Controller) LaunchInstance(ctx context.Context, req *controller.LaunchR
 		value := v
 		awsTags = append(awsTags, awsEC2SDKTypes.Tag{Key: &key, Value: &value})
 	}
-
 	microservicesConfig := req.GetMicroservices()
 	msTags, ccVersions, err := c.getVersionConfig(ctx, microservicesConfig)
 	if err != nil {
+		span.AddEvent("fail to get version config")
+		span.RecordError(err)
+		span.SetStatus(otelCodes.Error, "fail")
+		span.End()
+		logger.Error("Fail to get ms versions config", err)
 		return nil, err
 	}
 
+	ec2Ctx, ec2Span := otel.Tracer("fleet").Start(ctx, "aws.ec2.runInstance")
 	templateData := TemplateData{
 		SSHKey:            req.GetIdentity().GetPublickey(),
 		Mode:              microservicesConfig.GetMode(),
 		MicroserviceTags:  msTags,
 		ChaincodeVersions: ccVersions,
 	}
-
 	t, err := template.New("UserData").Parse(c.ec2Conf.UserData)
 	if err != nil {
-		c.logger.Error("Fail to parse UserData:", err)
+		ec2Span.AddEvent("fail to parse UserData")
+		ec2Span.RecordError(err)
+		ec2Span.SetStatus(otelCodes.Error, "fail")
+		ec2Span.End()
+		logger.Error("Fail to parse UserData:", err)
 		return nil, status.New(codes.Internal, "internal error").Err()
 	}
 	var rendered bytes.Buffer
 	err = t.Execute(&rendered, templateData)
 	if err != nil {
-		c.logger.Error("Fail to render UserData:", err)
+		ec2Span.AddEvent("fail to render UserData")
+		ec2Span.RecordError(err)
+		ec2Span.SetStatus(otelCodes.Error, "fail")
+		ec2Span.End()
+		logger.Error("Fail to render UserData:", err)
 		return nil, status.New(codes.Internal, "internal error").Err()
 	}
 	userData := base64.StdEncoding.EncodeToString(rendered.Bytes())
@@ -176,7 +209,7 @@ func (c *Controller) LaunchInstance(ctx context.Context, req *controller.LaunchR
 		instanceType = c.ec2Conf.Type
 	}
 
-	out, err := c.awsEC2.RunInstances(ctx, &awsEC2SDK.RunInstancesInput{
+	out, err := c.awsEC2.RunInstances(ec2Ctx, &awsEC2SDK.RunInstancesInput{
 		MaxCount: &num,
 		MinCount: &num,
 		IamInstanceProfile: &awsEC2SDKTypes.IamInstanceProfileSpecification{
@@ -196,22 +229,35 @@ func (c *Controller) LaunchInstance(ctx context.Context, req *controller.LaunchR
 		UserData: &userData,
 	})
 	if err != nil {
-		c.logger.Error("Fail to RunInstances in AWS", err)
-		c.failInstance(ctx, instID)
+		ec2Span.AddEvent("fail to run instance")
+		ec2Span.RecordError(err)
+		ec2Span.SetStatus(otelCodes.Error, "fail")
+		logger.Error("Fail to RunInstances in AWS", err)
+		c.failInstance(ec2Ctx, instID)
+		ec2Span.End()
 		return nil, status.New(codes.Internal, "internal error").Err()
 	}
 	if len(out.Instances) != 1 {
-		c.logger.Errorf("Unxecpected answer for RunInstances: got response with %d instances", len(out.Instances))
-		c.failInstance(ctx, instID)
+		ec2Span.AddEvent("unexpected answer for RunInstance")
+		ec2Span.RecordError(err)
+		ec2Span.SetStatus(otelCodes.Error, "fail")
+		logger.Errorf("Unxecpected answer for RunInstances: got response with %d instances", len(out.Instances))
+		c.failInstance(ec2Ctx, instID)
+		ec2Span.End()
 		st := status.New(codes.Internal, "internal error")
 		return nil, st.Err()
 	}
+	ec2Span.End()
+
 	privIP := *out.Instances[0].PrivateIpAddress
 	awsID := *out.Instances[0].InstanceId
 	err = c.instancesDB.AddDetails(ctx, instID, awsID, privIP)
 	if err != nil {
-		c.logger.Error("Fail to add details for launched instance")
+		logger.Error("Fail to add details for launched instance")
 		c.failInstance(ctx, instID)
+		span.AddEvent("fail to add details for instance")
+		span.RecordError(err)
+		span.SetStatus(otelCodes.Error, "fail")
 		return nil, status.New(codes.Internal, "internal error").Err()
 	}
 
@@ -219,63 +265,92 @@ func (c *Controller) LaunchInstance(ctx context.Context, req *controller.LaunchR
 	go c.handleReadiness(instID, readinessDone, c.ec2Conf.ReadinessTimeout)
 	c.readinessCallbacks[instID] = readinessDone
 
+	span.SetStatus(otelCodes.Ok, "success")
 	return &controller.LaunchReply{Name: req.Name, Ip: privIP, Id: strconv.Itoa(instID)}, nil
 }
 
 func (c *Controller) ChangeInstanceState(ctx context.Context, req *controller.ChangeInstanceStateRequest) (*controller.ChangeInstanceStateReply, error) {
-	c.logger.Debugf("Got ChangeInstanceState request with action %s", req.GetAction())
+	logger := log.EnrichWithTrace(ctx, c.logger).With("user_email", req.Identity.Email)
+	logger.Debugf("Got ChangeInstanceState request with action %s", req.GetAction())
+	span := trace.SpanFromContext(ctx)
+	span.SetAttributes(
+		attribute.String("user_email", req.Identity.Email), attribute.String("instance_id", req.Id))
+
 	err := req.Validate()
 	if err != nil {
+		span.AddEvent("validation failed")
+		span.RecordError(err)
+		span.SetStatus(otelCodes.Error, "fail")
 		return nil, status.New(codes.InvalidArgument, err.Error()).Err()
 	}
 	engID, err := c.authenticate(ctx, req.GetIdentity())
 	if err != nil {
+		span.AddEvent("authentication failed")
+		span.RecordError(err)
+		span.SetStatus(otelCodes.Error, "fail")
 		return nil, err
 	}
+	span.SetAttributes(attribute.Int("user_id", engID))
 
 	instID, err := strconv.Atoi(req.GetId())
 	if err != nil {
-		c.logger.Debug("Bad instance id:", req.GetId())
+		span.AddEvent("bad instance id")
+		span.RecordError(err)
+		span.SetStatus(otelCodes.Error, "fail")
+		logger.Debug("Bad instance id:", req.GetId())
 		return nil, status.New(codes.InvalidArgument, "bad request").Err()
 	}
 	info, err := c.instancesDB.Get(ctx, instID)
 	if err != nil {
-		c.logger.Error("Fail to get information about instance", err)
+		span.AddEvent("fail to get instance")
+		span.RecordError(err)
+		span.SetStatus(otelCodes.Error, "fail")
+		logger.Error("Fail to get information about instance", err)
 		return nil, status.New(codes.Internal, "internal error").Err()
 	}
 	if info.OwnerID != engID {
-		c.logger.Debugf("Engineer %d tried to %s instance id %s with owner %d", engID, req.GetAction(), info.ID, info.OwnerID)
+		span.AddEvent("not authorized")
+		span.RecordError(err)
+		span.SetStatus(otelCodes.Error, "fail")
+		logger.Debugf("Engineer %d tried to %s instance id %s with owner %d", engID, req.GetAction(), info.ID, info.OwnerID)
 		return nil, status.New(codes.PermissionDenied, fmt.Sprintf("unauthorized to %s this instance", req.GetAction())).Err()
 	}
 
+	awsCtx, awsSpan := otel.Tracer("fleet").Start(ctx, "aws.ec2.change_stage",
+		trace.WithAttributes(attribute.String("ec2_desired_state", req.Action)))
 	var out interface{}
 	resState := "failed"
 	switch req.GetAction() {
 	case "start":
 		{
-			out, err = c.awsEC2.StartInstances(ctx, &awsEC2SDK.StartInstancesInput{
+			out, err = c.awsEC2.StartInstances(awsCtx, &awsEC2SDK.StartInstancesInput{
 				InstanceIds: []string{info.AwsID.String},
 			})
 			resState = "running"
 		}
 	case "stop":
 		{
-			out, err = c.awsEC2.StopInstances(ctx, &awsEC2SDK.StopInstancesInput{
+			out, err = c.awsEC2.StopInstances(awsCtx, &awsEC2SDK.StopInstancesInput{
 				InstanceIds: []string{info.AwsID.String},
 			})
 			resState = "stopped"
 		}
 	case "terminate":
 		{
-			out, err = c.awsEC2.TerminateInstances(ctx, &awsEC2SDK.TerminateInstancesInput{
+			out, err = c.awsEC2.TerminateInstances(awsCtx, &awsEC2SDK.TerminateInstancesInput{
 				InstanceIds: []string{info.AwsID.String},
 			})
 			resState = "terminated"
 		}
 	}
 	if err != nil {
-		c.logger.Errorf("Fail to %s instance in aws: %v", req.GetAction(), err)
-		c.failInstance(ctx, instID)
+		awsSpan.AddEvent("fail to change ec2 state")
+		awsSpan.RecordError(err)
+		awsSpan.SetStatus(otelCodes.Error, "fail")
+		awsSpan.End()
+		logger.Errorf("Fail to %s instance in aws: %v", req.GetAction(), err)
+		c.failInstance(awsCtx, instID)
+		span.SetStatus(otelCodes.Error, "fail")
 		return nil, status.New(codes.Internal, "internal error").Err()
 	}
 
@@ -289,50 +364,60 @@ func (c *Controller) ChangeInstanceState(ctx context.Context, req *controller.Ch
 		instCount = len(out.(*awsEC2SDK.TerminateInstancesOutput).TerminatingInstances)
 	}
 	if instCount != 1 {
-		c.logger.Errorf("Fail to %s instance, bad answer from aws. Number of %s instances: %d", req.GetAction(), resState, instCount)
-		c.failInstance(ctx, instID)
+		awsSpan.AddEvent("bad answer from aws")
+		awsSpan.RecordError(err)
+		awsSpan.SetStatus(otelCodes.Error, "fail")
+		awsSpan.End()
+		logger.Errorf("Fail to %s instance, bad answer from aws. Number of %s instances: %d", req.GetAction(), resState, instCount)
+		c.failInstance(awsCtx, instID)
+		span.SetStatus(otelCodes.Error, "fail")
 		return nil, status.New(codes.Internal, "internal error").Err()
 	}
+	awsSpan.End()
 
 	err = c.instancesDB.UpdateState(ctx, instID, resState)
 	if err != nil {
-		c.logger.Errorf("Fail to update state of %s instance: %v", resState, err)
+		span.AddEvent("fail to update instance state")
+		span.RecordError(err)
+		span.SetStatus(otelCodes.Error, "fail")
+		logger.Errorf("Fail to update state of %s instance: %v", resState, err)
 		return nil, status.New(codes.Internal, "internal error").Err()
 	}
+	span.SetStatus(otelCodes.Ok, "success")
 	return new(controller.ChangeInstanceStateReply), nil
 }
 
 func (c *Controller) ListInstances(ctx context.Context, req *controller.ListRequest) (*controller.ListReply, error) {
-	logger := log.EnrichWithTrace(ctx, c.logger)
-	logger.Debugf("Got ListInstances request")
+	logger := log.EnrichWithTrace(ctx, c.logger).With("user_email", req.Identity.Email)
+	logger.Debug("Got ListInstances request")
 	span := trace.SpanFromContext(ctx)
-	span.SetAttributes(attribute.String("id_email", req.Identity.Email))
+	span.SetAttributes(attribute.String("user_email", req.Identity.Email))
 
-	span.AddEvent("request validation")
 	err := req.Validate()
 	if err != nil {
+		span.AddEvent("validation failed")
 		span.RecordError(err)
-		span.SetStatus(otelCodes.Error, "validation failed")
+		span.SetStatus(otelCodes.Error, "fail")
 		return nil, status.New(codes.InvalidArgument, err.Error()).Err()
 	}
-	span.AddEvent("request authentication")
+
 	id, err := c.authenticate(ctx, req.GetIdentity())
 	if err != nil {
+		span.AddEvent("authentication failed")
 		span.RecordError(err)
-		span.SetStatus(otelCodes.Error, "authentication failed")
+		span.SetStatus(otelCodes.Error, "fail")
 		return nil, err
 	}
-	span.SetAttributes(attribute.Int("id", id))
+	span.SetAttributes(attribute.Int("user_id", id))
 
-	_, dbSpan := otel.Tracer("fleet").Start(ctx, "db/instances/list")
 	list, err := c.instancesDB.List(ctx, id)
 	if err != nil {
 		span.RecordError(err)
-		span.SetStatus(otelCodes.Error, "list db instances failed")
+		span.SetStatus(otelCodes.Error, "fail")
 		logger.Error("Fail to list instances", err)
 		return nil, status.New(codes.Internal, "internal error").Err()
 	}
-	dbSpan.End()
+
 	res := &controller.ListReply{
 		Instances: make([]*controller.InstanceInfo, 0),
 	}
@@ -348,47 +433,72 @@ func (c *Controller) ListInstances(ctx context.Context, req *controller.ListRequ
 			})
 		}
 	}
+	span.SetStatus(otelCodes.Ok, "success")
 	return res, nil
 }
 
 func (c *Controller) NotifyReadiness(ctx context.Context, req *controller.ReadinessRequest) (*controller.ReadinessReply, error) {
-	c.logger.Debugf("Got NotifyReadiness request")
+	logger := log.EnrichWithTrace(ctx, c.logger).With("instance_id", req.InstanceId)
+	logger.Debug("Got NotifyReadiness request")
+	span := trace.SpanFromContext(ctx)
+	span.SetAttributes(attribute.String("instance_id", req.InstanceId))
+
 	err := req.Validate()
 	if err != nil {
+		span.AddEvent("validation failed")
+		span.RecordError(err)
+		span.SetStatus(otelCodes.Error, "fail")
 		return nil, status.New(codes.InvalidArgument, err.Error()).Err()
 	}
 
 	if req.GetNotifyToken() != c.ec2Conf.ReadinessToken {
+		span.AddEvent("authentication failed")
+		span.RecordError(err)
+		span.SetStatus(otelCodes.Error, "fail")
 		return nil, status.New(codes.Unauthenticated, "incorrect access token").Err()
 	}
 
 	instID, err := strconv.Atoi(req.GetInstanceId())
 	if err != nil {
-		c.logger.Debug("Bad instance id:", req.GetInstanceId())
+		logger.Error("Bad instance id:", req.GetInstanceId())
+		span.AddEvent("bad instance id")
+		span.RecordError(err)
+		span.SetStatus(otelCodes.Error, "fail")
 		return nil, status.New(codes.InvalidArgument, "bad request").Err()
 	}
 
 	if readinessDone, ok := c.readinessCallbacks[instID]; ok {
 		close(readinessDone)
 	} else {
-		c.logger.Error("Readiness callback was not found for instance ID", instID)
+		logger.Error("Readiness callback was not found for instance ID", instID)
 	}
 
 	instInfo, err := c.instancesDB.Get(ctx, instID)
 	if err != nil {
-		c.logger.Error("Fail to get instance info", instID, err)
+		logger.Error("Fail to get instance info", instID, err)
+		span.AddEvent("fail to get instance info")
+		span.RecordError(err)
+		span.SetStatus(otelCodes.Error, "fail")
 		return nil, status.New(codes.Internal, "internal error").Err()
 	}
 	if instInfo.State != "provisioned" {
-		c.logger.Debugf("Instance %v is in state '%s', but should be 'provisioned'", instID, instInfo.State)
+		logger.Debugf("Instance %v is in state '%s', but should be 'provisioned'", instID, instInfo.State)
+		span.AddEvent("wrong state")
+		span.RecordError(err)
+		span.SetStatus(otelCodes.Error, "fail")
 		return nil, status.New(codes.FailedPrecondition, "unexpected state").Err()
 	}
 
 	err = c.instancesDB.UpdateState(ctx, instID, "running")
 	if err != nil {
-		c.logger.Errorf("Fail to set instance state to be 'running': %v", err)
+		logger.Errorf("Fail to set instance state to be 'running': %v", err)
+		span.AddEvent("fail to set instance state")
+		span.RecordError(err)
+		span.SetStatus(otelCodes.Error, "fail")
 		return nil, status.New(codes.Internal, "internal error").Err()
 	}
+
+	span.SetStatus(otelCodes.Ok, "success")
 	return new(controller.ReadinessReply), nil
 }
 
@@ -600,12 +710,17 @@ func (c *Controller) getPreset(ctx context.Context, name string) ([]*MsTag, []*C
 // getVersionConfig function returns slice of MsTag's and slice of CcVersion's ready to use in template
 // by using variables in microservices config received from client (preset and specific versions)
 func (c *Controller) getVersionConfig(ctx context.Context, microservicesConfig *controller.MicroservicesConfig) ([]*MsTag, []*CcVersion, error) {
+	spanCtx, span := otel.Tracer("fleet").Start(ctx, "env.buildVersionConfig")
+	defer span.End()
+
 	microservicesTags := microservicesConfig.GetMicroserviceTags()
 	chaincodesVersions := microservicesConfig.GetChaincodeVersions()
 
 	preset := microservicesConfig.GetPreset()
-	msPreset, ccPreset, err := c.getPreset(ctx, preset)
+	msPreset, ccPreset, err := c.getPreset(spanCtx, preset)
 	if err != nil {
+		span.AddEvent("fail to get preset")
+		span.RecordError(err)
 		return nil, nil, status.New(codes.InvalidArgument, fmt.Sprintf("Failed to get preset: %v", err)).Err()
 	}
 

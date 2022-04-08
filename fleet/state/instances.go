@@ -7,6 +7,9 @@ import (
 	"github.com/jmoiron/sqlx"
 	"github.com/lib/pq"
 	"github.com/pkg/errors"
+	"go.opentelemetry.io/otel"
+	"go.opentelemetry.io/otel/attribute"
+	"go.opentelemetry.io/otel/trace"
 	"go.uber.org/zap"
 )
 
@@ -35,19 +38,27 @@ func NewInstances(l *zap.SugaredLogger, db *sqlx.DB) *Instances {
 }
 
 func (inst Instances) Init(ctx context.Context, name string, engineerID int) (int, error) {
-	row := inst.db.QueryRowContext(ctx,
+	spanCtx, span := otel.Tracer("fleet").Start(ctx, "db.instances.init",
+		trace.WithAttributes(attribute.Int("user_id", engineerID)))
+	defer span.End()
+
+	row := inst.db.QueryRowContext(spanCtx,
 		"INSERT INTO instances (name, owner, state) VALUES ($1, $2, 'initialized') RETURNING id",
 		name, engineerID)
 	var id int
 	if err := row.Scan(&id); err != nil {
 		return id, errors.Wrap(err, "init new instance query failed")
 	}
-	inst.logger.Debugw("Init new instance ended successfully", "instance_id", id)
+	inst.logger.Debugw("Init new instance ended successfully", "instance_id", id, "user_id", engineerID)
 	return id, nil
 }
 
 func (inst Instances) AddDetails(ctx context.Context, id int, awsID, privateIP string) error {
-	r, err := inst.db.ExecContext(ctx,
+	spanCtx, span := otel.Tracer("fleet").Start(ctx, "db.instances.addDetails",
+		trace.WithAttributes(attribute.Int("instance_id", id)))
+	defer span.End()
+
+	r, err := inst.db.ExecContext(spanCtx,
 		"UPDATE instances SET aws_id = $1, private_ip = $2, state = 'provisioned' WHERE id = $3",
 		awsID, privateIP, id)
 	if err != nil {
@@ -65,7 +76,11 @@ func (inst Instances) AddDetails(ctx context.Context, id int, awsID, privateIP s
 }
 
 func (inst Instances) UpdateState(ctx context.Context, id int, state string) error {
-	r, err := inst.db.ExecContext(ctx,
+	spanCtx, span := otel.Tracer("fleet").Start(ctx, "db.instances.updateState",
+		trace.WithAttributes(attribute.Int("instance_id", id)))
+	defer span.End()
+
+	r, err := inst.db.ExecContext(spanCtx,
 		"UPDATE instances SET state = $1 WHERE id = $2",
 		state, id)
 	if err != nil {
@@ -83,32 +98,47 @@ func (inst Instances) UpdateState(ctx context.Context, id int, state string) err
 }
 
 func (inst Instances) Get(ctx context.Context, id int) (*InstanceInfo, error) {
+	spanCtx, span := otel.Tracer("fleet").Start(ctx, "db.instances.get",
+		trace.WithAttributes(attribute.Int("instance_id", id)))
+	defer span.End()
+
 	instInfo := new(InstanceInfo)
-	err := inst.db.GetContext(ctx, instInfo,
+	err := inst.db.GetContext(spanCtx, instInfo,
 		`SELECT instances.id as id, instances.name as name, aws_id, private_ip, owner, email as owner_email, state  FROM instances INNER JOIN engineers ON instances.owner = engineers.id
 		WHERE instances.id = $1`, id)
 	if err != nil {
 		return nil, errors.Wrap(err, "Get instance query failed")
 	}
+	inst.logger.Debugw("Get instance ended successfully", "instance_id", id)
 	return instInfo, nil
 }
 
 func (inst Instances) List(ctx context.Context, engineerID int) ([]InstanceInfo, error) {
+	spanCtx, span := otel.Tracer("fleet").Start(ctx, "db.instances.list",
+		trace.WithAttributes(attribute.Int("user_id", engineerID)))
+	defer span.End()
+
 	info := make([]InstanceInfo, 0, 1)
-	err := inst.db.SelectContext(ctx, &info,
+	err := inst.db.SelectContext(spanCtx, &info,
 		`SELECT instances.id as id, instances.name as name, aws_id, private_ip, email as owner_email, "state" FROM instances INNER JOIN engineers ON instances.owner = engineers.id
 		WHERE engineers.id = $1`, engineerID)
 	if err != nil {
 		return nil, errors.Wrap(err, "List instances query failed")
 	}
+	inst.logger.Debugw("List instances ended successfully", "user_id", engineerID)
 	return info, nil
 }
 
 func (inst Instances) CountRunning(ctx context.Context, engineerID int) (int, error) {
+	spanCtx, span := otel.Tracer("fleet").Start(ctx, "db.instances.countRunning",
+		trace.WithAttributes(attribute.Int("engineerID", engineerID)))
+	defer span.End()
+
 	var count int
-	err := inst.db.GetContext(ctx, &count, "SELECT COUNT(id) FROM instances WHERE owner = $1 and state = any($2)", engineerID, pq.Array(InstanceRunningStates))
+	err := inst.db.GetContext(spanCtx, &count, "SELECT COUNT(id) FROM instances WHERE owner = $1 and state = any($2)", engineerID, pq.Array(InstanceRunningStates))
 	if err != nil {
 		return 0, err
 	}
+	inst.logger.Debugw("Count running instances ended successfully", "user_id", engineerID)
 	return count, nil
 }

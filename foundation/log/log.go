@@ -5,15 +5,32 @@ import (
 	"github.com/pkg/errors"
 	"go.opentelemetry.io/otel/trace"
 	"go.uber.org/zap"
+	"go.uber.org/zap/zapcore"
+	"strings"
 )
 
-func Init(structured bool) (*zap.SugaredLogger, error) {
+func Init(structured bool, level string) (*zap.SugaredLogger, error) {
+	var zapLevel zapcore.Level
+	switch strings.ToLower(level) {
+	case "info":
+		zapLevel = zapcore.InfoLevel
+		break
+	case "warn":
+		zapLevel = zapcore.WarnLevel
+		break
+	case "error":
+		zapLevel = zapcore.ErrorLevel
+		break
+	default:
+		zapLevel = zapcore.DebugLevel
+	}
+
 	var err error
 	var l *zap.Logger
 	if structured {
-		l, err = zap.NewProduction()
+		l, err = buildProdLogger(zapLevel)
 	} else {
-		l, err = zap.NewDevelopment()
+		l, err = zap.NewDevelopment(zap.IncreaseLevel(zapLevel))
 	}
 	if err != nil {
 		return nil, errors.Wrap(err, "fail to init logger")
@@ -30,4 +47,21 @@ func EnrichWithTrace(ctx context.Context, l *zap.SugaredLogger) *zap.SugaredLogg
 		l = l.With(zap.String("traceid", span.TraceID().String()))
 	}
 	return l
+}
+
+func buildProdLogger(level zapcore.Level) (*zap.Logger, error) {
+	cfg := zap.Config{
+		Level:       zap.NewAtomicLevelAt(level),
+		Development: false,
+		Sampling: &zap.SamplingConfig{
+			Initial:    100,
+			Thereafter: 100,
+		},
+		Encoding:         "json",
+		EncoderConfig:    zap.NewProductionEncoderConfig(),
+		OutputPaths:      []string{"stderr"},
+		ErrorOutputPaths: []string{"stderr"},
+	}
+
+	return cfg.Build()
 }
