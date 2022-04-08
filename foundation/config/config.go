@@ -37,7 +37,9 @@ func LoadConfig(ctx context.Context, path string) (*viper.Viper, error) {
 	if err != nil {
 		return nil, errors.Wrap(err, "unable to load viper config")
 	}
-	replacePlaceholders(v)
+	if err := replacePlaceholders(v); err != nil {
+		return nil, errors.Wrap(err, "fail to replace placeholder")
+	}
 	return v, nil
 }
 
@@ -165,30 +167,36 @@ func loadFS(path string) (*viper.Viper, error) {
 	return v, nil
 }
 
-func replacePlaceholders(v *viper.Viper) {
+func replacePlaceholders(v *viper.Viper) error {
 	for _, k := range v.AllKeys() {
 		value := v.GetString(k)
 		if strings.HasPrefix(value, "ENV->") {
-			v.Set(k, getEnv(strings.TrimPrefix(value, "ENV->")))
+			param, err := getEnv(strings.TrimPrefix(value, "ENV->"))
+			if err != nil {
+				return err
+			}
+			v.Set(k, param)
 		} else if strings.HasPrefix(value, "PS->") {
-			v.Set(k, getParameter(strings.TrimPrefix(value, "PS->")))
+			param, err := getParameter(strings.TrimPrefix(value, "PS->"))
+			if err != nil {
+				return err
+			}
+			v.Set(k, param)
 		}
 	}
+	return nil
 }
 
-func getEnv(key string) string {
+func getEnv(key string) (string, error) {
 	val := os.Getenv(key)
 	if len(val) < 1 {
-		panic("mandatory env variable was not found: " + key)
+		return "", errors.New("mandatory env variable was not found: " + key)
 	}
-	return val
+	return val, nil
 }
 
-func getParameter(name string) string {
-	_panic := func(err error) {
-		panic(errors.Wrap(err, fmt.Sprintf("could not get value \"%s\" from parameter store", name)))
-	}
-
+func getParameter(name string) (string, error) {
+	errMsg := fmt.Sprintf("could not get value \"%s\" from parameter store", name)
 	split := strings.Split(name, ":") // name should be arn
 	region := split[3]
 	parameterName := strings.TrimPrefix(split[5], "parameter/")
@@ -197,7 +205,7 @@ func getParameter(name string) string {
 		Region: aws.String(region),
 	})
 	if err != nil {
-		_panic(err)
+		return "", errors.Wrap(err, errMsg)
 	}
 	svc := ssm.New(sess)
 	decryption := true // always true as this will be ignored for unencrypted parameters
@@ -206,7 +214,7 @@ func getParameter(name string) string {
 		WithDecryption: &decryption,
 	})
 	if err != nil {
-		_panic(err)
+		return "", errors.Wrap(err, errMsg)
 	}
-	return *res.Parameter.Value
+	return *res.Parameter.Value, nil
 }
