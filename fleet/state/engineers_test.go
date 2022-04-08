@@ -25,7 +25,7 @@ var testState struct {
 
 func TestMain(t *testing.M) {
 	// set up
-	l, err := log.Init(false, "")
+	l, err := log.Init()
 	if err != nil {
 		panic(err)
 	}

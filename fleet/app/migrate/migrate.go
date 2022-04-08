@@ -11,7 +11,7 @@ import (
 )
 
 func main() {
-	logger, err := log.Init(false)
+	logger, err := log.Init()
 	if err != nil {
 		panic(err)
 	}

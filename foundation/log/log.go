@@ -6,31 +6,33 @@ import (
 	"go.opentelemetry.io/otel/trace"
 	"go.uber.org/zap"
 	"go.uber.org/zap/zapcore"
+	"os"
 	"strings"
 )
 
-func Init(structured bool, level string) (*zap.SugaredLogger, error) {
-	var zapLevel zapcore.Level
-	switch strings.ToLower(level) {
+func Init() (*zap.SugaredLogger, error) {
+	structured := false
+	if os.Getenv("LOG_STRUCTURED") == "true" {
+		structured = true
+	}
+	var level zapcore.Level
+	switch strings.ToLower(os.Getenv("LOG_LEVEL")) {
 	case "info":
-		zapLevel = zapcore.InfoLevel
-		break
+		level = zapcore.InfoLevel
 	case "warn":
-		zapLevel = zapcore.WarnLevel
-		break
+		level = zapcore.WarnLevel
 	case "error":
-		zapLevel = zapcore.ErrorLevel
-		break
+		level = zapcore.ErrorLevel
 	default:
-		zapLevel = zapcore.DebugLevel
+		level = zapcore.DebugLevel
 	}
 
 	var err error
 	var l *zap.Logger
 	if structured {
-		l, err = buildProdLogger(zapLevel)
+		l, err = buildProdLogger(level)
 	} else {
-		l, err = zap.NewDevelopment(zap.IncreaseLevel(zapLevel))
+		l, err = zap.NewDevelopment(zap.IncreaseLevel(level))
 	}
 	if err != nil {
 		return nil, errors.Wrap(err, "fail to init logger")

@@ -46,7 +46,7 @@ func TestMain(t *testing.M) {
 	//set up
 	rand.Seed(time.Now().UnixNano())
 	var err error
-	l, err := log.Init(false, "")
+	l, err := log.Init()
 	if err != nil {
 		panic(err)
 	}

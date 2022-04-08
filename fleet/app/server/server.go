@@ -23,12 +23,7 @@ import (
 )
 
 func main() {
-	level := os.Getenv("LOG_LEVEL")
-	structured := false
-	if os.Getenv("LOG_STRUCTURED") == "true" {
-		structured = true
-	}
-	logger, err := log.Init(structured, level)
+	logger, err := log.Init()
 	if err != nil {
 		panic(err)
 	}
