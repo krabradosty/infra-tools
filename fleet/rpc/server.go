@@ -147,7 +147,6 @@ func (c *Controller) LaunchInstance(ctx context.Context, req *controller.LaunchR
 		span.AddEvent("fail to get version config")
 		span.RecordError(err)
 		span.SetStatus(otelCodes.Error, "fail")
-		span.End()
 		logger.Error("Fail to get ms versions config", err)
 		return nil, err
 	}
@@ -293,7 +292,7 @@ func (c *Controller) ChangeInstanceState(ctx context.Context, req *controller.Ch
 	}
 
 	awsCtx, awsSpan := otel.Tracer("fleet").Start(ctx, "aws.ec2.change_stage",
-		trace.WithAttributes(attribute.String("ec2_desired_state", req.Action)))
+		trace.WithAttributes(attribute.String("ec2_desired_state", req.GetAction())))
 	var out interface{}
 	resState := "failed"
 	switch req.GetAction() {
