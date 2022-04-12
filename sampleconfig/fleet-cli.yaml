@@ -1,10 +1,14 @@
+version: "v1.0.0"
 fleet_address: "localhost:55601"
 email:         "rpc@test.com"
 secret:        "test"
 ssl:           false
 publickey:     "ssh-rsa <key> <name>"  # optional parameter - ssh key that will be added to authorized_keys
 req_timeout:   30 #seconds
-
+tracing:
+  enabled: true
+  url: "localhost:4317"
+  tls: false
 microservices:
   mode: kyc           # kyc or kyc_banking
   preset: versioned   # rc, qa/latest, versioned or any cluster that has msVersions (like ecos-q01)

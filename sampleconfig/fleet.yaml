@@ -1,14 +1,20 @@
+version: "v1.0.0"
 port: 55601
 engineer:
   instance_limit: 0
 github:
-  token: "PS->arn:aws:ssm:eu-west-1:247521507133:parameter/central-ms-gitHubToken"
+  token: PS->arn:aws:ssm:eu-west-1:247521507133:parameter/central-ms-gitHubToken
 postgres:
   host: "localhost:5432"
   db: "postgres"
   user: "postgres"
   password: "postgres"
   ssl: false
+telemetry:
+  tracing:
+    enabled: true
+    url: "localhost:4317"
+    tls: false
 ec2:
   region:   eu-west-1
   type:     t3.medium

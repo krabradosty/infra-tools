@@ -4,15 +4,16 @@ import (
 	"context"
 	awsConfig "github.com/aws/aws-sdk-go-v2/config"
 	awsEC2SDK "github.com/aws/aws-sdk-go-v2/service/ec2"
+	"github.com/pkg/errors"
+	"go.opentelemetry.io/contrib/instrumentation/google.golang.org/grpc/otelgrpc"
+	"go.uber.org/zap"
+	"google.golang.org/grpc"
 	"infra-tools/fleet/config"
 	"infra-tools/fleet/rpc"
 	"infra-tools/fleet/rpc/controller"
 	"infra-tools/foundation/database"
 	"infra-tools/foundation/log"
-
-	"github.com/pkg/errors"
-	"go.uber.org/zap"
-	"google.golang.org/grpc"
+	"infra-tools/foundation/telemetry"
 	"net"
 	"os"
 	"os/signal"
@@ -22,7 +23,7 @@ import (
 )
 
 func main() {
-	logger, err := log.Init(false)
+	logger, err := log.Init()
 	if err != nil {
 		panic(err)
 	}
@@ -48,6 +49,20 @@ func run(rootCtx context.Context, logger *zap.SugaredLogger) error {
 	// Use a buffered channel because the signal package requires it.
 	shutdown := make(chan os.Signal, 1)
 	signal.Notify(shutdown, os.Interrupt, syscall.SIGTERM)
+
+	// ================================================================
+	// Set up Telemetry
+	if gConf.Telemetry.Tracing.Enabled {
+		tp, err := telemetry.SetupTraceProvider(ctx, "fleet", gConf.Version, gConf.Telemetry.Tracing.URL, gConf.Telemetry.Tracing.TLS)
+		if err != nil {
+			return err
+		}
+		defer func() {
+			if err := tp.Shutdown(ctx); err != nil {
+				logger.Error(err)
+			}
+		}()
+	}
 
 	// =========================================================================
 	// Start Database
@@ -81,7 +96,7 @@ func run(rootCtx context.Context, logger *zap.SugaredLogger) error {
 	if err != nil {
 		return errors.Wrap(err, "fail to start tcp listener")
 	}
-	server := grpc.NewServer()
+	server := grpc.NewServer(grpc.UnaryInterceptor(otelgrpc.UnaryServerInterceptor()))
 	controllerServer := rpc.NewController(db, logger.With("module", "controller"), shutdown, awsEC2, gConf.EC2,
 		gConf.Engineer, gConf.Github.Token, gConf.Microservices, gConf.Chaincodes)
 	controller.RegisterControllerServer(server, controllerServer)

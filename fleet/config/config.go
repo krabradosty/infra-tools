@@ -12,6 +12,7 @@ const (
 )
 
 type GlobalConfig struct {
+	Version       string
 	EC2           EC2Config
 	Engineer      EngineerConfig
 	Github        GithubConfig
@@ -19,6 +20,7 @@ type GlobalConfig struct {
 	Postgres      database.Config
 	Microservices []Microservice
 	Chaincodes    []Chaincode
+	Telemetry     TelemetryConfig
 }
 
 type EC2Config struct {
@@ -43,6 +45,27 @@ type GithubConfig struct {
 	Token string
 }
 
+type TelemetryConfig struct {
+	Tracing TracingConfig
+}
+
+type TracingConfig struct {
+	URL     string
+	Enabled bool
+	TLS     bool
+}
+
+type Microservice struct {
+	Name string
+	Repo string
+}
+
+type Chaincode struct {
+	Name          string
+	Repo          string
+	MsVersionsKey string
+}
+
 func Load(ctx context.Context, path string) (*GlobalConfig, error) {
 	v, err := config.LoadConfig(ctx, path)
 	if err != nil {
@@ -55,15 +78,4 @@ func Load(ctx context.Context, path string) (*GlobalConfig, error) {
 	}
 
 	return globalConf, nil
-}
-
-type Microservice struct {
-	Name string
-	Repo string
-}
-
-type Chaincode struct {
-	Name          string
-	Repo          string
-	MsVersionsKey string
 }

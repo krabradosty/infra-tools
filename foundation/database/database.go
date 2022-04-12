@@ -5,6 +5,7 @@ import (
 	"context"
 	"fmt"
 	"github.com/golang-migrate/migrate/v4"
+	"github.com/uptrace/opentelemetry-go-extra/otelsqlx"
 	"net/url"
 	"strings"
 
@@ -39,7 +40,7 @@ func Open(cfg Config) (*sqlx.DB, error) {
 		RawQuery: q.Encode(),
 	}
 
-	db, err := sqlx.Open("postgres", u.String())
+	db, err := otelsqlx.Open("postgres", u.String())
 	if err != nil {
 		return nil, err
 	}
