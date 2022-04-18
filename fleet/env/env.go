@@ -59,6 +59,8 @@ func NewBuilder(ms []config.Microservice, cc []config.Chaincode, token string) *
 	}
 }
 
+// RenderUserData builds UserData script for EC2 environment using provided template and parameters which include
+// microservices config received from client (preset and specific versions)
 func (b *Builder) RenderUserData(ctx context.Context, template string, templateData *TemplateData,
 	msReq *controller.MicroservicesConfig) (string, error) {
 	spanCtx, span := otel.Tracer("fleet").Start(ctx, "env.RenderUserData")
@@ -94,8 +96,7 @@ func (b *Builder) RenderUserData(ctx context.Context, template string, templateD
 	return userData, nil
 }
 
-// buildVersionConfig function returns slice of MsTag's and slice of CcVersion's ready to use in template
-// by using variables in microservices config received from client (preset and specific versions)
+// buildVersionConfig function returns slice of MsTag's and slice of CcVersion's ready to use in UserData template
 func (b *Builder) buildVersionConfig(ctx context.Context, msReq *controller.MicroservicesConfig) ([]*MsTag, []*CcVersion, error) {
 	spanCtx, span := otel.Tracer("fleet").Start(ctx, "env.buildVersionConfig")
 	defer span.End()
