@@ -1,9 +1,7 @@
 package rpc
 
 import (
-	"bytes"
 	"context"
-	"encoding/base64"
 	"fmt"
 	awsEC2SDK "github.com/aws/aws-sdk-go-v2/service/ec2"
 	awsEC2SDKTypes "github.com/aws/aws-sdk-go-v2/service/ec2/types"
@@ -25,7 +23,6 @@ import (
 	"infra-tools/foundation/log"
 	"os"
 	"strconv"
-	"text/template"
 	"time"
 )
 
@@ -48,15 +45,6 @@ type EC2Runner interface {
 	TerminateInstances(context.Context, *awsEC2SDK.TerminateInstancesInput, ...func(*awsEC2SDK.Options)) (*awsEC2SDK.TerminateInstancesOutput, error)
 	StopInstances(context.Context, *awsEC2SDK.StopInstancesInput, ...func(*awsEC2SDK.Options)) (*awsEC2SDK.StopInstancesOutput, error)
 	StartInstances(context.Context, *awsEC2SDK.StartInstancesInput, ...func(*awsEC2SDK.Options)) (*awsEC2SDK.StartInstancesOutput, error)
-}
-
-type TemplateData struct {
-	SSHKey            string
-	Mode              string
-	InstanceID        string
-	NotifyToken       string
-	MicroserviceTags  []*env.MsTag
-	ChaincodeVersions []*env.CcVersion
 }
 
 func NewController(db *sqlx.DB, l *zap.SugaredLogger, sd chan os.Signal, sdk EC2Runner, ec2c config.EC2Config,
@@ -141,44 +129,24 @@ func (c *Controller) LaunchInstance(ctx context.Context, req *controller.LaunchR
 		value := v
 		awsTags = append(awsTags, awsEC2SDKTypes.Tag{Key: &key, Value: &value})
 	}
+
 	msReq := req.GetMicroservices()
-	msTags, ccVersions, err := c.envBuilder.GetVersionConfig(ctx, msReq)
+	templateData := env.TemplateData{
+		SSHKey:      req.GetIdentity().GetPublickey(),
+		Mode:        msReq.GetMode(),
+		InstanceID:  strconv.Itoa(instID),
+		NotifyToken: c.ec2Conf.ReadinessToken,
+	}
+	userData, err := c.envBuilder.RenderUserData(ctx, c.ec2Conf.UserData, &templateData, msReq)
 	if err != nil {
-		span.AddEvent("fail to get version config")
+		span.AddEvent("fail to render user data")
 		span.RecordError(err)
 		span.SetStatus(otelCodes.Error, "fail")
-		logger.Error("Fail to get ms versions config", err)
-		return nil, err
+		logger.Error("Fail to render user data for ec2 instance", err)
+		return nil, status.New(codes.Internal, "internal error").Err()
 	}
 
 	ec2Ctx, ec2Span := otel.Tracer("fleet").Start(ctx, "aws.ec2.runInstance")
-	templateData := TemplateData{
-		SSHKey:            req.GetIdentity().GetPublickey(),
-		Mode:              msReq.GetMode(),
-		MicroserviceTags:  msTags,
-		ChaincodeVersions: ccVersions,
-	}
-	t, err := template.New("UserData").Parse(c.ec2Conf.UserData)
-	if err != nil {
-		ec2Span.AddEvent("fail to parse UserData")
-		ec2Span.RecordError(err)
-		ec2Span.SetStatus(otelCodes.Error, "fail")
-		ec2Span.End()
-		logger.Error("Fail to parse UserData:", err)
-		return nil, status.New(codes.Internal, "internal error").Err()
-	}
-	var rendered bytes.Buffer
-	err = t.Execute(&rendered, templateData)
-	if err != nil {
-		ec2Span.AddEvent("fail to render UserData")
-		ec2Span.RecordError(err)
-		ec2Span.SetStatus(otelCodes.Error, "fail")
-		ec2Span.End()
-		logger.Error("Fail to render UserData:", err)
-		return nil, status.New(codes.Internal, "internal error").Err()
-	}
-	userData := base64.StdEncoding.EncodeToString(rendered.Bytes())
-
 	instanceType := req.GetType()
 	if len(instanceType) == 0 {
 		instanceType = c.ec2Conf.Type
@@ -222,6 +190,7 @@ func (c *Controller) LaunchInstance(ctx context.Context, req *controller.LaunchR
 		st := status.New(codes.Internal, "internal error")
 		return nil, st.Err()
 	}
+	ec2Span.SetStatus(otelCodes.Ok, "success")
 	ec2Span.End()
 
 	privIP := *out.Instances[0].PrivateIpAddress

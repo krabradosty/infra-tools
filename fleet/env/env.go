@@ -2,7 +2,9 @@
 package env
 
 import (
+	"bytes"
 	"context"
+	"encoding/base64"
 	"encoding/json"
 	"fmt"
 	"github.com/aws/aws-sdk-go/aws"
@@ -14,12 +16,12 @@ import (
 	gitConfig "github.com/go-git/go-git/v5/config"
 	"github.com/go-git/go-git/v5/storage/memory"
 	"go.opentelemetry.io/otel"
-	"google.golang.org/grpc/codes"
-	"google.golang.org/grpc/status"
+	otelCodes "go.opentelemetry.io/otel/codes"
 	"infra-tools/fleet/config"
 	"infra-tools/fleet/rpc/controller"
 	"strconv"
 	"strings"
+	txtTemplate "text/template"
 	"time"
 )
 
@@ -40,6 +42,15 @@ type CcVersion struct {
 	Type string // either "branch" or "tag"
 }
 
+type TemplateData struct {
+	SSHKey            string
+	Mode              string
+	InstanceID        string
+	NotifyToken       string
+	MicroserviceTags  []*MsTag
+	ChaincodeVersions []*CcVersion
+}
+
 func NewBuilder(ms []config.Microservice, cc []config.Chaincode, token string) *Builder {
 	return &Builder{
 		allMicroservices: ms,
@@ -48,9 +59,45 @@ func NewBuilder(ms []config.Microservice, cc []config.Chaincode, token string) *
 	}
 }
 
-// GetVersionConfig function returns slice of MsTag's and slice of CcVersion's ready to use in template
-// by using variables in microservices config received from client (preset and specific versions)
-func (b *Builder) GetVersionConfig(ctx context.Context, msReq *controller.MicroservicesConfig) ([]*MsTag, []*CcVersion, error) {
+// RenderUserData builds UserData script for EC2 environment using provided template and parameters which include
+// microservices config received from client (preset and specific versions)
+func (b *Builder) RenderUserData(ctx context.Context, template string, templateData *TemplateData,
+	msReq *controller.MicroservicesConfig) (string, error) {
+	spanCtx, span := otel.Tracer("fleet").Start(ctx, "env.RenderUserData")
+	defer span.End()
+
+	msTags, ccVersions, err := b.buildVersionConfig(spanCtx, msReq)
+	if err != nil {
+		span.AddEvent("fail to get version config")
+		span.RecordError(err)
+		span.SetStatus(otelCodes.Error, "fail")
+		return "", err
+	}
+	templateData.MicroserviceTags = msTags
+	templateData.ChaincodeVersions = ccVersions
+
+	t, err := txtTemplate.New("UserData").Parse(template)
+	if err != nil {
+		span.AddEvent("fail to parse UserData")
+		span.RecordError(err)
+		span.SetStatus(otelCodes.Error, "fail")
+		return "", err
+	}
+	var rendered bytes.Buffer
+	err = t.Execute(&rendered, templateData)
+	if err != nil {
+		span.AddEvent("fail to render UserData")
+		span.RecordError(err)
+		span.SetStatus(otelCodes.Error, "fail")
+		return "", err
+	}
+	userData := base64.StdEncoding.EncodeToString(rendered.Bytes())
+	span.SetStatus(otelCodes.Ok, "success")
+	return userData, nil
+}
+
+// buildVersionConfig function returns slice of MsTag's and slice of CcVersion's ready to use in UserData template
+func (b *Builder) buildVersionConfig(ctx context.Context, msReq *controller.MicroservicesConfig) ([]*MsTag, []*CcVersion, error) {
 	spanCtx, span := otel.Tracer("fleet").Start(ctx, "env.buildVersionConfig")
 	defer span.End()
 
@@ -62,7 +109,8 @@ func (b *Builder) GetVersionConfig(ctx context.Context, msReq *controller.Micros
 	if err != nil {
 		span.AddEvent("fail to get preset")
 		span.RecordError(err)
-		return nil, nil, status.New(codes.InvalidArgument, fmt.Sprintf("Failed to get preset: %v", err)).Err()
+		span.SetStatus(otelCodes.Error, "fail")
+		return nil, nil, err
 	}
 
 	for _, ms := range msPreset {
@@ -78,6 +126,7 @@ func (b *Builder) GetVersionConfig(ctx context.Context, msReq *controller.Micros
 		}
 	}
 
+	span.SetStatus(otelCodes.Ok, "success")
 	return msPreset, ccPreset, nil
 }
 
