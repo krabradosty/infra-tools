@@ -1,0 +1,8 @@
+infra_system: ecos
+env: qa
+client: generic
+provider: pfs
+provider_type: s
+infra_cluster: qapfs
+fabric_prefix: qacluster
+web_domain: "banking-qa.optherium.com"

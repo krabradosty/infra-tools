@@ -1,0 +1,13 @@
+infra_system: ecop
+env: prod
+client: jeb
+client_uppercase: JEB
+provider: pfs
+provider_type: p
+infra_cluster: jeb
+fabric_prefix: jeb
+web_domain: "app.jebplatform.com"
+
+banking_kernel:
+  pfs:
+    terminal_owner: "Jeb Platform"

@@ -3,3 +3,4 @@ ecs-deployer
 vendor/
 bin/
 .git/
+confighub/samples/config-repo/legacy-output/*

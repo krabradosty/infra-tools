@@ -1,0 +1,50 @@
+package assembler
+
+import (
+	"bytes"
+	"context"
+	"go.uber.org/zap"
+	"sync"
+	"text/template"
+)
+
+type ServiceAssembler struct {
+	cluster      string
+	service      string
+	paramsPath   string
+	templatePath string
+	logger       *zap.SugaredLogger
+	repo         *RepoController
+}
+
+func (s *ServiceAssembler) Start(ctx context.Context, wg *sync.WaitGroup) {
+	s.logger.Info("Service assembly has been started")
+	defer wg.Done()
+	params, err := s.repo.GetParameters(s.paramsPath)
+	if err != nil {
+		s.logger.Error("Fail to get parameters:", err)
+		return
+	}
+	b, err := s.repo.GetTemplate(s.templatePath)
+	if err != nil {
+		s.logger.Error("Fail to get template:", err)
+		return
+	}
+	t, err := template.New("config").Option("missingkey=error").Parse(string(b))
+	if err != nil {
+		s.logger.Error("Fail to parse template:", err)
+		return
+	}
+	var doc bytes.Buffer
+	err = t.Execute(&doc, params)
+	if err != nil {
+		s.logger.Error("Fail to execute template:", err)
+		return
+	}
+
+	err = s.repo.SaveConfigLegacy(s.service, params, doc.Bytes())
+	if err != nil {
+		s.logger.Error("Fail to save config file:", err)
+		return
+	}
+}

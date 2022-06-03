@@ -1,0 +1,26 @@
+{
+  "api": {
+    "kernel": "https://ecos-{{.infra_cluster}}-banking.optherium.io"
+  },
+  "moneyRequestUrl": "https://{{.client}}/money-request?id=",
+  "config": {
+    "maxNumberOfAccounts": 1,
+    "maxNumberOfCardsAtAccount": 1,
+    "card": {
+      "sendToCard": false,
+      "delete": false,
+      "reorder": true,
+      "settings": true
+    },
+    "load": {
+      "byCard": true,
+      "byRequisites": true
+    },
+    "request": {
+      "byQr": true
+    },
+    "limits": true,
+    "storyly": true,
+    "multiplans": true
+  }
+}

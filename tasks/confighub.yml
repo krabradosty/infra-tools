@@ -1,0 +1,60 @@
+version: '3'
+
+tasks:
+  build:linux:
+    cmds:
+      - env GOOS=linux GOARCH=amd64 bash -c 'go build -o $BIN/confighub/$GOOS/$GOARCH/ ./confighub/app/...'
+      - env GOOS=linux GOARCH=386 bash -c 'go build -o $BIN/confighub/$GOOS/$GOARCH/ ./confighub/app/...'
+
+  build:macos:
+    cmds:
+      - env GOOS=darwin GOARCH=amd64 bash -c 'go build -o $BIN/confighub/$GOOS/$GOARCH/ ./fleet/confighub/...'
+      - env GOOS=darwin GOARCH=arm64 bash -c 'go build -o $BIN/confighub/$GOOS/$GOARCH/ ./fleet/confighub/...'
+
+  build:
+    desc:    This task builds confighub tools
+    summary: |
+      This task builds confighub tool
+      Dependencies:
+      - "go" has to be in PATH
+    cmds:
+      - task: build:linux
+      - task: build:macos
+
+  build:prod:linux:
+    cmds:
+      - env GOOS=linux GOARCH=amd64 bash -c 'go build -ldflags "-s -w" -o $BIN/prod/confighub/$GOOS/$GOARCH/ ./confighub/app/...'
+      - env GOOS=linux GOARCH=386 bash -c 'go build -ldflags "-s -w" -o $BIN/prod/confighub/$GOOS/$GOARCH/ ./confighub/app/...'
+
+  build:prod:macos:
+    cmds:
+      - env GOOS=darwin GOARCH=amd64 bash -c 'go build -ldflags "-s -w" -o $BIN/prod/confighub/$GOOS/$GOARCH/ ./confighub/app/...'
+
+  build:prod:
+    desc:    This task builds confighub tools for prod
+    summary: |
+      This task builds confighub tools for prod
+      Dependencies:
+      - "go" has to be in PATH
+    cmds:
+      - task: build:prod:linux
+      - task: build:prod:macos
+
+  run:assembler:
+    desc:    This task runs confighub assembler
+    summary: |
+      This task runs confighub assembler
+      Arguments should be passed using "task confighub:run:assembler"
+      Dependencies:
+      - "go" has to be in PATH
+    cmds:
+      - go run ./confighub/app/assembler/assembler.go
+
+  test:
+    desc:    This task runs tests for configub tools
+    summary: |
+      This task runs tests for configub tools
+      Dependencies:
+      - "go" has to be in PATH
+    cmds:
+      - GOMAXPROCS=4 go test -cover -parallel 4 -v ./confighub/assembler

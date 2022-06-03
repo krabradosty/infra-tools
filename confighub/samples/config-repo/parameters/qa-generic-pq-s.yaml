@@ -1,0 +1,6 @@
+infra_system: ecos
+env: qa
+client: generic
+provider: pq
+provider_type: s
+infra_cluster: qapq

@@ -1,0 +1,43 @@
+{
+  "cluster": "{{.client}}",
+  "env": "{{.env}}",
+  "provider": "{{.bank_provider}}",
+  "global":{
+    "maintenanceEnabled": false
+  },
+  "_@import1": "./{{.infra_system}}-kyc.json",
+  "banking": {
+    "_@import2": "./{{.infra_system}}-banking.json"
+  },
+  "business_banking": {
+    "api": {
+      "kernel": "https://ecos-{{.infra_cluster}}-bus-banking.optherium.io"
+    },
+    "moneyRequestUrl": "https://{{.bus_bank_app}}/money-request?id=",
+    "config": {
+      "maxNumberOfAccounts": 1,
+      "maxNumberOfCardsAtAccount": 1,
+      "card": {
+        "sendToCard": false,
+        "delete": false,
+        "reorder": true,
+        "settings": true
+      },
+      "load": {
+        "byCard": true,
+        "byRequisites": true
+      },
+      "request": {
+        "byQr": true
+      },
+      "limits": true,
+      "storyly": false,
+      "multiplans": false
+    }
+  },
+  "ios": {
+    "inReview": []
+  },
+  "android": {},
+  "web": {}
+}
