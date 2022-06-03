@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"go.uber.org/zap"
+	"strings"
 	"sync"
 	"text/template"
 )
@@ -15,6 +16,10 @@ type ServiceAssembler struct {
 	templatePath string
 	logger       *zap.SugaredLogger
 	repo         *RepoController
+}
+
+var templateFunctions = template.FuncMap{
+	"ToUpper": strings.ToUpper,
 }
 
 func (s *ServiceAssembler) Start(ctx context.Context, wg *sync.WaitGroup) {
@@ -30,7 +35,7 @@ func (s *ServiceAssembler) Start(ctx context.Context, wg *sync.WaitGroup) {
 		s.logger.Error("Fail to get template:", err)
 		return
 	}
-	t, err := template.New("config").Option("missingkey=error").Parse(string(b))
+	t, err := template.New("config").Funcs(templateFunctions).Option("missingkey=error").Parse(string(b))
 	if err != nil {
 		s.logger.Error("Fail to parse template:", err)
 		return
