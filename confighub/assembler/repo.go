@@ -83,7 +83,7 @@ func (r *RepoController) SaveConfigLegacy(service string, params ConfigParameter
 	if err != nil {
 		return err
 	}
-	err = os.WriteFile(fullName, data, 0666)
+	err = os.WriteFile(fullName, data, 0600)
 	if err != nil {
 		return err
 	}

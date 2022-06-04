@@ -21,7 +21,6 @@ func main() {
 		logger.Error("Failed to assembly: ", err)
 		os.Exit(1)
 	}
-	logger.Debug("Assembly succeeded")
 }
 
 func execute(rootCtx context.Context, logger *zap.SugaredLogger) error {

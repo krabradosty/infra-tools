@@ -7,7 +7,7 @@ import (
 )
 
 const (
-	DefaultConfigPath = "./assembler.yaml"
+	DefaultConfigPath = "./sampleconfig/assembler.yaml"
 )
 
 type AssemblerConfig struct {
