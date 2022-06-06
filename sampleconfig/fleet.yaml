@@ -18,7 +18,7 @@ telemetry:
 ec2:
   region:   eu-west-1
   type:     t3.medium
-  ami:      ami-0f5458ae6fb7bc650
+  ami:      ami-0e73599e0d24aee74
   subnets:
     - subnet-08097bff98b3ddd6e
   sg:
@@ -26,17 +26,16 @@ ec2:
   iam: arn:aws:iam::247521507133:instance-profile/int-ec2Instance
   key: int-default
   tags:
-    system: int
-    owner: fleet
+    system: fleet
   userdata: |
             #!/bin/bash
             sudo -i -u ubuntu bash << EOF
             aws ecr get-login-password --region eu-central-1 | docker login --username AWS --password-stdin 859852753396.dkr.ecr.eu-central-1.amazonaws.com
             mkdir -p tmp && cd tmp
-            git clone --single-branch -b iac/internal-devenv-infrastructure https://Optherium:$(cat /home/ubuntu/.github_token)@github.com/Optherium/infra
+            git clone https://Optherium:$(cat /home/ubuntu/.github_token)@github.com/Optherium/infra
             cd infra/ecosystem-consortium
             ansible-playbook -i dev/hosts deploy-dev-env.yml -e mode={{ .Mode }} -e github_token=$(cat /home/ubuntu/.github_token) {{ with .MicroserviceTags }} {{ range . }} -e {{ .Name }}_service_tag={{ .Tag }} {{ end }} {{ end }} {{ with .ChaincodeVersions }} {{ range . }} -e {{ .Name }}_chaincode_{{ .Type }}={{ .Tag }} {{ end }} {{ end }}
-            ansible-playbook -i dev/hosts deploy-ms.yml -e mode={{ .Mode }} -e github_token=$(cat /home/ubuntu/.github_token) {{ with .MicroserviceTags }} {{ range . }} -e {{ .Name }}_service_tag={{ .Tag }} {{ end }} {{ end }} {{ with .ChaincodeVersions }} {{ range . }} -e {{ .Name }}_chaincode_{{ .Type }}={{ .Tag }} {{ end }} {{ end }}
+            ansible-playbook -i dev/hosts deploy-fleet-instance.yml -e mode={{ .Mode }} -e github_token=$(cat /home/ubuntu/.github_token) {{ with .MicroserviceTags }} {{ range . }} -e {{ .Name }}_service_tag={{ .Tag }} {{ end }} {{ end }} {{ with .ChaincodeVersions }} {{ range . }} -e {{ .Name }}_chaincode_{{ .Type }}={{ .Tag }} {{ end }} {{ end }} -e web_distribution_bucket={{ .WebAppBucket }}
             rm /home/ubuntu/.github_token
             rm -rf ~/tmp
             {{ if ne .SSHKey "" }}echo "{{ .SSHKey }}" >> /home/ubuntu/.ssh/authorized_keys {{ end }}
@@ -70,3 +69,7 @@ microservices:
     repo: task-service
   - name: universalTxFee
     repo: universal-tx-fee-trigger
+web_app_buckets:
+  qa:    ecos-qapfs-bankwebapp
+  rc:    ecos-rc-bankwebapp
+  stage: ecos-ybpfs-bankwebapp

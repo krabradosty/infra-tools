@@ -20,6 +20,7 @@ type GlobalConfig struct {
 	Postgres      database.Config
 	Microservices []Microservice
 	Chaincodes    []Chaincode
+	WebAppBuckets map[string]string `mapstructure:"web_app_buckets"`
 	Telemetry     TelemetryConfig
 }
 

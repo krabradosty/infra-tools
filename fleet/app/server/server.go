@@ -98,7 +98,7 @@ func run(rootCtx context.Context, logger *zap.SugaredLogger) error {
 	}
 	server := grpc.NewServer(grpc.UnaryInterceptor(otelgrpc.UnaryServerInterceptor()))
 	controllerServer := rpc.NewController(db, logger.With("module", "controller"), shutdown, awsEC2, gConf.EC2,
-		gConf.Engineer, gConf.Github.Token, gConf.Microservices, gConf.Chaincodes)
+		gConf.Engineer, gConf.Github.Token, gConf.Microservices, gConf.Chaincodes, gConf.WebAppBuckets)
 	controller.RegisterControllerServer(server, controllerServer)
 	// Channel to listen for errors coming from the listener.
 	serverErrors := make(chan error, 1)

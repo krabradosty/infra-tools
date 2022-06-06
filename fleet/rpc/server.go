@@ -48,11 +48,12 @@ type EC2Runner interface {
 }
 
 func NewController(db *sqlx.DB, l *zap.SugaredLogger, sd chan os.Signal, sdk EC2Runner, ec2c config.EC2Config,
-	engConf config.EngineerConfig, githubToken string, ms []config.Microservice, cc []config.Chaincode) *Controller {
+	engConf config.EngineerConfig, githubToken string, ms []config.Microservice, cc []config.Chaincode,
+	webAppBuckets map[string]string) *Controller {
 	return &Controller{
 		instancesDB:        state.NewInstances(l.With("submodule", "db_engineers"), db),
 		engineersDB:        state.NewEngineers(l.With("submodule", "db_instances"), db),
-		envBuilder:         env.NewBuilder(ms, cc, githubToken),
+		envBuilder:         env.NewBuilder(ms, cc, webAppBuckets, githubToken),
 		shutdown:           sd,
 		logger:             l,
 		awsEC2:             sdk,
@@ -137,7 +138,7 @@ func (c *Controller) LaunchInstance(ctx context.Context, req *controller.LaunchR
 		InstanceID:  strconv.Itoa(instID),
 		NotifyToken: c.ec2Conf.ReadinessToken,
 	}
-	userData, err := c.envBuilder.RenderUserData(ctx, c.ec2Conf.UserData, &templateData, msReq)
+	userData, err := c.envBuilder.RenderUserData(ctx, c.ec2Conf.UserData, &templateData, msReq, req.GetWebApp())
 	if err != nil {
 		span.AddEvent("fail to render user data")
 		span.RecordError(err)

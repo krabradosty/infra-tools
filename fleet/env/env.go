@@ -28,6 +28,7 @@ import (
 type Builder struct {
 	allMicroservices []config.Microservice
 	allChaincodes    []config.Chaincode
+	webAppBuckets    map[string]string
 	githubToken      string
 }
 
@@ -45,16 +46,18 @@ type CcVersion struct {
 type TemplateData struct {
 	SSHKey            string
 	Mode              string
+	WebAppBucket      string
 	InstanceID        string
 	NotifyToken       string
 	MicroserviceTags  []*MsTag
 	ChaincodeVersions []*CcVersion
 }
 
-func NewBuilder(ms []config.Microservice, cc []config.Chaincode, token string) *Builder {
+func NewBuilder(ms []config.Microservice, cc []config.Chaincode, webAppBuckets map[string]string, token string) *Builder {
 	return &Builder{
 		allMicroservices: ms,
 		allChaincodes:    cc,
+		webAppBuckets:    webAppBuckets,
 		githubToken:      token,
 	}
 }
@@ -62,9 +65,18 @@ func NewBuilder(ms []config.Microservice, cc []config.Chaincode, token string) *
 // RenderUserData builds UserData script for EC2 environment using provided template and parameters which include
 // microservices config received from client (preset and specific versions)
 func (b *Builder) RenderUserData(ctx context.Context, template string, templateData *TemplateData,
-	msReq *controller.MicroservicesConfig) (string, error) {
+	msReq *controller.MicroservicesConfig, webApp string) (string, error) {
 	spanCtx, span := otel.Tracer("fleet").Start(ctx, "env.RenderUserData")
 	defer span.End()
+
+	webAppBucket, err := b.getWebAppBucket(webApp)
+	if err != nil {
+		span.AddEvent("fail to get web app bucket name from config")
+		span.RecordError(err)
+		span.SetStatus(otelCodes.Error, "fail")
+		return "", err
+	}
+	templateData.WebAppBucket = webAppBucket
 
 	msTags, ccVersions, err := b.buildVersionConfig(spanCtx, msReq)
 	if err != nil {
@@ -94,6 +106,17 @@ func (b *Builder) RenderUserData(ctx context.Context, template string, templateD
 	userData := base64.StdEncoding.EncodeToString(rendered.Bytes())
 	span.SetStatus(otelCodes.Ok, "success")
 	return userData, nil
+}
+
+func (b *Builder) getWebAppBucket(webApp string) (string, error) {
+	if len(webApp) == 0 {
+		webApp = "qa"
+	}
+	webAppBucket, ok := b.webAppBuckets[webApp]
+	if !ok {
+		return "", fmt.Errorf("web app bucket for key \"%s\" not found in config", webApp)
+	}
+	return webAppBucket, nil
 }
 
 // buildVersionConfig function returns slice of MsTag's and slice of CcVersion's ready to use in UserData template
