@@ -28,15 +28,31 @@ func InitAssembler(repoPath string, tasks map[string]*config.ClusterConfig, l *z
 	for cluster, clusterConf := range tasks {
 		for service, serviceConf := range clusterConf.ServicesInfo {
 			key := fmt.Sprintf("%s:%s", cluster, service)
-			templatePath := filepath.Join(service, clusterConf.Template)
-			if serviceConf.Template != "" {
-				templatePath = serviceConf.Template
+			templateDir := service
+			if serviceConf.TemplateDir != "" {
+				templateDir = serviceConf.TemplateDir
 			}
+			templatePath := filepath.Join(templateDir, clusterConf.Template)
+			if serviceConf.Template != "" {
+				templatePath = filepath.Join(templateDir, serviceConf.Template)
+			}
+			outputDir := service
+			if serviceConf.OutputDir != "" {
+				outputDir = serviceConf.OutputDir
+			}
+			outputSuffix := "-cluster"
+			if serviceConf.OutputSuffix != "" {
+				outputSuffix = serviceConf.OutputSuffix
+			}
+
 			servicesTasks[key] = &ServiceAssembler{
 				cluster:      cluster,
 				service:      service,
-				paramsPath:   clusterConf.Params,
+				paramsPaths:  clusterConf.ParamsPaths,
+				rawParams:    serviceConf.Params,
 				templatePath: templatePath,
+				outputSuffix: outputSuffix,
+				outputDir:    outputDir,
 				logger:       l.With("cluster", cluster, "service", service),
 				repo:         repo,
 			}

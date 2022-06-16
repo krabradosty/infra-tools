@@ -37,16 +37,27 @@ func NewRepoController(repoPath string) *RepoController {
 	}
 }
 
-func (r *RepoController) GetParameters(path string) (ConfigParameters, error) {
-	ext := filepath.Ext(path)
-	if ext != ".yaml" && ext != ".yml" {
-		return nil, errors.New("Unsupported type of parameters file: " + path)
+// GetParameters method merges all parameter files into one map with later files taking priority
+func (r *RepoController) GetParameters(paths []string, raw map[string]interface{}) (ConfigParameters, error) {
+	result := make(map[string]interface{})
+
+	for _, path := range paths {
+		base, err := os.Getwd()
+		if err != nil {
+			return nil, err
+		}
+		params, err := readYaml(filepath.Join(base, r.path, r.layout.Params, path))
+		if err != nil {
+			return nil, err
+		}
+		updateMap(&result, params)
 	}
-	base, err := os.Getwd()
-	if err != nil {
-		return nil, err
-	}
-	return readYaml(filepath.Join(base, r.path, r.layout.Params, path))
+
+	// as a last step update the map with raw params as they are specified
+	// on service level and should always take the highest priority
+	updateMap(&result, raw)
+
+	return result, nil
 }
 
 func (r *RepoController) GetTemplate(path string) ([]byte, error) {
@@ -57,7 +68,7 @@ func (r *RepoController) GetTemplate(path string) ([]byte, error) {
 	return os.ReadFile(filepath.Join(base, r.path, r.layout.Templates, path))
 }
 
-func (r *RepoController) SaveConfigLegacy(service string, params ConfigParameters, data []byte) error {
+func (r *RepoController) SaveConfigLegacy(dir, suffix, ext string, params ConfigParameters, data []byte) error {
 	s, ok := params["infra_system"]
 	if !ok {
 		return errors.New("infra_system key is missed in parameters")
@@ -74,11 +85,19 @@ func (r *RepoController) SaveConfigLegacy(service string, params ConfigParameter
 	if !ok {
 		return errors.New("conversion to string failed for infra_cluster key")
 	}
+	b, ok := params["business_suffix"]
+	if !ok {
+		return errors.New("business_suffix key is missed in parameters")
+	}
+	businessSuffix, ok := b.(string)
+	if !ok {
+		return errors.New("conversion to string failed for business_suffix key")
+	}
 	base, err := os.Getwd()
 	if err != nil {
 		return err
 	}
-	fullName := filepath.Join(base, r.path, r.layout.LegacyOutput, service, system, cluster+"-cluster.ini")
+	fullName := filepath.Join(base, r.path, r.layout.LegacyOutput, dir, system, cluster+businessSuffix+suffix+ext)
 	err = os.MkdirAll(filepath.Dir(fullName), 0770)
 	if err != nil {
 		return err
@@ -91,6 +110,10 @@ func (r *RepoController) SaveConfigLegacy(service string, params ConfigParameter
 }
 
 func readYaml(path string) (map[string]interface{}, error) {
+	ext := filepath.Ext(path)
+	if ext != ".yaml" && ext != ".yml" {
+		return nil, errors.New("Unsupported type of parameters file: " + path)
+	}
 	m := make(map[string]interface{})
 	out, err := os.ReadFile(path)
 	if err != nil {
@@ -101,4 +124,28 @@ func readYaml(path string) (map[string]interface{}, error) {
 		return nil, err
 	}
 	return m, nil
+}
+
+// updateMap function recursively updates map a with values from map b
+// a is pointer to a map because it's updated in-place, while b is an actual map
+func updateMap(a *map[string]interface{}, b map[string]interface{}) {
+	for k, v := range b {
+		// if that key exists in the original map, check if it's a map we can merge
+		if av, ok := (*a)[k]; ok {
+			aInner, aok := av.(map[string]interface{})
+			bInner, bok := v.(map[string]interface{})
+			if aok && bok {
+				// if a[k] exists and both a[k] and b[k] are maps, merge them
+				updateMap(&aInner, bInner)
+				// this continue skips the statement after conditions
+				continue
+			}
+		}
+
+		// if a[k] exists and is a map but b[k] is not a map, or
+		// if a[k] exists and is not a map, or
+		// if a[k] does not exist, then
+		// b[k] takes priority
+		(*a)[k] = v
+	}
 }

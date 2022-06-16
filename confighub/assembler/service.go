@@ -4,6 +4,8 @@ import (
 	"bytes"
 	"context"
 	"go.uber.org/zap"
+	"path/filepath"
+	"reflect"
 	"strings"
 	"sync"
 	"text/template"
@@ -12,20 +14,24 @@ import (
 type ServiceAssembler struct {
 	cluster      string
 	service      string
-	paramsPath   string
+	paramsPaths  []string
+	rawParams    map[string]interface{}
 	templatePath string
+	outputDir    string
+	outputSuffix string
 	logger       *zap.SugaredLogger
 	repo         *RepoController
 }
 
 var templateFunctions = template.FuncMap{
 	"ToUpper": strings.ToUpper,
+	"get":     get,
 }
 
-func (s *ServiceAssembler) Start(ctx context.Context, wg *sync.WaitGroup, fail chan FailedService) {
+func (s *ServiceAssembler) Start(_ context.Context, wg *sync.WaitGroup, fail chan FailedService) {
 	s.logger.Info("Service assembly has been started")
 	defer wg.Done()
-	params, err := s.repo.GetParameters(s.paramsPath)
+	params, err := s.repo.GetParameters(s.paramsPaths, s.rawParams)
 	if err != nil {
 		s.logger.Error("Fail to get parameters:", err)
 		fail <- FailedService{cluster: s.cluster, name: s.service}
@@ -51,10 +57,27 @@ func (s *ServiceAssembler) Start(ctx context.Context, wg *sync.WaitGroup, fail c
 		return
 	}
 
-	err = s.repo.SaveConfigLegacy(s.service, params, doc.Bytes())
+	err = s.repo.SaveConfigLegacy(s.outputDir, s.outputSuffix, filepath.Ext(s.templatePath), params, doc.Bytes())
 	if err != nil {
 		s.logger.Error("Fail to save config file:", err)
 		fail <- FailedService{cluster: s.cluster, name: s.service}
 		return
 	}
+}
+
+// get is almost the same as built-in index but in case the key does not exist it returns empty value
+func get(m reflect.Value, keys ...string) reflect.Value {
+	if len(keys) == 0 {
+		return m
+	}
+	if !m.IsValid() {
+		return reflect.Value{}
+	} else if m.Kind() == reflect.Interface {
+		m = m.Elem()
+	}
+	if m.Kind() != reflect.Map {
+		return reflect.Value{}
+	}
+	v := m.MapIndex(reflect.ValueOf(keys[0]))
+	return get(v, keys[1:]...)
 }

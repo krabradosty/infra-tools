@@ -23,14 +23,18 @@ type AssemblyParams struct {
 }
 
 type ClusterConfig struct {
-	Params       string
+	ParamsPaths  []string `mapstructure:"params"`
 	Template     string
 	ServicesInfo map[string]*ServiceConfig `mapstructure:"services"`
 }
 
 type ServiceConfig struct {
-	Template string
-	Merge    []string
+	TemplateDir  string `mapstructure:"template_dir"`
+	Template     string
+	Params       map[string]interface{}
+	OutputSuffix string `mapstructure:"output_suffix"`
+	OutputDir    string `mapstructure:"output_dir"`
+	Merge        []string
 }
 
 func Load(ctx context.Context, path string) (*AssemblerConfig, error) {
