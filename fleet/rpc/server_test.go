@@ -355,8 +355,11 @@ func prepareServerTest(t *testing.T, wg *sync.WaitGroup, logger *zap.SugaredLogg
 
 	controllerServer := rpc.NewController(db, logger.With("module", "controller"), shutdown, ec2Mock, ec2Conf, config.EngineerConfig{
 		InstanceLimit: 5,
-	}, "stub", []config.Microservice{}, []config.Chaincode{}, map[string]string{
-		"qa": "stub",
+	}, "stub", []config.Microservice{}, []config.Chaincode{}, map[string]config.WebAppBuckets{
+		"qa": {
+			Bank:  "stub",
+			Admin: "stub",
+		},
 	})
 	controller.RegisterControllerServer(s, controllerServer)
 	go func() {

@@ -70,6 +70,12 @@ microservices:
   - name: universalTxFee
     repo: universal-tx-fee-trigger
 web_app_buckets:
-  qa:    ecos-qapfs-bankwebapp
-  rc:    ecos-rc-bankwebapp
-  stage: ecos-ybpfs-bankwebapp
+  qa:
+    bank:  ecos-qapfs-bankwebapp
+    admin: ecos-qapfs-adminwebapp
+  rc:
+    bank:  ecos-rc-bankwebapp
+    admin: ecos-rc-adminwebapp
+  stage:
+    bank:  ecos-ybpfs-bankwebapp
+    admin: ecos-ybpfs-adminwebapp

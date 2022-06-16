@@ -28,7 +28,7 @@ import (
 type Builder struct {
 	allMicroservices []config.Microservice
 	allChaincodes    []config.Chaincode
-	webAppBuckets    map[string]string
+	webAppBuckets    map[string]config.WebAppBuckets
 	githubToken      string
 }
 
@@ -46,14 +46,15 @@ type CcVersion struct {
 type TemplateData struct {
 	SSHKey            string
 	Mode              string
-	WebAppBucket      string
+	BankWebAppBucket  string
+	AdminWebAppBucket string
 	InstanceID        string
 	NotifyToken       string
 	MicroserviceTags  []*MsTag
 	ChaincodeVersions []*CcVersion
 }
 
-func NewBuilder(ms []config.Microservice, cc []config.Chaincode, webAppBuckets map[string]string, token string) *Builder {
+func NewBuilder(ms []config.Microservice, cc []config.Chaincode, webAppBuckets map[string]config.WebAppBuckets, token string) *Builder {
 	return &Builder{
 		allMicroservices: ms,
 		allChaincodes:    cc,
@@ -69,14 +70,15 @@ func (b *Builder) RenderUserData(ctx context.Context, template string, templateD
 	spanCtx, span := otel.Tracer("fleet").Start(ctx, "env.RenderUserData")
 	defer span.End()
 
-	webAppBucket, err := b.getWebAppBucket(webApp)
+	webAppBuckets, err := b.getWebAppBucket(webApp)
 	if err != nil {
 		span.AddEvent("fail to get web app bucket name from config")
 		span.RecordError(err)
 		span.SetStatus(otelCodes.Error, "fail")
 		return "", err
 	}
-	templateData.WebAppBucket = webAppBucket
+	templateData.BankWebAppBucket = webAppBuckets.Bank
+	templateData.AdminWebAppBucket = webAppBuckets.Admin
 
 	msTags, ccVersions, err := b.buildVersionConfig(spanCtx, msReq)
 	if err != nil {
@@ -108,15 +110,15 @@ func (b *Builder) RenderUserData(ctx context.Context, template string, templateD
 	return userData, nil
 }
 
-func (b *Builder) getWebAppBucket(webApp string) (string, error) {
+func (b *Builder) getWebAppBucket(webApp string) (*config.WebAppBuckets, error) {
 	if len(webApp) == 0 {
 		webApp = "qa"
 	}
-	webAppBucket, ok := b.webAppBuckets[webApp]
+	webAppBuckets, ok := b.webAppBuckets[webApp]
 	if !ok {
-		return "", fmt.Errorf("web app bucket for key \"%s\" not found in config", webApp)
+		return nil, fmt.Errorf("web app buckets for key \"%s\" not found in config", webApp)
 	}
-	return webAppBucket, nil
+	return &webAppBuckets, nil
 }
 
 // buildVersionConfig function returns slice of MsTag's and slice of CcVersion's ready to use in UserData template

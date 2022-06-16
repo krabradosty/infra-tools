@@ -49,7 +49,7 @@ type EC2Runner interface {
 
 func NewController(db *sqlx.DB, l *zap.SugaredLogger, sd chan os.Signal, sdk EC2Runner, ec2c config.EC2Config,
 	engConf config.EngineerConfig, githubToken string, ms []config.Microservice, cc []config.Chaincode,
-	webAppBuckets map[string]string) *Controller {
+	webAppBuckets map[string]config.WebAppBuckets) *Controller {
 	return &Controller{
 		instancesDB:        state.NewInstances(l.With("submodule", "db_engineers"), db),
 		engineersDB:        state.NewEngineers(l.With("submodule", "db_instances"), db),
