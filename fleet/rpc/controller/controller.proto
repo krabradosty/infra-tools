@@ -17,6 +17,7 @@ message LaunchRequest {
   EngineerIdentity identity = 2 [(validator.field) = {msg_exists : true}];
   MicroservicesConfig microservices = 3 [(validator.field) = {msg_exists : true}];
   string type = 4 [(validator.field) = {regex: "^(?:t[23]\\.(?:nano|micro|small|medium|(?:2?x)?large))?$"}];  // TODO: remove xlarge and 2xlarge
+  string webApp = 5 [(validator.field) = {regex: "^(?:qa|rc|stage)?$"}];
 }
 
 message EngineerIdentity {
@@ -27,7 +28,7 @@ message EngineerIdentity {
 
 message MicroservicesConfig {
   string mode = 1 [(validator.field) = {regex: "^kyc(?:_banking)?$", msg_exists: true}];
-  string preset = 2 [(validator.field) = {regex: "^(?:rc|qa|latest|versioned|(?:eco[sp2]-.+))?$"}];
+  string preset = 2 [(validator.field) = {regex: "^(?:rc|qa|latest|versioned|(?:eco[sp2](?:oh)?-.+))?$"}];
   map<string, string> microserviceTags = 3;
   map<string, ChaincodeVersion> chaincodeVersions = 4;
 }

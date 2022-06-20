@@ -18,6 +18,7 @@ var _ = fmt.Errorf
 var _ = math.Inf
 
 var _regex_LaunchRequest_Type = regexp.MustCompile(`^(?:t[23]\.(?:nano|micro|small|medium|(?:2?x)?large))?$`)
+var _regex_LaunchRequest_WebApp = regexp.MustCompile(`^(?:qa|rc|stage)?$`)
 
 func (this *LaunchRequest) Validate() error {
 	if !(len(this.Name) > 2) {
@@ -42,6 +43,9 @@ func (this *LaunchRequest) Validate() error {
 	if !_regex_LaunchRequest_Type.MatchString(this.Type) {
 		return github_com_mwitkow_go_proto_validators.FieldError("Type", fmt.Errorf(`value '%v' must be a string conforming to regex "^(?:t[23]\\.(?:nano|micro|small|medium|(?:2?x)?large))?$"`, this.Type))
 	}
+	if !_regex_LaunchRequest_WebApp.MatchString(this.WebApp) {
+		return github_com_mwitkow_go_proto_validators.FieldError("WebApp", fmt.Errorf(`value '%v' must be a string conforming to regex "^(?:qa|rc|stage)?$"`, this.WebApp))
+	}
 	return nil
 }
 func (this *EngineerIdentity) Validate() error {
@@ -55,14 +59,14 @@ func (this *EngineerIdentity) Validate() error {
 }
 
 var _regex_MicroservicesConfig_Mode = regexp.MustCompile(`^kyc(?:_banking)?$`)
-var _regex_MicroservicesConfig_Preset = regexp.MustCompile(`^(?:rc|qa|latest|versioned|(?:eco[sp2]-.+))?$`)
+var _regex_MicroservicesConfig_Preset = regexp.MustCompile(`^(?:rc|qa|latest|versioned|(?:eco[sp2](?:oh)?-.+))?$`)
 
 func (this *MicroservicesConfig) Validate() error {
 	if !_regex_MicroservicesConfig_Mode.MatchString(this.Mode) {
 		return github_com_mwitkow_go_proto_validators.FieldError("Mode", fmt.Errorf(`value '%v' must be a string conforming to regex "^kyc(?:_banking)?$"`, this.Mode))
 	}
 	if !_regex_MicroservicesConfig_Preset.MatchString(this.Preset) {
-		return github_com_mwitkow_go_proto_validators.FieldError("Preset", fmt.Errorf(`value '%v' must be a string conforming to regex "^(?:rc|qa|latest|versioned|(?:eco[sp2]-.+))?$"`, this.Preset))
+		return github_com_mwitkow_go_proto_validators.FieldError("Preset", fmt.Errorf(`value '%v' must be a string conforming to regex "^(?:rc|qa|latest|versioned|(?:eco[sp2](?:oh)?-.+))?$"`, this.Preset))
 	}
 	// Validation of proto3 map<> fields is unsupported.
 	// Validation of proto3 map<> fields is unsupported.

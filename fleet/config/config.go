@@ -20,6 +20,7 @@ type GlobalConfig struct {
 	Postgres      database.Config
 	Microservices []Microservice
 	Chaincodes    []Chaincode
+	WebAppBuckets map[string]WebAppBuckets `mapstructure:"web_app_buckets"`
 	Telemetry     TelemetryConfig
 }
 
@@ -64,6 +65,11 @@ type Chaincode struct {
 	Name          string
 	Repo          string
 	MsVersionsKey string
+}
+
+type WebAppBuckets struct {
+	Bank  string
+	Admin string
 }
 
 func Load(ctx context.Context, path string) (*GlobalConfig, error) {
