@@ -20,6 +20,7 @@ type AssemblerConfig struct {
 type AssemblyParams struct {
 	Services []string
 	Clusters []string
+	Frontend bool
 }
 
 type ClusterConfig struct {

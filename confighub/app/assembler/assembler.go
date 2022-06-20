@@ -58,7 +58,7 @@ func execute(rootCtx context.Context, logger *zap.SugaredLogger) error {
 			tasks[c] = task
 		}
 	}
-	a := assembler.InitAssembler(conf.Repo, tasks, logger)
+	a := assembler.InitAssembler(conf.Repo, conf.AssemblyParams.Frontend, tasks, logger)
 
 	ctx, cancel = context.WithTimeout(rootCtx, time.Duration(conf.Timeout)*time.Second)
 	defer cancel()

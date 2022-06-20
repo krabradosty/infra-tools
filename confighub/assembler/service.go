@@ -19,6 +19,7 @@ type ServiceAssembler struct {
 	templatePath string
 	outputDir    string
 	outputSuffix string
+	saveFrontend bool
 	logger       *zap.SugaredLogger
 	repo         *RepoController
 }
@@ -57,11 +58,20 @@ func (s *ServiceAssembler) Start(_ context.Context, wg *sync.WaitGroup, fail cha
 		return
 	}
 
-	err = s.repo.SaveConfigLegacy(s.outputDir, s.outputSuffix, filepath.Ext(s.templatePath), params, doc.Bytes())
-	if err != nil {
-		s.logger.Error("Fail to save config file:", err)
-		fail <- FailedService{cluster: s.cluster, name: s.service}
-		return
+	if s.saveFrontend {
+		err = s.repo.SaveConfigFrontend(s.outputDir, filepath.Ext(s.templatePath), params, doc.Bytes())
+		if err != nil {
+			s.logger.Error("Fail to save frontend config file:", err)
+			fail <- FailedService{cluster: s.cluster, name: s.service}
+			return
+		}
+	} else {
+		err = s.repo.SaveConfigLegacy(s.outputDir, s.outputSuffix, filepath.Ext(s.templatePath), params, doc.Bytes())
+		if err != nil {
+			s.logger.Error("Fail to legacy save config file:", err)
+			fail <- FailedService{cluster: s.cluster, name: s.service}
+			return
+		}
 	}
 }
 

@@ -2,25 +2,28 @@ package assembler
 
 import (
 	"errors"
+	"fmt"
 	"gopkg.in/yaml.v3"
 	"os"
 	"path/filepath"
 )
 
 type RepoLayout struct {
-	Params       string
-	Templates    string
-	Merge        string
-	Blocks       string
-	LegacyOutput string
+	Params         string
+	Templates      string
+	Merge          string
+	Blocks         string
+	LegacyOutput   string
+	FrontendOutput string
 }
 
 var DefaultRepoLayout = &RepoLayout{
-	Params:       "./parameters",
-	Templates:    "./templates",
-	Blocks:       "./templates/blocks",
-	Merge:        "./merge",
-	LegacyOutput: "./legacy-output",
+	Params:         "./parameters",
+	Templates:      "./templates",
+	Blocks:         "./templates/blocks",
+	Merge:          "./merge",
+	LegacyOutput:   "./legacy-output",
+	FrontendOutput: "./frontend-output",
 }
 
 type RepoController struct {
@@ -98,6 +101,47 @@ func (r *RepoController) SaveConfigLegacy(dir, suffix, ext string, params Config
 		return err
 	}
 	fullName := filepath.Join(base, r.path, r.layout.LegacyOutput, dir, system, cluster+businessSuffix+suffix+ext)
+	err = os.MkdirAll(filepath.Dir(fullName), 0770)
+	if err != nil {
+		return err
+	}
+	err = os.WriteFile(fullName, data, 0600)
+	if err != nil {
+		return err
+	}
+	return nil
+}
+
+func (r *RepoController) SaveConfigFrontend(dir, ext string, params ConfigParameters, data []byte) error {
+	c, ok := params["cluster"]
+	if !ok {
+		return errors.New("cluster key is missed in parameters")
+	}
+	cluster, ok := c.(string)
+	if !ok {
+		return errors.New("conversion to string failed for cluster key")
+	}
+	e, ok := params["env"]
+	if !ok {
+		return errors.New("env key is missed in parameters")
+	}
+	env, ok := e.(string)
+	if !ok {
+		return errors.New("conversion to string failed for env key")
+	}
+	p, ok := params["provider"]
+	if !ok {
+		return errors.New("provider key is missed in parameters")
+	}
+	provider, ok := p.(string)
+	if !ok {
+		return errors.New("conversion to string failed for provider key")
+	}
+	base, err := os.Getwd()
+	if err != nil {
+		return err
+	}
+	fullName := filepath.Join(base, r.path, r.layout.FrontendOutput, dir, fmt.Sprintf("%s-%s-%s%s", cluster, env, provider, ext))
 	err = os.MkdirAll(filepath.Dir(fullName), 0770)
 	if err != nil {
 		return err
