@@ -66,7 +66,8 @@ func launchHandler(ctx context.Context, c controller.ControllerClient, name stri
 			MicroserviceTags:  msTags,
 			ChaincodeVersions: ccVersions,
 		},
-		Type: viper.GetString("type"),
+		Type:   viper.GetString("type"),
+		WebApp: viper.GetString("web_app_version"),
 	})
 	if err != nil {
 		st := status.Convert(err)
