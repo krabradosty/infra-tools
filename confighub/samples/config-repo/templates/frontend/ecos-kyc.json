@@ -1,0 +1,16 @@
+{
+  "kyc": {
+    "api": {
+      "gateway": "https://ecos-{{.client}}-clientgateway.optherium.io",
+      "dvs1": "https://ecos-{{.client}}-dvs1.optherium.io",
+      "dvs2": "https://ecos-{{.client}}-dvs2.optherium.io",
+      "dvs3": "https://ecos-{{.client}}-dvs3.optherium.io",
+      "kyb": "https://ecos-{{.client}}-kyb.optherium.io"
+    },
+    "config": {
+      "skipEmail": false,
+      "connectEmailOnServiceNotAvailable": false,
+      "skipAddress": true
+    }
+  }
+}

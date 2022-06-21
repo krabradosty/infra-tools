@@ -1,0 +1,22 @@
+infra_system: ecop
+env: prod
+client: jeb
+provider: pfs
+provider_type: p
+infra_cluster: jeb
+fabric_prefix: jeb
+web_domain: "app.jebplatform.com"
+
+banking_kernel:
+  nameservice: "jebplatform"
+  pfs:
+    terminal_owner: "Jeb Platform"
+    terminal_location: "20 22 Wenlock Rd"
+    terminal_city: "London"
+    terminal_state: "EU"
+    terminal_id: "112233"
+    country: "GB"
+    description: "Card to Card Transfer"
+    directFee: "**WTR"
+    companyName: "Jeb Platform"
+

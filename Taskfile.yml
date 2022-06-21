@@ -9,6 +9,7 @@ includes:
   deployer: "tasks/deployer.yml"
   fleet:   "tasks/fleet.yml"
   ec2scheduler: "tasks/ec2scheduler.yml"
+  confighub: "tasks/confighub.yml"
 
 tasks:
   default:
@@ -72,6 +73,7 @@ tasks:
       - task: deployer:test
       - task: foundation:test
       - task: ec2scheduler:test
+      - task: confighub:test
 
   changed:test:
     desc:    This task runs tests on all changed packages
@@ -94,6 +96,7 @@ tasks:
       - task: fleet:docker:build
       - task: fleet:docker:build:cli
       - task: ec2scheduler:docker:build
+      - task: confighub:docker:build:assembler
 
   all:build:
     desc:    This tasks builds all tools in repository
@@ -105,6 +108,7 @@ tasks:
       - task: fleet:build
       - task: deployer:build
       - task: ec2scheduler:build
+      - task: confighub:build
 
   all:build:prod:
     desc:    This tasks builds all tools in repository for prod
@@ -116,3 +120,4 @@ tasks:
       - task: fleet:build:prod
       - task: deployer:build:prod
       - task: ec2scheduler:build:prod
+      - task: confighub:build:prod

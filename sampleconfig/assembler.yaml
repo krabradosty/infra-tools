@@ -1,0 +1,40 @@
+---
+
+assembly:
+  services:
+    - universal-tx-fee-trigger
+    - banking-kernel
+  clusters:
+    - qa-generic-pq-s
+    - qa-generic-pfs-s
+    - prod-jeb-pfs
+
+repo: "./confighub/samples/config-repo"
+timeout: 60 # seconds
+
+clusters:
+  qa-generic-pq-s:
+    template: "ecos.ini"
+    params: "qa-generic-pq-s.yaml"
+    services:
+      universal-tx-fee-trigger:
+        template: "universal-tx-fee-trigger/qa.ini"
+        # currently, 'merge' is not implemented
+        merge:
+          - "ecos/qapfs.ini"
+          - "ecos/pqa-pfs_pqa-pq.ini"
+          - "fee.json:pqa-fee.json"
+  qa-generic-pfs-s:
+    template: "ecos.ini"
+    params: "qa-generic-pfs-s.yaml"
+    services:
+      banking-kernel:
+        merge:
+          - "sd"
+  prod-jeb-pfs:
+    template: "ecop.ini"
+    params: "prod-jeb-pfs.yaml"
+    services:
+      banking-kernel:
+        merge:
+          - "sd"
