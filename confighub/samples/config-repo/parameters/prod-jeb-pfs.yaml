@@ -5,6 +5,7 @@ provider: pfs
 provider_type: p
 infra_cluster: jeb
 fabric_prefix: jeb
+business_suffix: -bus
 web_domain: "app.jebplatform.com"
 
 banking_kernel:

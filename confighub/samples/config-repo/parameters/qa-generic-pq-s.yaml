@@ -4,3 +4,4 @@ client: generic
 provider: pq
 provider_type: s
 infra_cluster: qapq
+business_suffix: -bus

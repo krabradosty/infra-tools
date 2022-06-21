@@ -1,6 +1,7 @@
 ---
 
 assembly:
+  output_type: backend
   services:
     - universal-tx-fee-trigger
     - banking-kernel
@@ -18,7 +19,7 @@ clusters:
     params: "qa-generic-pq-s.yaml"
     services:
       universal-tx-fee-trigger:
-        template: "universal-tx-fee-trigger/qa.ini"
+        template: "qa.ini"
         # currently, 'merge' is not implemented
         merge:
           - "ecos/qapfs.ini"
@@ -29,12 +30,10 @@ clusters:
     params: "qa-generic-pfs-s.yaml"
     services:
       banking-kernel:
-        merge:
-          - "sd"
+        _: _
   prod-jeb-pfs:
     template: "ecop.ini"
     params: "prod-jeb-pfs.yaml"
     services:
       banking-kernel:
-        merge:
-          - "sd"
+        _: _
