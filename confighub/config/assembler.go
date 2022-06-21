@@ -18,9 +18,9 @@ type AssemblerConfig struct {
 }
 
 type AssemblyParams struct {
-	Services []string
-	Clusters []string
-	Frontend bool
+	Services   []string
+	Clusters   []string
+	OutputType string `mapstructure:"output_type"`
 }
 
 type ClusterConfig struct {

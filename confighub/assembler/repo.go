@@ -13,7 +13,7 @@ type RepoLayout struct {
 	Templates      string
 	Merge          string
 	Blocks         string
-	LegacyOutput   string
+	BackendOutput  string
 	FrontendOutput string
 }
 
@@ -22,7 +22,7 @@ var DefaultRepoLayout = &RepoLayout{
 	Templates:      "./templates",
 	Blocks:         "./templates/blocks",
 	Merge:          "./merge",
-	LegacyOutput:   "./legacy-output",
+	BackendOutput:  "./backend-output",
 	FrontendOutput: "./frontend-output",
 }
 
@@ -71,7 +71,7 @@ func (r *RepoController) GetTemplate(path string) ([]byte, error) {
 	return os.ReadFile(filepath.Join(base, r.path, r.layout.Templates, path))
 }
 
-func (r *RepoController) SaveConfigLegacy(dir, suffix, ext string, params ConfigParameters, data []byte) error {
+func (r *RepoController) SaveConfigBackend(dir, suffix, ext string, params ConfigParameters, data []byte) error {
 	s, ok := params["infra_system"]
 	if !ok {
 		return errors.New("infra_system key is missed in parameters")
@@ -100,7 +100,7 @@ func (r *RepoController) SaveConfigLegacy(dir, suffix, ext string, params Config
 	if err != nil {
 		return err
 	}
-	fullName := filepath.Join(base, r.path, r.layout.LegacyOutput, dir, system, cluster+businessSuffix+suffix+ext)
+	fullName := filepath.Join(base, r.path, r.layout.BackendOutput, dir, system, cluster+businessSuffix+suffix+ext)
 	err = os.MkdirAll(filepath.Dir(fullName), 0770)
 	if err != nil {
 		return err

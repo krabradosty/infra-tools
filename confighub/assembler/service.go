@@ -3,6 +3,7 @@ package assembler
 import (
 	"bytes"
 	"context"
+	"errors"
 	"go.uber.org/zap"
 	"path/filepath"
 	"reflect"
@@ -19,7 +20,7 @@ type ServiceAssembler struct {
 	templatePath string
 	outputDir    string
 	outputSuffix string
-	saveFrontend bool
+	outputType   string
 	logger       *zap.SugaredLogger
 	repo         *RepoController
 }
@@ -58,20 +59,18 @@ func (s *ServiceAssembler) Start(_ context.Context, wg *sync.WaitGroup, fail cha
 		return
 	}
 
-	if s.saveFrontend {
+	switch s.outputType {
+	case "backend":
+		err = s.repo.SaveConfigBackend(s.outputDir, s.outputSuffix, filepath.Ext(s.templatePath), params, doc.Bytes())
+	case "frontend":
 		err = s.repo.SaveConfigFrontend(s.outputDir, filepath.Ext(s.templatePath), params, doc.Bytes())
-		if err != nil {
-			s.logger.Error("Fail to save frontend config file:", err)
-			fail <- FailedService{cluster: s.cluster, name: s.service}
-			return
-		}
-	} else {
-		err = s.repo.SaveConfigLegacy(s.outputDir, s.outputSuffix, filepath.Ext(s.templatePath), params, doc.Bytes())
-		if err != nil {
-			s.logger.Error("Fail to legacy save config file:", err)
-			fail <- FailedService{cluster: s.cluster, name: s.service}
-			return
-		}
+	default:
+		err = errors.New("invalid output type")
+	}
+	if err != nil {
+		s.logger.Error("Fail to save config file:", err)
+		fail <- FailedService{cluster: s.cluster, name: s.service}
+		return
 	}
 }
 

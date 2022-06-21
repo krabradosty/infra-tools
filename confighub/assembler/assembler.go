@@ -22,7 +22,7 @@ type FailedService struct {
 	cluster string
 }
 
-func InitAssembler(repoPath string, saveFrontend bool, tasks map[string]*config.ClusterConfig, l *zap.SugaredLogger) *Assembler {
+func InitAssembler(repoPath, outputType string, tasks map[string]*config.ClusterConfig, l *zap.SugaredLogger) *Assembler {
 	repo := NewRepoController(repoPath)
 	servicesTasks := make(map[string]*ServiceAssembler)
 	for cluster, clusterConf := range tasks {
@@ -53,7 +53,7 @@ func InitAssembler(repoPath string, saveFrontend bool, tasks map[string]*config.
 				templatePath: templatePath,
 				outputSuffix: outputSuffix,
 				outputDir:    outputDir,
-				saveFrontend: saveFrontend,
+				outputType:   outputType,
 				logger:       l.With("cluster", cluster, "service", service),
 				repo:         repo,
 			}
