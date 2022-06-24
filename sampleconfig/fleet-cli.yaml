@@ -15,3 +15,4 @@ microservices:
   microservicesTags:  # will overwrite preset values
     bankingKernel: v1.20.4
     kyc: latest
+web_app_version: qa
