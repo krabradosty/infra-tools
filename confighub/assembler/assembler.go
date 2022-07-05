@@ -2,6 +2,7 @@ package assembler
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"go.uber.org/zap"
 	"infra-tools/confighub/config"
@@ -77,13 +78,12 @@ func (a *Assembler) Do(ctx context.Context) error {
 	}()
 	wg.Wait()
 	a.logger.Info("Assembly completed.")
-	a.reportFailures()
-	return nil
+	return a.reportFailures()
 }
 
-func (a *Assembler) reportFailures() {
+func (a *Assembler) reportFailures() error {
 	if len(a.failures) == 0 {
-		return
+		return nil
 	}
 	report := "Failed:"
 	for _, f := range a.failures {
@@ -93,4 +93,5 @@ func (a *Assembler) reportFailures() {
 	if err != nil {
 		a.logger.Error("Fail to report failures:", err)
 	}
+	return errors.New("there were failures during assembly")
 }
