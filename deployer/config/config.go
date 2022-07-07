@@ -59,6 +59,7 @@ type InfraClusterConfig struct {
 	Subnets            []string               `mapstructure:"subnets"`
 	SecurityGroups     []string               `mapstructure:"securityGroups"`
 	ClusterVersionsKey string                 `mapstructure:"clusterVersionsKey"`
+	Region             string                 `mapstructure:"region"`
 }
 
 type InfraServiceConfig struct {
@@ -118,7 +119,7 @@ func LoadDeployerConfig(ctx context.Context, path string) (*GlobalConfig, error)
 	}
 	globalConf = c
 
-	if globalConf.Mode == "ecs" {
+	if globalConf.Mode == "ecs" || globalConf.Mode == "ecs_declarative" {
 		// config override
 		if len(os.Getenv("ECS_TARGETS")) > 0 {
 			if err := overrideECS(globalConf); err != nil {
