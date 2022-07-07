@@ -111,7 +111,7 @@ func (control *EcsControl) Start(ctx context.Context) string {
 		for {
 			select {
 			case <-t.C:
-				log.Infoln("Intermediate report:\n", control.BuildReport())
+				fmt.Println("Intermediate report:\n", control.BuildReport())
 				break
 			case <-reportDone:
 				return

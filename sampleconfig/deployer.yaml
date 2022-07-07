@@ -14,7 +14,7 @@ ecs:
     - test-logging
   services:
     channel-listener:
-      imageTag: "260"
+      imageTag: "261"
 #  chaincodes:
 #    kyc-cc:
 #      version: "1.5.2"
@@ -62,7 +62,7 @@ infra:
       migrateCmd: "channel-listener migrate" # optional, default value is `migrate`
       migrations: false
       lb: false
-      forever: false
+      forever: true
 
 ecsStates:
   updateTimeout: 600 # seconds

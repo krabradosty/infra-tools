@@ -354,7 +354,7 @@ func (s *ValidateServiceState) SetContext(c *ServiceStateContext) {
 func (s *ValidateServiceState) UpdateState(ctx context.Context) DeployState {
 	gConf := config.GetConfig()
 	fullName := gConf.Infra.Clusters[s.context.Cluster].ServicesPrefix + s.context.ServiceName
-	log.Infof("Validating service %s state. First wait for %v", fullName, s.WaitDelay)
+	log.Debugf("Validating service %s state. First wait for %v", fullName, s.WaitDelay)
 	time.Sleep(time.Duration(s.WaitDelay) * time.Second)
 
 	rCtx, cancel := context.WithTimeout(ctx, time.Duration(gConf.HTTPRequestTimeout)*time.Second)
@@ -397,7 +397,7 @@ func (s *ValidateServiceState) UpdateState(ctx context.Context) DeployState {
 		}
 
 		if strings.Contains(*event.Message, "has reached a steady state") {
-			log.Infof("Received \"reached a steady state\" event for %s service", fullName)
+			log.Debugf("Received \"reached a steady state\" event for %s service", fullName)
 			break
 		}
 	}
