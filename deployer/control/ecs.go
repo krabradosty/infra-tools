@@ -34,7 +34,7 @@ func NewEcsControl(ctx context.Context, declarative bool) (*EcsControl, error) {
 		var chaincodes map[string]*config.ChainConfig
 		var err error
 		if declarative {
-			services, chaincodes, err = buildDeployInfoFromDeclarativeConf(ctx, clusterName, region)
+			services, chaincodes, err = makeDeployDeclarativeConfig(ctx, clusterName, region)
 			if err != nil {
 				return nil, err
 			}
@@ -52,7 +52,7 @@ func NewEcsControl(ctx context.Context, declarative bool) (*EcsControl, error) {
 	return cc, nil
 }
 
-func buildDeployInfoFromDeclarativeConf(ctx context.Context, clusterName string, region string) (map[string]*config.ServiceConfig, map[string]*config.ChainConfig, error) {
+func makeDeployDeclarativeConfig(ctx context.Context, clusterName string, region string) (map[string]*config.ServiceConfig, map[string]*config.ChainConfig, error) {
 	gConf := config.GetConfig()
 	clusterData := gConf.Infra.Clusters[clusterName]
 
