@@ -1,11 +1,17 @@
 package assembler
 
 import (
+	"bufio"
 	"errors"
 	"fmt"
 	"gopkg.in/yaml.v3"
 	"os"
 	"path/filepath"
+	"strings"
+)
+
+const (
+	IncludeStatement = "#!include "
 )
 
 type RepoLayout struct {
@@ -41,15 +47,19 @@ func NewRepoController(repoPath string) *RepoController {
 }
 
 // GetParameters method merges all parameter files into one map with later files taking priority
-func (r *RepoController) GetParameters(paths []string, raw map[string]interface{}) (ConfigParameters, error) {
+func (r *RepoController) GetParameters(path string, raw map[string]interface{}) (ConfigParameters, error) {
 	result := make(map[string]interface{})
 
-	for _, path := range paths {
-		base, err := os.Getwd()
-		if err != nil {
-			return nil, err
-		}
-		params, err := readYaml(filepath.Join(base, r.path, r.layout.Params, path))
+	base, err := os.Getwd()
+	if err != nil {
+		return nil, err
+	}
+	paths, err := getIncludedPaths(filepath.Join(base, r.path, r.layout.Params), path)
+	if err != nil {
+		return nil, err
+	}
+	for _, resolvedPath := range paths {
+		params, err := readYaml(resolvedPath)
 		if err != nil {
 			return nil, err
 		}
@@ -168,6 +178,32 @@ func readYaml(path string) (map[string]interface{}, error) {
 		return nil, err
 	}
 	return m, nil
+}
+
+func getIncludedPaths(base, path string) ([]string, error) {
+	// there will be at least 1 line in paths and that's the original file path
+	paths := make([]string, 0, 1)
+
+	ext := filepath.Ext(path)
+	if ext != ".yaml" && ext != ".yml" {
+		return nil, errors.New("Unsupported type of parameters file: " + path)
+	}
+	f, err := os.Open(filepath.Join(base, path))
+	if err != nil {
+		return nil, err
+	}
+	scanner := bufio.NewScanner(f)
+	for scanner.Scan() {
+		line := scanner.Text()
+		if strings.HasPrefix(line, IncludeStatement) {
+			includedPath := strings.TrimPrefix(line, IncludeStatement)
+			paths = append(paths, filepath.Join(base, includedPath))
+		} else if line != "" {
+			// make sure includes can only be used in the beginning
+			break
+		}
+	}
+	return append(paths, filepath.Join(base, path)), nil
 }
 
 // updateMap function recursively updates map a with values from map b

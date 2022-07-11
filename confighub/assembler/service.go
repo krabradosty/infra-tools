@@ -15,7 +15,7 @@ import (
 type ServiceAssembler struct {
 	cluster      string
 	service      string
-	paramsPaths  []string
+	paramsPath   string
 	rawParams    map[string]interface{}
 	templatePath string
 	outputDir    string
@@ -33,7 +33,7 @@ var templateFunctions = template.FuncMap{
 func (s *ServiceAssembler) Start(_ context.Context, wg *sync.WaitGroup, fail chan FailedService) {
 	s.logger.Info("Service assembly has been started")
 	defer wg.Done()
-	params, err := s.repo.GetParameters(s.paramsPaths, s.rawParams)
+	params, err := s.repo.GetParameters(s.paramsPath, s.rawParams)
 	if err != nil {
 		s.logger.Error("Fail to get parameters:", err)
 		fail <- FailedService{cluster: s.cluster, name: s.service}

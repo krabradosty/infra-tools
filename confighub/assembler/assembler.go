@@ -49,7 +49,7 @@ func InitAssembler(repoPath, outputType string, tasks map[string]*config.Cluster
 			servicesTasks[key] = &ServiceAssembler{
 				cluster:      cluster,
 				service:      service,
-				paramsPaths:  clusterConf.ParamsPaths,
+				paramsPath:   clusterConf.ParamsPath,
 				rawParams:    serviceConf.Params,
 				templatePath: templatePath,
 				outputSuffix: outputSuffix,
