@@ -10,7 +10,17 @@ import (
 )
 
 func init() {
-	log.SetLevel(log.DebugLevel)
+	l := os.Getenv("LOG_LEVEL")
+	var level log.Level
+	switch l {
+	case "DEBUG":
+		level = log.DebugLevel
+	case "ERROR":
+		level = log.ErrorLevel
+	default:
+		level = log.InfoLevel
+	}
+	log.SetLevel(level)
 	log.SetFormatter(&log.TextFormatter{
 		FullTimestamp: true,
 	})
@@ -20,16 +30,17 @@ func main() {
 	ctx := context.Background()
 	conf, err := config.LoadDeployerConfig(ctx, "./sampleconfig/deployer.yaml")
 	if err != nil {
-		log.Info("Fail to load config: ", err)
+		log.Error("Fail to load config: ", err)
 		os.Exit(1)
 	}
 	log.Debug("Config: ", conf)
 	// init the controller
 	ctrl, err := control.GetRunController(ctx, conf.Mode)
 	if err != nil {
-		log.Fatal("fatal error to start deploy: ", err)
+		log.Error("fatal error to init the deployer: ", err)
+		os.Exit(1)
 	}
-	log.Info("controller initialized")
+	log.Info("Deployer started")
 	report := ctrl.Start(ctx)
 
 	log.Infof("Deploy completed. Printing report ...")

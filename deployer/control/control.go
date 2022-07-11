@@ -19,7 +19,15 @@ func GetRunController(ctx context.Context, mode string) (ctrl Controller, err er
 			return nil, err
 		}
 	case "ecs":
-		ctrl = NewClusterControl()
+		ctrl, err = NewEcsControl(ctx, false)
+		if err != nil {
+			return nil, err
+		}
+	case "ecs_declarative":
+		ctrl, err = NewEcsControl(ctx, true)
+		if err != nil {
+			return nil, err
+		}
 	default:
 		return nil, errors.New("Unsupported controller mode: " + mode)
 	}

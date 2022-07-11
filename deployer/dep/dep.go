@@ -17,6 +17,7 @@ import (
 // It allows to perform microservices' and chaincodes' deployments for one ECS clusters
 type ClusterDeploy struct {
 	Name           string
+	Region         string
 	ServiceDeploys map[string]*DeployContext
 	ChainDeploys   map[string]*DeployContext
 	Status         ClusterDeployStatus
@@ -55,9 +56,10 @@ const (
 	DeployStatusFailure    DeployStatus = "Failure"
 )
 
-func NewClusterDeploy(ctx context.Context, name string, services map[string]*config.ServiceConfig, chaincodes map[string]*config.ChainConfig) (*ClusterDeploy, error) {
-	clDepl := &ClusterDeploy{
+func NewClusterDeploy(ctx context.Context, name, region string, services map[string]*config.ServiceConfig, chaincodes map[string]*config.ChainConfig) (*ClusterDeploy, error) {
+	clDep := &ClusterDeploy{
 		Name:           name,
+		Region:         region,
 		ServiceDeploys: make(map[string]*DeployContext),
 		ChainDeploys:   make(map[string]*DeployContext),
 		Status:         ClusterDeployStatusPending,
@@ -70,26 +72,27 @@ func NewClusterDeploy(ctx context.Context, name string, services map[string]*con
 	if err != nil {
 		return nil, err
 	}
-	clDepl.awsConf = &awsConf
+
+	clDep.awsConf = &awsConf
 
 	ecsClient := awsECS.NewFromConfig(awsConf, func(options *awsECS.Options) {
-		options.Region = conf.Region
+		options.Region = region
 		// Note: standard retry is configured by default
 	})
 
 	codeBuildClient := awsCodeBuild.NewFromConfig(awsConf, func(options *awsCodeBuild.Options) {
-		options.Region = conf.Region
+		options.Region = region
 		// Note: standard retry is configured by default
 	})
 
 	for srvName, srvConf := range services {
-		clDepl.ServiceDeploys[srvName] = NewECSContext(srvName, srvConf, name, ecsClient)
+		clDep.ServiceDeploys[srvName] = NewECSContext(srvName, srvConf, name, ecsClient)
 	}
 	for chainName, ccConf := range chaincodes {
-		clDepl.ChainDeploys[chainName] = NewChainContext(chainName, ccConf, name, codeBuildClient)
+		clDep.ChainDeploys[chainName] = NewChainContext(chainName, ccConf, name, codeBuildClient)
 	}
 
-	return clDepl, nil
+	return clDep, nil
 }
 
 func (c *ClusterDeploy) Deploy(ctx context.Context) {
@@ -130,27 +133,14 @@ func (c *ClusterDeploy) Deploy(ctx context.Context) {
 
 func (c *ClusterDeploy) updateDeploymentVersionsConfig(ctx context.Context) error {
 	globalConfig := config.GetConfig()
+	region := globalConfig.Region
 	versionsKey := globalConfig.Infra.Clusters[c.Name].ClusterVersionsKey
 	// if ClusterVersionsKey parameter is omitted than do nothing
 	if len(versionsKey) == 0 {
 		return nil
 	}
 
-	ssmClient := awsSSM.NewFromConfig(*c.awsConf, func(options *awsSSM.Options) {
-		options.Region = globalConfig.Region
-		// Note: standard retry is configured by default
-	})
-	rCtx, cancel := context.WithTimeout(ctx, time.Duration(globalConfig.HTTPRequestTimeout)*time.Second)
-	defer cancel()
-
-	out, err := ssmClient.GetParameter(rCtx, &awsSSM.GetParameterInput{
-		Name: &versionsKey,
-	})
-	if err != nil {
-		return err
-	}
-	versions := make(map[string]string)
-	err = json.Unmarshal([]byte(*out.Parameter.Value), &versions)
+	versions, err := GetClusterMsVersion(ctx, versionsKey, region, globalConfig.HTTPRequestTimeout)
 	if err != nil {
 		return err
 	}
@@ -165,31 +155,11 @@ func (c *ClusterDeploy) updateDeploymentVersionsConfig(ctx context.Context) erro
 	for _, dep := range c.ChainDeploys {
 		if dep.GetStatus() == DeployStatusSuccess {
 			newVersion := globalConfig.Ecs.Chaincodes[dep.GetConfigKey()].Version
-			if globalConfig.Ecs.Chaincodes[dep.GetConfigKey()].DeployTag != "" {
-				newVersion = globalConfig.Ecs.Chaincodes[dep.GetConfigKey()].DeployTag
-			}
 			versions[dep.GetName()] = newVersion
 		}
 	}
 
-	b, err := json.MarshalIndent(versions, "", "\t")
-	if err != nil {
-		return err
-	}
-	updatedVersions := string(b)
-
-	rCtx, cancel = context.WithTimeout(ctx, time.Duration(globalConfig.HTTPRequestTimeout)*time.Second)
-	defer cancel()
-	_, err = ssmClient.PutParameter(rCtx, &awsSSM.PutParameterInput{
-		Name:      &versionsKey,
-		Value:     &updatedVersions,
-		Overwrite: true,
-	})
-	if err != nil {
-		return err
-	}
-
-	return nil
+	return storeClusterMsVersion(ctx, versions, versionsKey, region, globalConfig.HTTPRequestTimeout)
 }
 
 func (dc *DeployContext) GetName() string {
@@ -244,4 +214,62 @@ UpdateStateLoop:
 		}
 	}
 	close(done)
+}
+
+func GetClusterMsVersion(ctx context.Context, versionsKey, region string, httpTimeout int) (map[string]string, error) {
+	ssmClient, err := initAwsSsmClient(ctx, region)
+	if err != nil {
+		return nil, err
+	}
+	rCtx, cancel := context.WithTimeout(ctx, time.Duration(httpTimeout)*time.Second)
+	defer cancel()
+
+	out, err := ssmClient.GetParameter(rCtx, &awsSSM.GetParameterInput{
+		Name: &versionsKey,
+	})
+	if err != nil {
+		return nil, err
+	}
+	versions := make(map[string]string)
+	err = json.Unmarshal([]byte(*out.Parameter.Value), &versions)
+	if err != nil {
+		return nil, err
+	}
+	return versions, nil
+}
+
+func storeClusterMsVersion(ctx context.Context, versions map[string]string, versionsKey, region string, httpTimeout int) error {
+	b, err := json.MarshalIndent(versions, "", "\t")
+	if err != nil {
+		return err
+	}
+	updatedVersions := string(b)
+
+	ssmClient, err := initAwsSsmClient(ctx, region)
+	if err != nil {
+		return err
+	}
+	rCtx, cancel := context.WithTimeout(ctx, time.Duration(httpTimeout)*time.Second)
+	defer cancel()
+	_, err = ssmClient.PutParameter(rCtx, &awsSSM.PutParameterInput{
+		Name:      &versionsKey,
+		Value:     &updatedVersions,
+		Overwrite: true,
+	})
+	if err != nil {
+		return err
+	}
+
+	return nil
+}
+
+func initAwsSsmClient(ctx context.Context, region string) (*awsSSM.Client, error) {
+	awsConf, err := awsConfig.LoadDefaultConfig(ctx)
+	if err != nil {
+		return nil, err
+	}
+	return awsSSM.NewFromConfig(awsConf, func(options *awsSSM.Options) {
+		options.Region = region
+		// Note: standard retry is configured by default
+	}), nil
 }
