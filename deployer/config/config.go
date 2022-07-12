@@ -109,11 +109,11 @@ func GetConfig() *GlobalConfig {
 	return globalConf
 }
 
-func LoadDeployerConfig(ctx context.Context, path string) (*GlobalConfig, error) {
+func LoadDeployerConfig(ctx context.Context, defaultPath string) (*GlobalConfig, error) {
 	if globalConf != nil {
 		return globalConf, nil
 	}
-	c, err := loadConfig(ctx, path)
+	c, err := loadConfig(ctx, defaultPath)
 	if err != nil {
 		return nil, err
 	}
@@ -200,8 +200,8 @@ func validateECSMode(config *GlobalConfig) error {
 	return nil
 }
 
-func loadConfig(ctx context.Context, path string) (*GlobalConfig, error) {
-	v, err := config.LoadConfig(ctx, path)
+func loadConfig(ctx context.Context, defaultPath string) (*GlobalConfig, error) {
+	v, err := config.LoadConfig(ctx, defaultPath)
 	if err != nil {
 		return nil, err
 	}
