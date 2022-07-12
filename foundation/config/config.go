@@ -17,21 +17,21 @@ import (
 	"time"
 )
 
-func LoadConfig(ctx context.Context, path string) (*viper.Viper, error) {
+func LoadConfig(ctx context.Context, defaultPath string) (*viper.Viper, error) {
 	var err error
 	s3Key := os.Getenv("CONFIG_S3_PATH")
 	appConfKey := os.Getenv("CONFIG_APPCONF_KEY")
-	if len(s3Key) > 0 && len(appConfKey) > 0 {
-		return nil, errors.New("external config collision: CONFIG_S3_PATH and CONFIG_APPCONF_KEY can't be defined at the same time")
-	}
+	fsPath := os.Getenv("CONFIG_FS_PATH")
 
 	var v *viper.Viper
-	if len(s3Key) > 0 {
+	if len(fsPath) > 0 {
+		v, err = loadFS(fsPath)
+	} else if len(s3Key) > 0 {
 		v, err = loadS3(ctx, s3Key)
 	} else if len(appConfKey) > 0 {
 		v, err = loadAppConf(ctx, appConfKey)
 	} else {
-		v, err = loadFS(path)
+		v, err = loadFS(defaultPath)
 	}
 
 	if err != nil {
