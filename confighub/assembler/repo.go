@@ -7,11 +7,13 @@ import (
 	"gopkg.in/yaml.v3"
 	"os"
 	"path/filepath"
+	"regexp"
 	"strings"
 )
 
 const (
-	IncludeStatement = "#!include "
+	ImportStatement = "#!import "
+	ParameterRegexp = `\{\{(?:\.([^}]+))\}\}`
 )
 
 type RepoLayout struct {
@@ -69,6 +71,11 @@ func (r *RepoController) GetParameters(path string, raw map[string]interface{}) 
 	// as a last step update the map with raw params as they are specified
 	// on service level and should always take the highest priority
 	updateMap(&result, raw)
+
+	err = interpolateParameters(&result, &result, nil)
+	if err != nil {
+		return nil, err
+	}
 
 	return result, nil
 }
@@ -195,8 +202,8 @@ func getIncludedPaths(base, path string) ([]string, error) {
 	scanner := bufio.NewScanner(f)
 	for scanner.Scan() {
 		line := scanner.Text()
-		if strings.HasPrefix(line, IncludeStatement) {
-			includedPath := strings.TrimPrefix(line, IncludeStatement)
+		if strings.HasPrefix(line, ImportStatement) {
+			includedPath := strings.TrimPrefix(line, ImportStatement)
 			paths = append(paths, filepath.Join(base, includedPath))
 		} else if line != "" {
 			// make sure includes can only be used in the beginning
@@ -228,4 +235,91 @@ func updateMap(a *map[string]interface{}, b map[string]interface{}) {
 		// b[k] takes priority
 		(*a)[k] = v
 	}
+}
+
+func getMapStringValue(m *map[string]interface{}, path []string) (string, error) {
+	if v, ok := (*m)[path[0]]; ok {
+		if len(path) == 1 {
+			if vs, ok := v.(string); ok {
+				return vs, nil
+			}
+		} else {
+			if vm, ok := v.(map[string]interface{}); ok {
+				return getMapStringValue(&vm, path[1:])
+			}
+		}
+	}
+	return "", fmt.Errorf("get:failed to find string value in map at given path \"%s\"", path)
+}
+
+func replaceMapStringValue(m *map[string]interface{}, path []string, value string) error {
+	if v, ok := (*m)[path[0]]; ok {
+		if len(path) == 1 {
+			if _, ok := v.(string); ok {
+				(*m)[path[0]] = value
+				return nil
+			}
+		} else {
+			if vm, ok := v.(map[string]interface{}); ok {
+				return replaceMapStringValue(&vm, path[1:], value)
+			}
+		}
+	}
+	return fmt.Errorf("replace:failed to find string value in map at given path \"%s\"", path)
+}
+
+func interpolateParameters(mo, m *map[string]interface{}, currentPath []string) error {
+	for k, v := range *m {
+		if vmap, ok := v.(map[string]interface{}); ok {
+			err := interpolateParameters(mo, &vmap, append(currentPath, k))
+			if err != nil {
+				return err
+			}
+		} else if _, ok := v.(string); ok {
+			err := interpolateParameter(mo, append(currentPath, k), nil)
+			if err != nil {
+				return err
+			}
+		}
+	}
+	return nil
+}
+
+func interpolateParameter(m *map[string]interface{}, p, takenPath []string) error {
+	dsp := strings.Join(p, ".")
+	if containsString(takenPath, dsp) {
+		return errors.New("circular references detected during parameter interpolation")
+	}
+	re := regexp.MustCompile(ParameterRegexp)
+	pv, err := getMapStringValue(m, p)
+	if err != nil {
+		return err
+	}
+	matches := re.FindAllStringSubmatch(pv, -1)
+	if len(matches) == 0 {
+		return nil
+	}
+	for _, match := range matches {
+		matchPath := strings.Split(match[1], ".")
+		err := interpolateParameter(m, matchPath, append(takenPath, dsp))
+		if err != nil {
+			return err
+		}
+		rv, err := getMapStringValue(m, matchPath)
+		if err != nil {
+			return err
+		}
+		pv = strings.ReplaceAll(pv, match[0], rv)
+	}
+	return replaceMapStringValue(m, p, pv)
+}
+
+// containsString function tests if slice of strings contains an element
+func containsString(s []string, e string) bool {
+	for _, i := range s {
+		if e == i {
+			return true
+		}
+	}
+	return false
 }
