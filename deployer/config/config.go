@@ -109,11 +109,10 @@ func GetConfig() *GlobalConfig {
 	return globalConf
 }
 
-func LoadDeployerConfig(ctx context.Context) (*GlobalConfig, error) {
+func LoadDeployerConfig(ctx context.Context, defaultPath string) (*GlobalConfig, error) {
 	if globalConf != nil {
 		return globalConf, nil
 	}
-	defaultPath := "./sampleconfig/deployer.yaml"
 	c, err := loadConfig(ctx, defaultPath)
 	if err != nil {
 		return nil, err

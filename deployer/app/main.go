@@ -28,8 +28,8 @@ func init() {
 
 func main() {
 	ctx := context.Background()
-
-	conf, err := config.LoadDeployerConfig(ctx)
+	defaultPath := "./sampleconfig/deployer.yaml"
+	conf, err := config.LoadDeployerConfig(ctx, defaultPath)
 	if err != nil {
 		log.Error("Fail to load config: ", err)
 		os.Exit(1)
