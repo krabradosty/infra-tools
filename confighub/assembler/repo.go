@@ -65,14 +65,14 @@ func (r *RepoController) GetParameters(path string, raw map[string]interface{}) 
 		if err != nil {
 			return nil, err
 		}
-		updateMap(&result, params)
+		updateMap(result, params)
 	}
 
 	// as a last step update the map with raw params as they are specified
 	// on service level and should always take the highest priority
-	updateMap(&result, raw)
+	updateMap(result, raw)
 
-	err = interpolateParameters(&result, &result, nil)
+	err = interpolateParameters(result, result, nil)
 	if err != nil {
 		return nil, err
 	}
@@ -214,16 +214,15 @@ func getIncludedPaths(base, path string) ([]string, error) {
 }
 
 // updateMap function recursively updates map a with values from map b
-// a is pointer to a map because it's updated in-place, while b is an actual map
-func updateMap(a *map[string]interface{}, b map[string]interface{}) {
+func updateMap(a, b map[string]interface{}) {
 	for k, v := range b {
 		// if that key exists in the original map, check if it's a map we can merge
-		if av, ok := (*a)[k]; ok {
+		if av, ok := a[k]; ok {
 			aInner, aok := av.(map[string]interface{})
 			bInner, bok := v.(map[string]interface{})
 			if aok && bok {
 				// if a[k] exists and both a[k] and b[k] are maps, merge them
-				updateMap(&aInner, bInner)
+				updateMap(aInner, bInner)
 				// this continue skips the statement after conditions
 				continue
 			}
@@ -233,45 +232,45 @@ func updateMap(a *map[string]interface{}, b map[string]interface{}) {
 		// if a[k] exists and is not a map, or
 		// if a[k] does not exist, then
 		// b[k] takes priority
-		(*a)[k] = v
+		a[k] = v
 	}
 }
 
-func getMapStringValue(m *map[string]interface{}, path []string) (string, error) {
-	if v, ok := (*m)[path[0]]; ok {
+func getMapStringValue(m map[string]interface{}, path []string) (string, error) {
+	if v, ok := m[path[0]]; ok {
 		if len(path) == 1 {
 			if vs, ok := v.(string); ok {
 				return vs, nil
 			}
 		} else {
 			if vm, ok := v.(map[string]interface{}); ok {
-				return getMapStringValue(&vm, path[1:])
+				return getMapStringValue(vm, path[1:])
 			}
 		}
 	}
 	return "", fmt.Errorf("get:failed to find string value in map at given path \"%s\"", path)
 }
 
-func replaceMapStringValue(m *map[string]interface{}, path []string, value string) error {
-	if v, ok := (*m)[path[0]]; ok {
+func replaceMapStringValue(m map[string]interface{}, path []string, value string) error {
+	if v, ok := m[path[0]]; ok {
 		if len(path) == 1 {
 			if _, ok := v.(string); ok {
-				(*m)[path[0]] = value
+				m[path[0]] = value
 				return nil
 			}
 		} else {
 			if vm, ok := v.(map[string]interface{}); ok {
-				return replaceMapStringValue(&vm, path[1:], value)
+				return replaceMapStringValue(vm, path[1:], value)
 			}
 		}
 	}
 	return fmt.Errorf("replace:failed to find string value in map at given path \"%s\"", path)
 }
 
-func interpolateParameters(mo, m *map[string]interface{}, currentPath []string) error {
-	for k, v := range *m {
+func interpolateParameters(mo, m map[string]interface{}, currentPath []string) error {
+	for k, v := range m {
 		if vmap, ok := v.(map[string]interface{}); ok {
-			err := interpolateParameters(mo, &vmap, append(currentPath, k))
+			err := interpolateParameters(mo, vmap, append(currentPath, k))
 			if err != nil {
 				return err
 			}
@@ -285,7 +284,7 @@ func interpolateParameters(mo, m *map[string]interface{}, currentPath []string) 
 	return nil
 }
 
-func interpolateParameter(m *map[string]interface{}, p, takenPath []string) error {
+func interpolateParameter(m map[string]interface{}, p, takenPath []string) error {
 	dsp := strings.Join(p, ".")
 	if containsString(takenPath, dsp) {
 		return errors.New("circular references detected during parameter interpolation")
