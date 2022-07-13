@@ -210,6 +210,10 @@ func getIncludedPaths(base, path string) ([]string, error) {
 			break
 		}
 	}
+	err = f.Close()
+	if err != nil {
+		return nil, err
+	}
 	return append(paths, filepath.Join(base, path)), nil
 }
 
