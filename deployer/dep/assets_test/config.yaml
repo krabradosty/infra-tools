@@ -38,3 +38,6 @@ ecsStates:
     initialDelay: 1 # seconds
     minDelay: 1
     initialDelayLB: 180
+    migrations:
+      retries: 3
+      delay: 60

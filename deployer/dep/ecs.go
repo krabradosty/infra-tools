@@ -58,7 +58,13 @@ func NewECSContext(serviceKey string, serviceConf *config.ServiceConfig, cluster
 	}
 
 	if gConf.Infra.Services[serviceKey].Migrations {
-		state = &RunDBMigrationsState{Next: &WaitTaskCompletedState{Next: state, WaitDelay: gConf.ECSStates.Validation.InitialDelay}}
+		state = &RunDBMigrationsState{
+			Next: &WaitTaskCompletedState{
+				Next: state, WaitDelay: gConf.ECSStates.Validation.InitialDelay,
+			},
+			WaitDelay:  gConf.ECSStates.Validation.Migration.RetryDelay,
+			MaxRetries: gConf.ECSStates.Validation.Migration.RetryCount,
+		}
 	}
 	state = &RegisterTaskDefinitionState{Next: state}
 
@@ -155,8 +161,11 @@ func (s *RegisterTaskDefinitionState) UpdateState(ctx context.Context) DeploySta
 }
 
 type RunDBMigrationsState struct {
-	context *ServiceStateContext
-	Next    ServiceState
+	WaitDelay  int
+	Retries    int
+	MaxRetries int
+	context    *ServiceStateContext
+	Next       ServiceState
 }
 
 func (s *RunDBMigrationsState) SetContext(c *ServiceStateContext) {
@@ -212,11 +221,17 @@ func (s *RunDBMigrationsState) UpdateState(ctx context.Context) DeployState {
 		}
 	}
 	if len(output.Tasks) == 0 {
-		log.Errorf("No data about created db migrations task for service %s", fullName)
-		return &ServiceFailureState{
-			ReasonErr: errors.New("ecs_task_no_data"),
-			context:   s.context,
+		if s.Retries == s.MaxRetries {
+			log.Errorf("No data about created db migrations task for service %s", fullName)
+			return &ServiceFailureState{
+				ReasonErr: errors.New("ecs_task_no_data"),
+				context:   s.context,
+			}
 		}
+		log.Debugf("DB migration task not run for service %s. Sleep for %v before retrying. Retries remaining: %v", fullName, s.WaitDelay, s.MaxRetries-s.Retries)
+		time.Sleep(time.Duration(s.WaitDelay) * time.Second)
+		s.Retries++
+		return s
 	}
 	log.Debugf("DB migration were run for service: %s. Task arn: %s", fullName, *output.Tasks[0].TaskArn)
 	s.context.Details.TaskArn = *output.Tasks[0].TaskArn

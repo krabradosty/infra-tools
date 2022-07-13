@@ -70,6 +70,9 @@ ecsStates:
     initialDelay: 90
     minDelay: 10
     initialDelayLB: 180
+    migrations:
+      retries: 3
+      delay: 60
 
 chainStates:
   updateTimeout: 700 # seconds

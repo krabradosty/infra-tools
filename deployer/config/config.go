@@ -83,9 +83,15 @@ type StatesConfig struct {
 }
 
 type StatesValidationConfig struct {
-	InitialDelay   int `mapstructure:"initialDelay"`
-	InitialDelayLb int `mapstructure:"initialDelayLb"`
-	MinDelay       int `mapstructure:"minDelay"`
+	InitialDelay   int                        `mapstructure:"initialDelay"`
+	InitialDelayLb int                        `mapstructure:"initialDelayLb"`
+	MinDelay       int                        `mapstructure:"minDelay"`
+	Migration      *MigrationValidationConfig `mapstructure:"migrations"`
+}
+
+type MigrationValidationConfig struct {
+	RetryCount int `mapstructure:"retries"`
+	RetryDelay int `mapstructure:"delay"`
 }
 
 type TelegramConfig struct {
