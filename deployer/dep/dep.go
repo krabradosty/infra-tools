@@ -134,6 +134,9 @@ func (c *ClusterDeploy) Deploy(ctx context.Context) {
 func (c *ClusterDeploy) updateDeploymentVersionsConfig(ctx context.Context) error {
 	globalConfig := config.GetConfig()
 	region := globalConfig.Region
+	if globalConfig.Infra.Clusters[c.Name].Region != "" {
+		region = globalConfig.Infra.Clusters[c.Name].Region
+	}
 	versionsKey := globalConfig.Infra.Clusters[c.Name].ClusterVersionsKey
 	// if ClusterVersionsKey parameter is omitted than do nothing
 	if len(versionsKey) == 0 {
