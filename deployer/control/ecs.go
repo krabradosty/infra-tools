@@ -9,7 +9,6 @@ import (
 	"infra-tools/deployer/dep"
 	"infra-tools/foundation/slack"
 	"infra-tools/foundation/telegram"
-	"strings"
 	"sync"
 	"time"
 )
@@ -126,7 +125,7 @@ func (control *EcsControl) Start(ctx context.Context) string {
 }
 
 func (control *EcsControl) BuildReport() string {
-	var report string
+	report := "Deployment report:"
 	for cName, cluster := range control.Clusters {
 		report += "\n\t\tCluster: " + cName + ": " + string(cluster.Status) + "\n"
 		for _, service := range cluster.ServiceDeploys {
@@ -139,55 +138,8 @@ func (control *EcsControl) BuildReport() string {
 	return report
 }
 
-func (control *EcsControl) internalBuildMessageReport() string {
-	cnf := config.GetConfig()
-
-	report := "Deployment report:\n" +
-		"Clusters: " + strings.Join(cnf.Ecs.Targets, ", ") + "\n"
-
-	if len(cnf.Ecs.Services) > 0 {
-		serviceNames := make([]string, 0, len(cnf.Ecs.Services))
-		for serviceName, service := range cnf.Ecs.Services {
-			serviceNames = append(serviceNames, fmt.Sprintf("%s:%s", serviceName, service.ImageTag))
-		}
-		report += "Services: " + strings.Join(serviceNames, ", ") + "\n"
-	}
-	if len(cnf.Ecs.Chaincodes) > 0 {
-		chainNames := make([]string, 0, len(cnf.Ecs.Chaincodes))
-		for chainName, chain := range cnf.Ecs.Chaincodes {
-			chainNames = append(chainNames, fmt.Sprintf("%s:%s", chainName, chain.Version))
-		}
-		report += "Chains: " + strings.Join(chainNames, ", ") + "\n"
-	}
-	report += "\n"
-
-	for cName, cluster := range control.Clusters {
-		failed := make(map[string][]string)
-		for _, service := range cluster.ServiceDeploys {
-			if service.GetStatus() == dep.DeployStatusFailure {
-				failed["services"] = append(failed["services"], service.GetName())
-			}
-		}
-		for _, chain := range cluster.ChainDeploys {
-			if chain.GetStatus() == dep.DeployStatusFailure {
-				failed["chains"] = append(failed["chains"], chain.GetName())
-			}
-		}
-		if len(failed) > 0 || cluster.Status == dep.ClusterDeployStatusFailure {
-			report += fmt.Sprintf("*CLUSTER FAILED*: %s\n", cName)
-			for k, v := range failed {
-				if len(v) > 0 {
-					report += fmt.Sprintf("\t\t*failed %s*: %s", k, strings.Join(v, ", "))
-				}
-			}
-			report += "\n"
-		}
-	}
-	return report
-}
-
 func (control *EcsControl) MakeReport() {
-	report := control.internalBuildMessageReport()
+	report := control.BuildReport()
 	control.SendSlackReport(report)
 	control.SendTelegramReport(report)
 }
