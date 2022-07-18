@@ -58,7 +58,12 @@ func NewECSContext(serviceKey string, serviceConf *config.ServiceConfig, cluster
 	}
 
 	if gConf.Infra.Services[serviceKey].Migrations {
-		state = &RunDBMigrationsState{Next: &WaitTaskCompletedState{Next: state, WaitDelay: gConf.ECSStates.Validation.InitialDelay}}
+		state = &RunDBMigrationsState{
+			Next: &WaitTaskCompletedState{
+				Next: state, WaitDelay: gConf.ECSStates.Validation.InitialDelay,
+			},
+			WaitDelay: gConf.ECSStates.Validation.InitialDelay,
+		}
 	}
 	state = &RegisterTaskDefinitionState{Next: state}
 
@@ -155,8 +160,9 @@ func (s *RegisterTaskDefinitionState) UpdateState(ctx context.Context) DeploySta
 }
 
 type RunDBMigrationsState struct {
-	context *ServiceStateContext
-	Next    ServiceState
+	WaitDelay int
+	context   *ServiceStateContext
+	Next      ServiceState
 }
 
 func (s *RunDBMigrationsState) SetContext(c *ServiceStateContext) {
@@ -209,6 +215,15 @@ func (s *RunDBMigrationsState) UpdateState(ctx context.Context) DeployState {
 		return &ServiceFailureState{
 			ReasonErr: err,
 			context:   s.context,
+		}
+	}
+	for _, failure := range output.Failures {
+		// if at least one failure was because of lack of resources then retry after a delay
+		if strings.HasPrefix(*failure.Reason, "RESOURCE:") {
+			log.Debugf("Not enough resources to run migrations task for service %s. Sleep for %v before retrying", fullName, s.WaitDelay)
+			time.Sleep(time.Duration(s.WaitDelay) * time.Second)
+			s.WaitDelay = calcDelay(s.WaitDelay, gConf.ECSStates.Validation.MinDelay)
+			return s
 		}
 	}
 	if len(output.Tasks) == 0 {
