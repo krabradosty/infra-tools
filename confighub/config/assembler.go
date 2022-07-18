@@ -24,7 +24,7 @@ type AssemblyParams struct {
 }
 
 type ClusterConfig struct {
-	ParamsPaths  []string `mapstructure:"params"`
+	ParamsPath   string `mapstructure:"params"`
 	Template     string
 	ServicesInfo map[string]*ServiceConfig `mapstructure:"services"`
 }

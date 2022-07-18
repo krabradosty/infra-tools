@@ -43,7 +43,7 @@ func execute(rootCtx context.Context, logger *zap.SugaredLogger) error {
 			return errors.New("fail to find data for required cluster: " + c)
 		}
 		task := &config.ClusterConfig{
-			ParamsPaths:  clusterInfo.ParamsPaths,
+			ParamsPath:   clusterInfo.ParamsPath,
 			Template:     clusterInfo.Template,
 			ServicesInfo: make(map[string]*config.ServiceConfig),
 		}
