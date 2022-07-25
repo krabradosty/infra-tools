@@ -4,8 +4,10 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"github.com/aws/aws-sdk-go-v2/aws/transport/http"
 	awsECS "github.com/aws/aws-sdk-go-v2/service/ecs"
 	awsECSTypes "github.com/aws/aws-sdk-go-v2/service/ecs/types"
+	"github.com/aws/smithy-go"
 	log "github.com/sirupsen/logrus"
 	"infra-tools/deployer/config"
 	"strconv"
@@ -106,10 +108,14 @@ func (s *RegisterTaskDefinitionState) UpdateState(ctx context.Context) DeploySta
 	if err != nil {
 		// pretty sure that's the best we can do with detecting that the task definition was missing
 		// there aren't many errors when describing task definition either way
-		if _, ok := err.(*awsECSTypes.ClientException); globalConf.Ecs.SkipMissingServices && ok {
-			log.Debugf("Task definition for service %s does not exist, skipping", fullName)
-			return &ServiceSkippedState{
-				context: s.context,
+		if smithyErr, ok := err.(*smithy.OperationError); globalConf.Ecs.SkipMissingServices && ok {
+			if httpErr, ok := smithyErr.Err.(*http.ResponseError); ok {
+				if _, ok = httpErr.Err.(*awsECSTypes.ClientException); ok {
+					log.Debugf("Task definition for service %s does not exist, skipping", fullName)
+					return &ServiceSkippedState{
+						context: s.context,
+					}
+				}
 			}
 		}
 		log.Errorf("Errors occurred during describing task definition for service %s. Error: %s", fullName, err)
