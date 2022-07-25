@@ -52,9 +52,7 @@ func TestExecutionSkipMissing(t *testing.T) {
 		panic(err)
 	}
 	t.Log("Initializing")
-	awsEcsClient := NewMockBuilder().SetDescribeTaskDefinition(MockBuilderSetOptionSkip).
-		SetDescribeTasks(MockBuilderSetOptionSuccess).SetRegisterTaskDefinition(MockBuilderSetOptionSuccess).
-		SetRunTask(MockBuilderSetOptionSuccess).SetUpdateService(MockBuilderSetOptionSuccess).GetMock()
+	awsEcsClient := NewMockBuilder().SetDescribeTaskDefinition(MockBuilderSetOptionSkip).GetMock()
 	sc := &ServiceStateContext{ECSClient: awsEcsClient, ServiceKey: "fake-service-1", ServiceName: "fakeService",
 		Cluster: "fake-cluster-1", ServiceConf: &config.ServiceConfig{ImageTag: "tag1"}}
 	s := &RegisterTaskDefinitionState{
