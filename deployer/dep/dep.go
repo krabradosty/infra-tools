@@ -53,6 +53,7 @@ const (
 	DeployStatusPending    DeployStatus = "Pending"
 	DeployStatusInProgress DeployStatus = "InProgress"
 	DeployStatusSuccess    DeployStatus = "Done"
+	DeployStatusSkipped    DeployStatus = "Skipped"
 	DeployStatusFailure    DeployStatus = "Failure"
 )
 
@@ -203,6 +204,10 @@ UpdateStateLoop:
 		case *ChainSuccessState:
 			log.Debugf("Chaincode in success state. Terminating.")
 			sc.Status = DeployStatusSuccess
+			break UpdateStateLoop
+		case *ServiceSkippedState:
+			log.Debugf("Service in skipped state. Terminating.")
+			sc.Status = DeployStatusSkipped
 			break UpdateStateLoop
 		case *ServiceFailureState:
 			log.Debugf("Service in failure state. Terminating.")

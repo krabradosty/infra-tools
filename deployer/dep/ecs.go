@@ -104,6 +104,14 @@ func (s *RegisterTaskDefinitionState) UpdateState(ctx context.Context) DeploySta
 		Include:        []awsECSTypes.TaskDefinitionField{awsECSTypes.TaskDefinitionFieldTags},
 	})
 	if err != nil {
+		// pretty sure that's the best we can do with detecting that the task definition was missing
+		// there aren't many errors when describing task definition either way
+		if _, ok := err.(*awsECSTypes.ClientException); globalConf.Ecs.SkipMissingServices && ok {
+			log.Debugf("Task definition for service %s does not exist, skipping", fullName)
+			return &ServiceSkippedState{
+				context: s.context,
+			}
+		}
 		log.Errorf("Errors occurred during describing task definition for service %s. Error: %s", fullName, err)
 		return &ServiceFailureState{
 			ReasonErr: err,
@@ -446,6 +454,19 @@ func (s *ServiceSuccessState) SetContext(c *ServiceStateContext) {
 
 func (s *ServiceSuccessState) UpdateState(context.Context) DeployState {
 	log.Debugf("Invoked UpdateState for ServiceSuccessState. Nothing to do")
+	return nil
+}
+
+type ServiceSkippedState struct {
+	context *ServiceStateContext
+}
+
+func (s *ServiceSkippedState) SetContext(c *ServiceStateContext) {
+	s.context = c
+}
+
+func (s *ServiceSkippedState) UpdateState(context.Context) DeployState {
+	log.Debugf("Invoked UpdateState for ServiceSkippedState. Nothing to do")
 	return nil
 }
 
