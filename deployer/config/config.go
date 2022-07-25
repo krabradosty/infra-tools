@@ -26,9 +26,10 @@ type GlobalConfig struct {
 }
 
 type EcsConfig struct {
-	Services   map[string]*ServiceConfig `mapstructure:"services"`
-	Chaincodes map[string]*ChainConfig   `mapstructure:"chaincodes"`
-	Targets    []string                  ``
+	SkipMissingServices bool                      `mapstructure:"skipMissingServices"`
+	Services            map[string]*ServiceConfig `mapstructure:"services"`
+	Chaincodes          map[string]*ChainConfig   `mapstructure:"chaincodes"`
+	Targets             []string                  `mapstructure:"targets"`
 }
 
 type ChainConfig struct {
