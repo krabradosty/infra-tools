@@ -45,6 +45,40 @@ func TestExecutionSuccess(t *testing.T) {
 	}
 }
 
+func TestExecutionSkipMissing(t *testing.T) {
+	ctx := context.Background()
+	_, err := config.LoadDeployerConfig(ctx, "./assets_test/config.yaml")
+	if err != nil {
+		panic(err)
+	}
+	t.Log("Initializing")
+	awsEcsClient := NewMockBuilder().SetDescribeTaskDefinition(MockBuilderSetOptionSkip).
+		SetDescribeTasks(MockBuilderSetOptionSuccess).SetRegisterTaskDefinition(MockBuilderSetOptionSuccess).
+		SetRunTask(MockBuilderSetOptionSuccess).SetUpdateService(MockBuilderSetOptionSuccess).GetMock()
+	sc := &ServiceStateContext{ECSClient: awsEcsClient, ServiceKey: "fake-service-1", ServiceName: "fakeService",
+		Cluster: "fake-cluster-1", ServiceConf: &config.ServiceConfig{ImageTag: "tag1"}}
+	s := &RegisterTaskDefinitionState{
+		Next: &RunDBMigrationsState{Next: &WaitTaskCompletedState{Next: &UpdateServiceState{Next: &ServiceSuccessState{}}}},
+	}
+	s.SetContext(sc)
+	srvCtx := &DeployContext{
+		State:   s,
+		Cluster: "fake-cluster-1",
+		Name:    "fake-service-1",
+	}
+	var wg sync.WaitGroup
+	wg.Add(1)
+	go func() {
+		srvCtx.Execute(context.TODO())
+		wg.Done()
+	}()
+	wg.Wait()
+	_, ok := srvCtx.State.(*ServiceSkippedState)
+	if !ok {
+		t.Error("Service Context completed in the wrong state")
+	}
+}
+
 func TestExecutionError(t *testing.T) {
 	ctx := context.Background()
 	_, err := config.LoadDeployerConfig(ctx, "./assets_test/config.yaml")
@@ -128,6 +162,7 @@ type MockBuilderSetOption int
 
 const (
 	MockBuilderSetOptionSuccess MockBuilderSetOption = iota
+	MockBuilderSetOptionSkip
 	MockBuilderSetOptionError
 	MockBuilderSetOptionFailure
 )
@@ -161,6 +196,7 @@ func (b *AWSECSMockBuilder) SetDescribeTaskDefinition(o MockBuilderSetOption) *A
 	fakeImage := "fake-service-1:tag2"
 	fakeContainerName := "fake-container-name"
 	defaultError := errors.New("err_describe_task_definition")
+	skippedError := &awsECSTypes.ClientException{}
 	successOutput := &awsECS.DescribeTaskDefinitionOutput{
 		TaskDefinition: &awsECSTypes.TaskDefinition{
 			ContainerDefinitions: []awsECSTypes.ContainerDefinition{
@@ -178,6 +214,9 @@ func (b *AWSECSMockBuilder) SetDescribeTaskDefinition(o MockBuilderSetOption) *A
 		b.mock.describeTaskDefinitionResponse.output = successOutput
 	case MockBuilderSetOptionError:
 		b.mock.describeTaskDefinitionResponse.err = defaultError
+		b.mock.describeTaskDefinitionResponse.output = nil
+	case MockBuilderSetOptionSkip:
+		b.mock.describeTaskDefinitionResponse.err = skippedError
 		b.mock.describeTaskDefinitionResponse.output = nil
 	default:
 	}

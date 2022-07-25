@@ -8,6 +8,7 @@ ecr:
     newTag: "test6"
 
 ecs:
+  skipMissingServices: true
   targets:
     - fake-cluster-1
   services:
