@@ -3,6 +3,7 @@ package assembler
 import (
 	"bytes"
 	"context"
+	"encoding/json"
 	"errors"
 	"go.uber.org/zap"
 	"path/filepath"
@@ -26,8 +27,9 @@ type ServiceAssembler struct {
 }
 
 var templateFunctions = template.FuncMap{
-	"ToUpper": strings.ToUpper,
-	"get":     get,
+	"ToUpper":     strings.ToUpper,
+	"jsonify":     jsonify,
+	"lastElement": lastElement,
 }
 
 func (s *ServiceAssembler) Start(_ context.Context, wg *sync.WaitGroup, fail chan FailedService) {
@@ -74,19 +76,13 @@ func (s *ServiceAssembler) Start(_ context.Context, wg *sync.WaitGroup, fail cha
 	}
 }
 
-// get is almost the same as built-in index but in case the key does not exist it returns empty value
-func get(m reflect.Value, keys ...string) reflect.Value {
-	if len(keys) == 0 {
-		return m
-	}
-	if !m.IsValid() {
-		return reflect.Value{}
-	} else if m.Kind() == reflect.Interface {
-		m = m.Elem()
-	}
-	if m.Kind() != reflect.Map {
-		return reflect.Value{}
-	}
-	v := m.MapIndex(reflect.ValueOf(keys[0]))
-	return get(v, keys[1:]...)
+// jsonify basically returns json.Marshal of its argument
+func jsonify(m reflect.Value) (string, error) {
+	ba, err := json.MarshalIndent(m.Interface(), "", "  ")
+	return string(ba), err
+}
+
+// lastElement returns true if index i corresponds to the last element of slice s
+func lastElement(i int, s []interface{}) bool {
+	return i == (len(s) - 1)
 }

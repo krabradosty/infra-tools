@@ -148,7 +148,7 @@ func (r *RepoController) SaveConfigFrontend(dir, ext string, params ConfigParame
 	}
 	p, ok := params["provider"]
 	if !ok {
-		return errors.New("provider key is missed in parameters")
+		p = ""
 	}
 	provider, ok := p.(string)
 	if !ok {
@@ -158,7 +158,12 @@ func (r *RepoController) SaveConfigFrontend(dir, ext string, params ConfigParame
 	if err != nil {
 		return err
 	}
-	fullName := filepath.Join(base, r.path, r.layout.FrontendOutput, dir, fmt.Sprintf("%s-%s-%s%s", cluster, env, provider, ext))
+	var fullName string
+	if provider == "" {
+		fullName = filepath.Join(base, r.path, r.layout.FrontendOutput, dir, fmt.Sprintf("%s-%s%s", cluster, env, ext))
+	} else {
+		fullName = filepath.Join(base, r.path, r.layout.FrontendOutput, dir, fmt.Sprintf("%s-%s-%s%s", cluster, env, provider, ext))
+	}
 	err = os.MkdirAll(filepath.Dir(fullName), 0770)
 	if err != nil {
 		return err
