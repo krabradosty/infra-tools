@@ -129,6 +129,16 @@ func (control *EcsControl) GetExitCode() int {
 		if cluster.Status == dep.ClusterDeployStatusFailure {
 			return 1
 		}
+		for _, service := range cluster.ServiceDeploys {
+			if service.Status == dep.DeployStatusFailure {
+				return 1
+			}
+		}
+		for _, chain := range cluster.ChainDeploys {
+			if chain.Status == dep.DeployStatusFailure {
+				return 1
+			}
+		}
 	}
 	return 0
 }
