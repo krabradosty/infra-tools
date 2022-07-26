@@ -38,13 +38,14 @@ func NewRegistryControl(ctx context.Context) (*RegistryControl, error) {
 	}, nil
 }
 
-func (c *RegistryControl) Start(ctx context.Context) string {
+func (c *RegistryControl) Start(ctx context.Context) (string, int) {
 	gConf := config.GetConfig()
 	repoNames := make([]string, 0, len(gConf.Ecr))
 	for k := range gConf.Ecr {
 		repoNames = append(repoNames, k)
 	}
 
+	exitCode := 0
 	var wg sync.WaitGroup
 	for _, v := range repoNames {
 		wg.Add(1)
@@ -59,6 +60,7 @@ func (c *RegistryControl) Start(ctx context.Context) string {
 				log.Errorf("error occurred during tagging repository: %s.", name)
 				log.Error(err)
 				c.repos[name].Status = RepoInfoStatusFailure
+				exitCode = 1
 			} else {
 				c.repos[name].Status = RepoInfoStatusSuccess
 			}
@@ -68,7 +70,7 @@ func (c *RegistryControl) Start(ctx context.Context) string {
 		}(v)
 	}
 	wg.Wait()
-	return c.BuildReport()
+	return c.BuildReport(), exitCode
 }
 
 func (c *RegistryControl) BuildReport() string {

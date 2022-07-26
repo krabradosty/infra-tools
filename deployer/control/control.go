@@ -7,7 +7,7 @@ import (
 
 // It supposed to be used in main() function for starting application in different modes
 type Controller interface {
-	Start(context.Context) string
+	Start(context.Context) (string, int)
 	BuildReport() string
 }
 

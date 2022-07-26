@@ -91,7 +91,7 @@ func makeDeployDeclarativeConfig(ctx context.Context, clusterName string, region
 	return services, chaincodes, nil
 }
 
-func (control *EcsControl) Start(ctx context.Context) string {
+func (control *EcsControl) Start(ctx context.Context) (string, int) {
 	gConf := config.GetConfig()
 
 	var wg sync.WaitGroup
@@ -121,7 +121,16 @@ func (control *EcsControl) Start(ctx context.Context) string {
 	wg.Wait()
 	close(reportDone)
 	control.MakeReport()
-	return control.BuildReport()
+	return control.BuildReport(), control.GetExitCode()
+}
+
+func (control *EcsControl) GetExitCode() int {
+	for _, cluster := range control.Clusters {
+		if cluster.Status == dep.ClusterDeployStatusFailure {
+			return 1
+		}
+	}
+	return 0
 }
 
 func (control *EcsControl) BuildReport() string {

@@ -42,8 +42,9 @@ func main() {
 		os.Exit(1)
 	}
 	log.Info("Deployer started")
-	report := ctrl.Start(ctx)
+	report, exitCode := ctrl.Start(ctx)
 
 	log.Infof("Deploy completed. Printing report ...")
 	fmt.Print(report)
+	os.Exit(exitCode)
 }
