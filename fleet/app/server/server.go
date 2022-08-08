@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"fmt"
 	awsConfig "github.com/aws/aws-sdk-go-v2/config"
 	awsEC2SDK "github.com/aws/aws-sdk-go-v2/service/ec2"
 	"github.com/pkg/errors"
@@ -25,7 +26,8 @@ import (
 func main() {
 	logger, err := log.Init()
 	if err != nil {
-		panic(err)
+		fmt.Println(err)
+		os.Exit(1)
 	}
 
 	if err = run(context.Background(), logger); err != nil {
