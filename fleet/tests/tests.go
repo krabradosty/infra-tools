@@ -127,7 +127,7 @@ func (m *AwsEC2ClientMock) RunInstances(context.Context, *awsEC2SDK.RunInstances
 		return nil, errors.New("fake transient error")
 	}
 	token := make([]byte, 8)
-	_, err := rand.Read(token) // nolint:gosec
+	_, err := rand.Read(token) //nolint:gosec
 	if err != nil {
 		return nil, err
 	}
