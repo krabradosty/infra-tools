@@ -296,7 +296,7 @@ func replaceStringValueByPath(i interface{}, path []string, value string) error 
 	} else if s, ok := i.([]interface{}); ok {
 		index, err := strconv.Atoi(path[0])
 		if err != nil {
-			return fmt.Errorf("replace:failed to convert given index to int \"%s\"", index)
+			return fmt.Errorf("replace:failed to convert given index to int \"%s\"", path[0])
 		}
 		return replaceStringValueByPath(s[index], path[1:], value)
 	}
