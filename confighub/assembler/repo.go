@@ -2,18 +2,21 @@ package assembler
 
 import (
 	"bufio"
+	"bytes"
 	"errors"
 	"fmt"
 	"gopkg.in/yaml.v3"
 	"os"
 	"path/filepath"
 	"regexp"
+	"strconv"
 	"strings"
+	"text/template"
 )
 
 const (
 	ImportStatement = "#!import "
-	ParameterRegexp = `\{\{\.([^}]+)\}\}`
+	ParameterRegexp = `\{\{(?:[^}.]*?\.([^} ]+)[^}.]*?)\}\}`
 )
 
 type RepoLayout struct {
@@ -245,49 +248,118 @@ func updateMap(a, b map[string]interface{}) {
 	}
 }
 
-func getMapStringValue(m map[string]interface{}, path []string) (string, error) {
-	if v, ok := m[path[0]]; ok {
-		if len(path) == 1 {
-			if vs, ok := v.(string); ok {
-				return vs, nil
-			}
-		} else {
-			if vm, ok := v.(map[string]interface{}); ok {
-				return getMapStringValue(vm, path[1:])
-			}
-		}
+func getStringValueByPath(i interface{}, path []string) (string, error) {
+	var v interface{}
+	var err error
+	if m, ok := i.(map[string]interface{}); ok {
+		v, err = getMapInterfaceValue(m, path[0])
+	} else if s, ok := i.([]interface{}); ok {
+		v, err = getSliceInterfaceValue(s, path[0])
 	}
-	return "", fmt.Errorf("get:failed to find string value in map at given path \"%s\"", path)
+	if err != nil {
+		return "", err
+	}
+	if len(path) == 1 {
+		if vs, ok := v.(string); ok {
+			return vs, nil
+		}
+	} else {
+		return getStringValueByPath(v, path[1:])
+	}
+	return "", fmt.Errorf("get:failed to find string value at given path \"%s\"", path)
 }
 
-func replaceMapStringValue(m map[string]interface{}, path []string, value string) error {
-	if v, ok := m[path[0]]; ok {
-		if len(path) == 1 {
-			if _, ok := v.(string); ok {
-				m[path[0]] = value
-				return nil
-			}
-		} else {
-			if vm, ok := v.(map[string]interface{}); ok {
-				return replaceMapStringValue(vm, path[1:], value)
-			}
+func getMapInterfaceValue(m map[string]interface{}, key string) (interface{}, error) {
+	if v, ok := m[key]; ok {
+		return v, nil
+	}
+	return nil, fmt.Errorf("get:failed to find value in map at given key \"%s\"", key)
+}
+
+func getSliceInterfaceValue(s []interface{}, index string) (interface{}, error) {
+	iindex, err := strconv.Atoi(index)
+	if err != nil {
+		return nil, err
+	}
+	if (iindex > len(s)-1) || (iindex < 0) {
+		return nil, fmt.Errorf("get:failed to find value in slice at given index \"%s\"", index)
+	}
+	return s[iindex], nil
+}
+
+func replaceStringValueByPath(i interface{}, path []string, value string) error {
+	if len(path) == 1 {
+		return replaceInterfaceStringValue(i, path[0], value)
+	}
+	if m, ok := i.(map[string]interface{}); ok {
+		return replaceStringValueByPath(m[path[0]], path[1:], value)
+	} else if s, ok := i.([]interface{}); ok {
+		index, err := strconv.Atoi(path[0])
+		if err != nil {
+			return fmt.Errorf("replace:failed to convert given index to int \"%s\"", index)
+		}
+		return replaceStringValueByPath(s[index], path[1:], value)
+	}
+	return fmt.Errorf("replace:failed to find string value at given path \"%s\"", path)
+}
+
+func replaceInterfaceStringValue(i interface{}, key, value string) error {
+	if m, ok := i.(map[string]interface{}); ok {
+		return replaceMapStringValue(m, key, value)
+	} else if s, ok := i.([]interface{}); ok {
+		return replaceSliceStringValue(s, key, value)
+	}
+	return fmt.Errorf("replace:unknown interface type")
+}
+
+func replaceMapStringValue(m map[string]interface{}, key, value string) error {
+	if v, ok := m[key]; ok {
+		if _, ok := v.(string); ok {
+			m[key] = value
+			return nil
 		}
 	}
-	return fmt.Errorf("replace:failed to find string value in map at given path \"%s\"", path)
+	return fmt.Errorf("replace:failed to find string value in map at given key \"%s\"", key)
+}
+
+func replaceSliceStringValue(s []interface{}, index, value string) error {
+	iindex, err := strconv.Atoi(index)
+	if err != nil {
+		return err
+	}
+	if (iindex > len(s)-1) || (iindex < 0) {
+		return fmt.Errorf("replace:failed to find value in slice at given index \"%s\"", index)
+	}
+	if _, ok := s[iindex].(string); ok {
+		s[iindex] = value
+		return nil
+	}
+	return fmt.Errorf("replace:failed to find string value in slice at given index \"%s\"", index)
 }
 
 func interpolateParameters(mo, m map[string]interface{}, currentPath []string) error {
 	for k, v := range m {
-		if vmap, ok := v.(map[string]interface{}); ok {
-			err := interpolateParameters(mo, vmap, append(currentPath, k))
-			if err != nil {
+		if err := interpolateInterface(mo, v, append(currentPath, k)); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+func interpolateInterface(mo map[string]interface{}, p interface{}, currentPath []string) error {
+	if vmap, ok := p.(map[string]interface{}); ok {
+		if err := interpolateParameters(mo, vmap, currentPath); err != nil {
+			return err
+		}
+	} else if vslice, ok := p.([]interface{}); ok {
+		for i, v := range vslice {
+			if err := interpolateInterface(mo, v, append(currentPath, strconv.Itoa(i))); err != nil {
 				return err
 			}
-		} else if _, ok := v.(string); ok {
-			err := interpolateParameter(mo, append(currentPath, k), nil)
-			if err != nil {
-				return err
-			}
+		}
+	} else if _, ok := p.(string); ok {
+		if err := interpolateParameter(mo, currentPath, nil); err != nil {
+			return err
 		}
 	}
 	return nil
@@ -299,7 +371,7 @@ func interpolateParameter(m map[string]interface{}, p, takenPath []string) error
 		return errors.New("circular references detected during parameter interpolation")
 	}
 	re := regexp.MustCompile(ParameterRegexp)
-	pv, err := getMapStringValue(m, p)
+	pv, err := getStringValueByPath(m, p)
 	if err != nil {
 		return err
 	}
@@ -313,13 +385,18 @@ func interpolateParameter(m map[string]interface{}, p, takenPath []string) error
 		if err != nil {
 			return err
 		}
-		rv, err := getMapStringValue(m, matchPath)
-		if err != nil {
-			return err
-		}
-		pv = strings.ReplaceAll(pv, match[0], rv)
 	}
-	return replaceMapStringValue(m, p, pv)
+	t, err := template.New(fmt.Sprintf("parameter_%s", dsp)).Funcs(templateFunctions).Option("missingkey=error").Parse(pv)
+	if err != nil {
+		return err
+	}
+	var rendered bytes.Buffer
+	err = t.Execute(&rendered, m)
+	if err != nil {
+		return err
+	}
+	pv = rendered.String()
+	return replaceStringValueByPath(m, p, pv)
 }
 
 // containsString function tests if slice of strings contains an element

@@ -27,9 +27,10 @@ type ServiceAssembler struct {
 }
 
 var templateFunctions = template.FuncMap{
-	"ToUpper":     strings.ToUpper,
-	"jsonify":     jsonify,
-	"lastElement": lastElement,
+	"ToUpper":      strings.ToUpper,
+	"jsonify":      jsonify,
+	"lastElement":  lastElement,
+	"concatSlices": concatSlices,
 }
 
 func (s *ServiceAssembler) Start(_ context.Context, wg *sync.WaitGroup, fail chan FailedService) {
@@ -85,4 +86,9 @@ func jsonify(m reflect.Value) (string, error) {
 // lastElement returns true if index i corresponds to the last element of slice s
 func lastElement(i int, s []interface{}) bool {
 	return i == (len(s) - 1)
+}
+
+// concatSlices is somewhat of a replacement for append because built-ins can only be called and not used in maps
+func concatSlices(a, b []interface{}) []interface{} {
+	return append(a, b...)
 }
