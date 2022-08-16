@@ -5,9 +5,9 @@ import (
 	"errors"
 	awsCodeBuild "github.com/aws/aws-sdk-go-v2/service/codebuild"
 	awsCodeBuildTypes "github.com/aws/aws-sdk-go-v2/service/codebuild/types"
-	"infra-tools/deployer/config"
-
+	awsECSTypes "github.com/aws/aws-sdk-go-v2/service/ecs/types"
 	log "github.com/sirupsen/logrus"
+	"infra-tools/deployer/config"
 	"time"
 )
 
@@ -18,24 +18,37 @@ type ChainStateContext struct {
 	ChainConf       *config.ChainConfig
 	Cluster         string
 	CodeBuildClient *awsCodeBuild.Client
-	buildID         string
+	ECSClient       AwsEcsClient
+	details         ChainStateDetails
+}
+
+type ChainStateDetails struct {
+	buildID string
+	taskArn string
 }
 
 type ChainState interface {
 	DeployState
 	SetContext(*ChainStateContext)
+	SetNext(ChainState) ChainState
 }
 
 // Builds a chain of states required to be executed for chaincode deployment
-func NewChainContext(chainKey string, chainConf *config.ChainConfig, clusterName string, cbClient *awsCodeBuild.Client) *DeployContext {
+func NewChainContext(chainKey string, chainConf *config.ChainConfig, clusterName string, ecsClient AwsEcsClient, cbClient *awsCodeBuild.Client) *DeployContext {
 	gConf := config.GetConfig()
-	state := &RunBuildState{Next: &WaitBuildState{Next: &ChainSuccessState{}, WaitDelay: gConf.ChainStates.Validation.InitialDelay}}
+	state := &RunBuildState{}
+	state.
+		SetNext(&WaitBuildState{WaitDelay: gConf.ChainStates.Validation.InitialDelay}).
+		SetNext(&RunCCMigrationState{WaitDelay: gConf.ECSStates.Validation.InitialDelay}).
+		SetNext(&WaitCCMigrationState{WaitDelay: gConf.ECSStates.Validation.InitialDelay}).
+		SetNext(&ChainSuccessState{})
 	state.SetContext(&ChainStateContext{
 		ChainKey:        chainKey,
 		ChainName:       gConf.Infra.Chaincodes[chainKey].Name,
 		ChainConf:       chainConf,
 		Cluster:         clusterName,
 		CodeBuildClient: cbClient,
+		ECSClient:       ecsClient,
 	})
 	return &DeployContext{
 		Cluster:   clusterName,
@@ -46,14 +59,35 @@ func NewChainContext(chainKey string, chainConf *config.ChainConfig, clusterName
 	}
 }
 
-// Represents chaincode state
-type RunBuildState struct {
+type GenericChainState struct {
 	context *ChainStateContext
-	Next    ChainState
+	next    ChainState
 }
 
-func (s *RunBuildState) SetContext(c *ChainStateContext) {
+func (s *GenericChainState) SetContext(c *ChainStateContext) {
 	s.context = c
+}
+
+func (s *GenericChainState) ReturnNext() ChainState {
+	n := s.next
+	n.SetContext(s.context)
+	return n
+}
+
+func (s *GenericChainState) SetNext(n ChainState) ChainState {
+	s.next = n
+	return s.next
+}
+
+func (s *GenericChainState) ReturnFailure(e error) ChainState {
+	fs := &ChainFailureState{ReasonErr: e}
+	fs.SetContext(s.context)
+	return fs
+}
+
+// Represents chaincode state
+type RunBuildState struct {
+	GenericChainState
 }
 
 func (s *RunBuildState) UpdateState(ctx context.Context) DeployState {
@@ -87,27 +121,16 @@ func (s *RunBuildState) UpdateState(ctx context.Context) DeployState {
 	})
 	if err != nil {
 		log.Errorf("Errors occurred during starting codebuild for chaincode %s of cluster %s. Error: %v", s.context.ChainName, s.context.Cluster, err)
-		return &ChainFailureState{
-			ReasonErr: err,
-			context:   s.context,
-		}
+		return s.ReturnFailure(err)
 	}
-	s.context.buildID = *out.Build.Id
+	s.context.details.buildID = *out.Build.Id
 	log.Debugf("Codebuild for chaincode %s of cluster %s has been started", s.context.ChainName, s.context.Cluster)
-
-	n := s.Next
-	n.SetContext(s.context)
-	return n
+	return s.ReturnNext()
 }
 
 type WaitBuildState struct {
+	GenericChainState
 	WaitDelay int
-	context   *ChainStateContext
-	Next      ChainState
-}
-
-func (s *WaitBuildState) SetContext(c *ChainStateContext) {
-	s.context = c
 }
 
 func (s *WaitBuildState) UpdateState(ctx context.Context) DeployState {
@@ -118,52 +141,89 @@ func (s *WaitBuildState) UpdateState(ctx context.Context) DeployState {
 	rCtx, cancel := context.WithTimeout(ctx, time.Duration(gConf.HTTPRequestTimeout)*time.Second)
 	defer cancel()
 
-	out, err := s.context.CodeBuildClient.BatchGetBuilds(rCtx, &awsCodeBuild.BatchGetBuildsInput{Ids: []string{s.context.buildID}})
+	out, err := s.context.CodeBuildClient.BatchGetBuilds(rCtx, &awsCodeBuild.BatchGetBuildsInput{Ids: []string{s.context.details.buildID}})
 	if err != nil {
 		log.Errorf("Errors occurred during getting codebuild status for chaincode %s of cluster %s. Error: %v", s.context.ChainName, s.context.Cluster, err)
-		return &ChainFailureState{
-			ReasonErr: err,
-			context:   s.context,
-		}
+		return s.ReturnFailure(err)
 	}
 	if out.Builds == nil || len(out.Builds) != 1 {
 		log.Errorf("Fail to get codebuild status for chaincode %s of cluster %s", s.context.ChainName, s.context.Cluster)
-		return &ChainFailureState{
-			ReasonErr: errors.New("fail_get_codebuild_status"),
-			context:   s.context,
-		}
+		return s.ReturnFailure(errors.New("fail get codebuild status"))
 	}
 
 	if !out.Builds[0].BuildComplete {
-		delay := s.WaitDelay / 2
-		if delay < gConf.ChainStates.Validation.MinDelay {
-			delay = gConf.ECSStates.Validation.MinDelay
-		}
-		s.WaitDelay = delay
+		s.WaitDelay = calcDelay(s.WaitDelay, gConf.ChainStates.Validation.MinDelay)
 		return s
 	}
 
 	if out.Builds[0].BuildStatus != awsCodeBuildTypes.StatusTypeSucceeded {
 		log.Errorf("Execution of codebuild for chaincode %s of cluster %s finished with status: %s", s.context.ChainName, s.context.Cluster, string(out.Builds[0].BuildStatus))
-		return &ChainFailureState{
-			ReasonErr: errors.New("failed_codebuild"),
-			context:   s.context,
-		}
+		return s.ReturnFailure(errors.New("failed codebuild"))
 	}
 
 	log.Debugf("Execution of codebuild for chaincode %s of cluster %s succeeded", s.context.ChainName, s.context.Cluster)
-	n := s.Next
-	n.SetContext(s.context)
-	return n
+	return s.ReturnNext()
+}
+
+type RunCCMigrationState struct {
+	GenericChainState
+	WaitDelay int
+}
+
+func (s *RunCCMigrationState) UpdateState(ctx context.Context) DeployState {
+	gConf := config.GetConfig()
+	service := "task"
+	fullName := gConf.Infra.Clusters[s.context.Cluster].ServicesPrefix + service
+	envN := "JOB_TASK_ID"
+	envV := "MIGRATION"
+	envs := []awsECSTypes.KeyValuePair{{Name: &envN, Value: &envV}}
+	taskArn, err := LaunchECSTask(ctx, s.context.ECSClient, LaunchECSTaskData{
+		s.context.Cluster, service, service, nil, envs,
+	})
+	if err != nil {
+		if errors.Is(err, ErrECSNoResources) {
+			log.Debugf("Not enough resources to start chaincode migrations %s. Sleep for %v before retrying", fullName, s.WaitDelay)
+			time.Sleep(time.Duration(s.WaitDelay) * time.Second)
+			s.WaitDelay = calcDelay(s.WaitDelay, gConf.ECSStates.Validation.MinDelay)
+			return s
+		}
+		log.Errorf("Errors occurred during starting chaincode migrations %s. Error: %s", fullName, err)
+		return s.ReturnFailure(err)
+	}
+	log.Debugf("Chaincode migration has been started %s. Task arn: %s", fullName, taskArn)
+	s.context.details.taskArn = taskArn
+	return s.ReturnNext()
+}
+
+type WaitCCMigrationState struct {
+	GenericChainState
+	WaitDelay int
+}
+
+func (s *WaitCCMigrationState) UpdateState(ctx context.Context) DeployState {
+	gConf := config.GetConfig()
+	service := "task"
+	fullName := gConf.Infra.Clusters[s.context.Cluster].ServicesPrefix + service
+	log.Debugf("Checking is chaincode migrations completed %s. First sleep for %v", fullName, s.WaitDelay)
+	time.Sleep(time.Duration(s.WaitDelay) * time.Second)
+
+	completed, err := CheckECSTask(ctx, s.context.ECSClient, CheckECSTaskData{s.context.Cluster, service, s.context.details.taskArn})
+	if err != nil {
+		log.Errorf("Errors occurred during waiting chaincode migrations %s. Error: %s", fullName, err)
+		return s.ReturnFailure(err)
+	}
+	if !completed {
+		// retry current state
+		s.WaitDelay = calcDelay(s.WaitDelay, gConf.ECSStates.Validation.MinDelay)
+		return s
+	}
+	log.Debugf("Chaincode migrations task completed %s", fullName)
+	return s.ReturnNext()
 }
 
 type ChainFailureState struct {
-	context   *ChainStateContext
+	GenericChainState
 	ReasonErr error
-}
-
-func (s *ChainFailureState) SetContext(c *ChainStateContext) {
-	s.context = c
 }
 
 func (s *ChainFailureState) UpdateState(context.Context) DeployState {
@@ -172,11 +232,7 @@ func (s *ChainFailureState) UpdateState(context.Context) DeployState {
 }
 
 type ChainSuccessState struct {
-	context *ChainStateContext
-}
-
-func (s *ChainSuccessState) SetContext(c *ChainStateContext) {
-	s.context = c
+	GenericChainState
 }
 
 func (s *ChainSuccessState) UpdateState(context.Context) DeployState {

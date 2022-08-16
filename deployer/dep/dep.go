@@ -87,10 +87,10 @@ func NewClusterDeploy(ctx context.Context, name, region string, services map[str
 	})
 
 	for srvName, srvConf := range services {
-		clDep.ServiceDeploys[srvName] = NewECSContext(srvName, srvConf, name, ecsClient)
+		clDep.ServiceDeploys[srvName] = NewServiceContext(srvName, srvConf, name, ecsClient)
 	}
 	for chainName, ccConf := range chaincodes {
-		clDep.ChainDeploys[chainName] = NewChainContext(chainName, ccConf, name, codeBuildClient)
+		clDep.ChainDeploys[chainName] = NewChainContext(chainName, ccConf, name, ecsClient, codeBuildClient)
 	}
 
 	return clDep, nil

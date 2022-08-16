@@ -3,8 +3,11 @@ package dep
 import (
 	"context"
 	"errors"
+	"github.com/aws/aws-sdk-go-v2/aws/transport/http"
 	awsECS "github.com/aws/aws-sdk-go-v2/service/ecs"
 	awsECSTypes "github.com/aws/aws-sdk-go-v2/service/ecs/types"
+	"github.com/aws/smithy-go"
+	smithyhttp "github.com/aws/smithy-go/transport/http"
 	"infra-tools/deployer/config"
 	"sync"
 	"testing"
@@ -23,12 +26,15 @@ func TestExecutionSuccess(t *testing.T) {
 		SetRunTask(MockBuilderSetOptionSuccess).SetUpdateService(MockBuilderSetOptionSuccess).GetMock()
 	sc := &ServiceStateContext{ECSClient: awsEcsClient, ServiceKey: "fake-service-1", ServiceName: "fakeService",
 		Cluster: "fake-cluster-1", ServiceConf: &config.ServiceConfig{ImageTag: "tag1"}}
-	s := &RegisterTaskDefinitionState{
-		Next: &RunDBMigrationsState{Next: &WaitTaskCompletedState{Next: &UpdateServiceState{Next: &ServiceSuccessState{}}}},
-	}
-	s.SetContext(sc)
+	state := &RegisterTaskDefinitionState{}
+	state.
+		SetNext(&RunDBMigrationsState{}).
+		SetNext(&WaitDBMigrationState{}).
+		SetNext(&UpdateServiceState{}).
+		SetNext(&ServiceSuccessState{})
+	state.SetContext(sc)
 	srvCtx := &DeployContext{
-		State:   s,
+		State:   state,
 		Cluster: "fake-cluster-1",
 		Name:    "fake-service-1",
 	}
@@ -55,12 +61,15 @@ func TestExecutionSkipMissing(t *testing.T) {
 	awsEcsClient := NewMockBuilder().SetDescribeTaskDefinition(MockBuilderSetOptionSkip).GetMock()
 	sc := &ServiceStateContext{ECSClient: awsEcsClient, ServiceKey: "fake-service-1", ServiceName: "fakeService",
 		Cluster: "fake-cluster-1", ServiceConf: &config.ServiceConfig{ImageTag: "tag1"}}
-	s := &RegisterTaskDefinitionState{
-		Next: &RunDBMigrationsState{Next: &WaitTaskCompletedState{Next: &UpdateServiceState{Next: &ServiceSuccessState{}}}},
-	}
-	s.SetContext(sc)
+	state := &RegisterTaskDefinitionState{}
+	state.
+		SetNext(&RunDBMigrationsState{}).
+		SetNext(&WaitDBMigrationState{}).
+		SetNext(&UpdateServiceState{}).
+		SetNext(&ServiceSuccessState{})
+	state.SetContext(sc)
 	srvCtx := &DeployContext{
-		State:   s,
+		State:   state,
 		Cluster: "fake-cluster-1",
 		Name:    "fake-service-1",
 	}
@@ -89,12 +98,15 @@ func TestExecutionError(t *testing.T) {
 		SetRunTask(MockBuilderSetOptionSuccess).SetUpdateService(MockBuilderSetOptionSuccess).GetMock()
 	sc := &ServiceStateContext{ECSClient: awsEcsClient, ServiceKey: "fake-service-1", ServiceName: "fakeService",
 		Cluster: "fake-cluster-1", ServiceConf: &config.ServiceConfig{ImageTag: "tag1"}}
-	s := &RegisterTaskDefinitionState{
-		Next: &RunDBMigrationsState{Next: &WaitTaskCompletedState{Next: &UpdateServiceState{Next: &ServiceSuccessState{}}}},
-	}
-	s.SetContext(sc)
+	state := &RegisterTaskDefinitionState{}
+	state.
+		SetNext(&RunDBMigrationsState{}).
+		SetNext(&WaitDBMigrationState{}).
+		SetNext(&UpdateServiceState{}).
+		SetNext(&ServiceSuccessState{})
+	state.SetContext(sc)
 	srvCtx := &DeployContext{
-		State:   s,
+		State:   state,
 		Cluster: "fake-cluster-1",
 		Name:    "fake-service-1",
 	}
@@ -124,13 +136,15 @@ func TestExecutionFailureInMigrationRun(t *testing.T) {
 		SetRunTask(MockBuilderSetOptionSuccess).SetUpdateService(MockBuilderSetOptionSuccess).GetMock()
 	sc := &ServiceStateContext{ECSClient: awsEcsClient, ServiceKey: "fake-service-1", ServiceName: "fakeService",
 		Cluster: "fake-cluster-1", ServiceConf: &config.ServiceConfig{ImageTag: "tag1"}}
-
-	s := &RegisterTaskDefinitionState{
-		Next: &RunDBMigrationsState{Next: &WaitTaskCompletedState{Next: &UpdateServiceState{Next: &ServiceSuccessState{}}}},
-	}
-	s.SetContext(sc)
+	state := &RegisterTaskDefinitionState{}
+	state.
+		SetNext(&RunDBMigrationsState{}).
+		SetNext(&WaitDBMigrationState{}).
+		SetNext(&UpdateServiceState{}).
+		SetNext(&ServiceSuccessState{})
+	state.SetContext(sc)
 	srvCtx := &DeployContext{
-		State:   s,
+		State:   state,
 		Cluster: "fake-cluster-1",
 		Name:    "fake-service-1",
 	}
@@ -194,7 +208,7 @@ func (b *AWSECSMockBuilder) SetDescribeTaskDefinition(o MockBuilderSetOption) *A
 	fakeImage := "fake-service-1:tag2"
 	fakeContainerName := "fake-container-name"
 	defaultError := errors.New("err_describe_task_definition")
-	skippedError := &awsECSTypes.ClientException{}
+	skippedError := &smithy.OperationError{Err: &http.ResponseError{ResponseError: &smithyhttp.ResponseError{Err: &awsECSTypes.ClientException{}}}}
 	successOutput := &awsECS.DescribeTaskDefinitionOutput{
 		TaskDefinition: &awsECSTypes.TaskDefinition{
 			ContainerDefinitions: []awsECSTypes.ContainerDefinition{
