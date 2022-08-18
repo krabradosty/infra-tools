@@ -16,7 +16,7 @@ import (
 
 const (
 	ImportStatement = "#!import "
-	ParameterRegexp = `\{\{(?:[^}.]*?\.([^} ]+)[^}.]*?)\}\}`
+	ParameterRegexp = `\{\{(?:(?:[^}.]+? )?\.([^} ]+)[^}.]*?)\}\}`
 )
 
 type RepoLayout struct {
