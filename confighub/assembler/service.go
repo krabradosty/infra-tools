@@ -28,6 +28,7 @@ type ServiceAssembler struct {
 
 var templateFunctions = template.FuncMap{
 	"ToUpper":      strings.ToUpper,
+	"ToLower":      strings.ToLower,
 	"jsonify":      jsonify,
 	"lastElement":  lastElement,
 	"concatSlices": concatSlices,
