@@ -75,7 +75,7 @@ func (r *RepoController) GetParameters(path string, raw map[string]interface{}) 
 	// on service level and should always take the highest priority
 	updateMap(result, raw)
 
-	err = interpolateParameters(result, result, nil)
+	err = interpolateInterfaceParameter(result, result, nil)
 	if err != nil {
 		return nil, err
 	}
@@ -178,6 +178,7 @@ func (r *RepoController) SaveConfigFrontend(dir, ext string, params ConfigParame
 	return nil
 }
 
+// readYaml reads yaml file from path and unmarshals it into a map[string]interface{}
 func readYaml(path string) (map[string]interface{}, error) {
 	ext := filepath.Ext(path)
 	if ext != ".yaml" && ext != ".yml" {
@@ -195,6 +196,9 @@ func readYaml(path string) (map[string]interface{}, error) {
 	return m, nil
 }
 
+// getIncludedPaths gets all paths imported into a parameters file
+// it returns []string containing original file path and all the imported ones in order
+// import statements can only be placed in the beginning of the file
 func getIncludedPaths(base, path string) ([]string, error) {
 	// there will be at least 1 line in paths and that's the original file path
 	paths := make([]string, 0, 1)
@@ -225,7 +229,7 @@ func getIncludedPaths(base, path string) ([]string, error) {
 	return append(paths, filepath.Join(base, path)), nil
 }
 
-// updateMap function recursively updates map a with values from map b
+// updateMap recursively updates map a with values from map b
 func updateMap(a, b map[string]interface{}) {
 	for k, v := range b {
 		// if that key exists in the original map, check if it's a map we can merge
@@ -248,7 +252,14 @@ func updateMap(a, b map[string]interface{}) {
 	}
 }
 
-func getStringValueByPath(i interface{}, path []string) (string, error) {
+// getInterfaceValueByPath gets inteface{} value from map[string]interface{} or []interface{}
+// by it's path represented as []string
+// every element of path must be either string key (for map[string]interface{}),
+// or string representation of integer index (for []interface{})
+func getInterfaceValueByPath(i interface{}, path []string) (interface{}, error) {
+	if len(path) == 0 {
+		return i, nil
+	}
 	var v interface{}
 	var err error
 	if m, ok := i.(map[string]interface{}); ok {
@@ -257,18 +268,28 @@ func getStringValueByPath(i interface{}, path []string) (string, error) {
 		v, err = getSliceInterfaceValue(s, path[0])
 	}
 	if err != nil {
+		return nil, err
+	}
+	return getInterfaceValueByPath(v, path[1:])
+}
+
+// getStringValueByPath gets string value from map[string]interface{} or []interface{}
+// by it's path represented as []string
+// every element of path must be either string key (for map[string]interface{}),
+// or string representation of integer index (for []interface{})
+func getStringValueByPath(i interface{}, path []string) (string, error) {
+	v, err := getInterfaceValueByPath(i, path)
+	if err != nil {
 		return "", err
 	}
-	if len(path) == 1 {
-		if vs, ok := v.(string); ok {
-			return vs, nil
-		}
-	} else {
-		return getStringValueByPath(v, path[1:])
+	if vs, ok := v.(string); ok {
+		return vs, nil
 	}
 	return "", fmt.Errorf("get:failed to find string value at given path \"%s\"", path)
 }
 
+// getMapInterfaceValue gets a value from map[string]interface by string key
+// returns an error if key does not exist in map
 func getMapInterfaceValue(m map[string]interface{}, key string) (interface{}, error) {
 	if v, ok := m[key]; ok {
 		return v, nil
@@ -276,6 +297,8 @@ func getMapInterfaceValue(m map[string]interface{}, key string) (interface{}, er
 	return nil, fmt.Errorf("get:failed to find value in map at given key \"%s\"", key)
 }
 
+// getSliceInterfaceValue gets a value from []interface by string representation of integer index
+// returns an error if index is outside of slice boundaries
 func getSliceInterfaceValue(s []interface{}, index string) (interface{}, error) {
 	iindex, err := strconv.Atoi(index)
 	if err != nil {
@@ -287,6 +310,10 @@ func getSliceInterfaceValue(s []interface{}, index string) (interface{}, error) 
 	return s[iindex], nil
 }
 
+// replaceStringValueByPath replaces a string value in map[string]interface{} or []interface{}
+// at path represented as []string with another string value
+// every element of path must be either string key (for map[string]interface{}),
+// or string representation of integer index (for []interface{})
 func replaceStringValueByPath(i interface{}, path []string, value string) error {
 	if len(path) == 1 {
 		return replaceInterfaceStringValue(i, path[0], value)
@@ -303,6 +330,10 @@ func replaceStringValueByPath(i interface{}, path []string, value string) error 
 	return fmt.Errorf("replace:failed to find string value at given path \"%s\"", path)
 }
 
+// replaceInterfaceStringValue replaces a string value in map[string]interface{} or []interface{}
+// at key with another string value
+// key must be either string key (for map[string]interface{}),
+// or string representation of integer index (for []interface{})
 func replaceInterfaceStringValue(i interface{}, key, value string) error {
 	if m, ok := i.(map[string]interface{}); ok {
 		return replaceMapStringValue(m, key, value)
@@ -312,6 +343,8 @@ func replaceInterfaceStringValue(i interface{}, key, value string) error {
 	return fmt.Errorf("replace:unknown interface type")
 }
 
+// replaceMapStringValue replaces a string value in map[string]interface{} at key with another string value
+// returns an error if key is either missing or is not a string value
 func replaceMapStringValue(m map[string]interface{}, key, value string) error {
 	if v, ok := m[key]; ok {
 		if _, ok := v.(string); ok {
@@ -322,6 +355,9 @@ func replaceMapStringValue(m map[string]interface{}, key, value string) error {
 	return fmt.Errorf("replace:failed to find string value in map at given key \"%s\"", key)
 }
 
+// replaceSliceStringValue replaces a string value in []interface{} at key, which is a string representation
+// of integer index, with another string value
+// returns an error if index is outside of slice boundaries or if value at index is not a string
 func replaceSliceStringValue(s []interface{}, index, value string) error {
 	iindex, err := strconv.Atoi(index)
 	if err != nil {
@@ -337,41 +373,49 @@ func replaceSliceStringValue(s []interface{}, index, value string) error {
 	return fmt.Errorf("replace:failed to find string value in slice at given index \"%s\"", index)
 }
 
-func interpolateParameters(mo, m map[string]interface{}, currentPath []string) error {
-	for k, v := range m {
-		if err := interpolateInterface(mo, v, append(currentPath, k)); err != nil {
-			return err
-		}
-	}
-	return nil
-}
-
-func interpolateInterface(mo map[string]interface{}, p interface{}, currentPath []string) error {
-	if vmap, ok := p.(map[string]interface{}); ok {
-		if err := interpolateParameters(mo, vmap, currentPath); err != nil {
-			return err
-		}
-	} else if vslice, ok := p.([]interface{}); ok {
-		for i, v := range vslice {
-			if err := interpolateInterface(mo, v, append(currentPath, strconv.Itoa(i))); err != nil {
+// interpolateInterfaceParameter recursively interpolates all parameterized strings
+// in map[string]interface{} or []interface{}, or interpolates a string with interpolateStringParameter
+// technically by design of assembler specifically io will always be map[string]interface{},
+// but the function is generic and should work regardless
+func interpolateInterfaceParameter(io, i interface{}, p []string) error {
+	if vmap, ok := i.(map[string]interface{}); ok {
+		for k, v := range vmap {
+			if err := interpolateInterfaceParameter(io, v, append(p, k)); err != nil {
 				return err
 			}
 		}
-	} else if _, ok := p.(string); ok {
-		if err := interpolateParameter(mo, currentPath, nil); err != nil {
+	} else if vslice, ok := i.([]interface{}); ok {
+		for idx, v := range vslice {
+			if err := interpolateInterfaceParameter(io, v, append(p, strconv.Itoa(idx))); err != nil {
+				return err
+			}
+		}
+	} else if _, ok := i.(string); ok {
+		if err := interpolateStringParameter(io, p, nil); err != nil {
 			return err
 		}
 	}
 	return nil
 }
 
-func interpolateParameter(m map[string]interface{}, p, takenPath []string) error {
+// interpolateStringParameter recursively interpolates parameterized input string and all the strings it depends on
+// it does technically support functions from templateFunctions and other text/template features, but
+// they are somewhat limited/changed
+// 	1. all the keys referenced have to have string values
+//     for example, you can't use jsonify on a map/slice in parameters, only in templates themselves
+//     (but you can use jsonify on strings, not that it's very useful)
+//     in the same way, you can't use index function (index .key1 1 will always throw an error)
+//  2. instead of index, you can directly reference slice indices in parameter path
+//     e.g. .key1.1
+//  3. methods cannot be used at all (if they are ever added to the templateFunctions anyway)
+//  4. anything that breaks the (very basic) ParameterRegexp will throw an error
+func interpolateStringParameter(i interface{}, p, takenPath []string) error {
 	dsp := strings.Join(p, ".")
 	if containsString(takenPath, dsp) {
 		return errors.New("circular references detected during parameter interpolation")
 	}
 	re := regexp.MustCompile(ParameterRegexp)
-	pv, err := getStringValueByPath(m, p)
+	pv, err := getStringValueByPath(i, p)
 	if err != nil {
 		return err
 	}
@@ -381,22 +425,41 @@ func interpolateParameter(m map[string]interface{}, p, takenPath []string) error
 	}
 	for _, match := range matches {
 		matchPath := strings.Split(match[1], ".")
-		err := interpolateParameter(m, matchPath, append(takenPath, dsp))
+		err := interpolateStringParameter(i, matchPath, append(takenPath, dsp))
 		if err != nil {
 			return err
 		}
+		nv, err := getStringValueByPath(i, matchPath)
+		if err != nil {
+			return err
+		}
+		// replace parameter (e.g. {{.key1.key2}}) with string value (e.g. {{"value"}}), for
+		// either directly substituting it (e.g. {{"value"}} == value
+		// or using it in a function from FuncMap (e.g. {{ToUpper "value"}} == value
+		//
+		// useful because getting values with getStringValueByPath is more convenient than with text/template
+		// in case slice values are used
+		// for example, it's more convenient to write .key1.0.key2.1.key3
+		// than it is to write (index (index .key1 0).key2 1).key3
+		// not sure how useful it really is, but it's there for consistent experience
+		matchReplaced := strings.Replace(match[0], "."+match[1], fmt.Sprintf("\"%s\"", nv), -1)
+		pv = strings.Replace(pv, match[0], matchReplaced, -1)
+	}
+	err = replaceStringValueByPath(i, p, pv)
+	if err != nil {
+		return err
 	}
 	t, err := template.New(fmt.Sprintf("parameter_%s", dsp)).Funcs(templateFunctions).Option("missingkey=error").Parse(pv)
 	if err != nil {
 		return err
 	}
 	var rendered bytes.Buffer
-	err = t.Execute(&rendered, m)
+	err = t.Execute(&rendered, i)
 	if err != nil {
 		return err
 	}
 	pv = rendered.String()
-	return replaceStringValueByPath(m, p, pv)
+	return replaceStringValueByPath(i, p, pv)
 }
 
 // containsString function tests if slice of strings contains an element
