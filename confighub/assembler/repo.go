@@ -401,7 +401,7 @@ func interpolateInterfaceParameter(io, i interface{}, p []string) error {
 // interpolateStringParameter recursively interpolates parameterized input string and all the strings it depends on
 // it does technically support functions from templateFunctions and other text/template features, but
 // they are somewhat limited/changed
-// 	1. all the keys referenced have to have string values
+//  1. all the keys referenced have to have string values
 //     for example, you can't use jsonify on a map/slice in parameters, only in templates themselves
 //     (but you can use jsonify on strings, not that it's very useful)
 //     in the same way, you can't use index function (index .key1 1 will always throw an error)
