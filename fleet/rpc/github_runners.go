@@ -15,8 +15,8 @@ import (
 	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/status"
 	"infra-tools/fleet/env"
-	"infra-tools/fleet/rpc/controller"
 	"infra-tools/foundation/log"
+	"infra-tools/proto/fleet/rpc/controller"
 	"net/http"
 	"time"
 )
@@ -77,7 +77,7 @@ func (c *Controller) HandleGithubJobUpdate(ctx context.Context, req *controller.
 			count := int32(1)
 
 			ec2Ctx, ec2Span := otel.Tracer("fleet").Start(ctx, "aws.ec2.runInstance")
-			out, err := c.NewEC2Runner(c.prodConfig).RunInstances(ec2Ctx, &awsEC2SDK.RunInstancesInput{
+			out, err := c.prodEC2Runner.RunInstances(ec2Ctx, &awsEC2SDK.RunInstancesInput{
 				MaxCount: &count,
 				MinCount: &count,
 				IamInstanceProfile: &awsEC2SDKTypes.IamInstanceProfileSpecification{
@@ -143,7 +143,7 @@ func (c *Controller) HandleGithubJobUpdate(ctx context.Context, req *controller.
 				return nil, status.New(codes.Internal, "internal error").Err()
 			}
 			ec2Ctx, ec2Span := otel.Tracer("fleet").Start(ctx, "aws.ec2.terminateInstances")
-			out, err := c.NewEC2Runner(c.prodConfig).TerminateInstances(ec2Ctx, &awsEC2SDK.TerminateInstancesInput{
+			out, err := c.prodEC2Runner.TerminateInstances(ec2Ctx, &awsEC2SDK.TerminateInstancesInput{
 				InstanceIds: []string{runner.AwsID},
 			})
 			if err != nil {

@@ -13,10 +13,10 @@ import (
 	"google.golang.org/grpc/metadata"
 	"google.golang.org/grpc/status"
 	"infra-tools/fleet/env"
-	"infra-tools/fleet/rpc/controller"
-	"infra-tools/fleet/rpc/errdetails"
 	"infra-tools/fleet/state"
 	"infra-tools/foundation/log"
+	"infra-tools/proto/fleet/rpc/controller"
+	"infra-tools/proto/fleet/rpc/errdetails"
 	"strconv"
 	"time"
 )
@@ -111,7 +111,7 @@ func (c *Controller) LaunchInstance(ctx context.Context, req *controller.LaunchR
 		instanceType = c.devEnvConfig.EC2.Type
 	}
 
-	out, err := c.NewEC2Runner(c.intConfig).RunInstances(ec2Ctx, &awsEC2SDK.RunInstancesInput{
+	out, err := c.intEC2Runner.RunInstances(ec2Ctx, &awsEC2SDK.RunInstancesInput{
 		MaxCount: &num,
 		MinCount: &num,
 		IamInstanceProfile: &awsEC2SDKTypes.IamInstanceProfileSpecification{
@@ -226,21 +226,21 @@ func (c *Controller) ChangeInstanceState(ctx context.Context, req *controller.Ch
 	switch req.GetAction() {
 	case "start":
 		{
-			out, err = c.NewEC2Runner(c.intConfig).StartInstances(awsCtx, &awsEC2SDK.StartInstancesInput{
+			out, err = c.intEC2Runner.StartInstances(awsCtx, &awsEC2SDK.StartInstancesInput{
 				InstanceIds: []string{info.AwsID.String},
 			})
 			resState = "running"
 		}
 	case "stop":
 		{
-			out, err = c.NewEC2Runner(c.intConfig).StopInstances(awsCtx, &awsEC2SDK.StopInstancesInput{
+			out, err = c.intEC2Runner.StopInstances(awsCtx, &awsEC2SDK.StopInstancesInput{
 				InstanceIds: []string{info.AwsID.String},
 			})
 			resState = "stopped"
 		}
 	case "terminate":
 		{
-			out, err = c.NewEC2Runner(c.intConfig).TerminateInstances(awsCtx, &awsEC2SDK.TerminateInstancesInput{
+			out, err = c.intEC2Runner.TerminateInstances(awsCtx, &awsEC2SDK.TerminateInstancesInput{
 				InstanceIds: []string{info.AwsID.String},
 			})
 			resState = "terminated"

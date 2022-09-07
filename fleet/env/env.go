@@ -17,7 +17,7 @@ import (
 	"go.opentelemetry.io/otel"
 	otelCodes "go.opentelemetry.io/otel/codes"
 	"infra-tools/fleet/config"
-	"infra-tools/fleet/rpc/controller"
+	"infra-tools/proto/fleet/rpc/controller"
 	"strconv"
 	"strings"
 	txtTemplate "text/template"
@@ -60,8 +60,9 @@ type TemplateData struct {
 	ChaincodeVersions []*CcVersion
 }
 
-func NewBuilder(ms []config.Microservice, cc []config.Chaincode, webAppBuckets map[string]config.WebAppBuckets, token string) *Builder {
+func NewBuilder(prodConfig aws.Config, ms []config.Microservice, cc []config.Chaincode, webAppBuckets map[string]config.WebAppBuckets, token string) *Builder {
 	return &Builder{
+		awsProdConfig:    prodConfig,
 		allMicroservices: ms,
 		allChaincodes:    cc,
 		webAppBuckets:    webAppBuckets,

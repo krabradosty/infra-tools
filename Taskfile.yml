@@ -54,6 +54,19 @@ tasks:
     cmds:
       - rm -rf $BIN
 
+  proto:
+    desc:    This task runs protobuf generator for proto files in proto directory
+    summary: |
+             This task runs protobuf generator for proto files in proto directory
+             Dependencies:
+             - "protoc" (https://grpc.io/docs/protoc-installation/)
+             - "protoc-gen-go" and "protoc-gen-go-grpc" (https://grpc.io/docs/languages/go/quickstart/)
+             - "go-proto-validators" (https://github.com/mwitkow/go-proto-validators#installing-and-using)
+    cmds:
+      - protoc --proto_path=./vendor --proto_path=. --go_out=paths=source_relative:. --go-grpc_out=paths=source_relative:. --govalidators_out=paths=source_relative:. proto/fleet/rpc/controller/controller.proto
+      - protoc --proto_path=./vendor --proto_path=. --go_out=paths=source_relative:. --go-grpc_out=paths=source_relative:. --govalidators_out=paths=source_relative:. proto/fleet/rpc/errdetails/errdetails.proto
+
+
   foundation:test:
     desc:    This task runs tests for code in foundation
     summary: |

@@ -3,6 +3,7 @@ LABEL stage=builder
 
 WORKDIR /src
 COPY fleet fleet
+COPY proto proto
 COPY foundation foundation
 COPY go.mod go.sum ./
 RUN go mod vendor && go mod verify \
