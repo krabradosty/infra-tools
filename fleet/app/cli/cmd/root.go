@@ -11,8 +11,8 @@ import (
 	"google.golang.org/grpc"
 	"google.golang.org/grpc/credentials"
 	"google.golang.org/grpc/credentials/insecure"
-	"infra-tools/fleet/rpc/controller"
 	"infra-tools/foundation/telemetry"
+	"infra-tools/proto/fleet/rpc/controller"
 	"os"
 	"time"
 )

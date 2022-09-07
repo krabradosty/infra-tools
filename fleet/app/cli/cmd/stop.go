@@ -6,7 +6,7 @@ import (
 	"github.com/pkg/errors"
 	"github.com/spf13/cobra"
 	"github.com/spf13/viper"
-	"infra-tools/fleet/rpc/controller"
+	"infra-tools/proto/fleet/rpc/controller"
 )
 
 func initStop() *cobra.Command {

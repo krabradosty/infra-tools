@@ -9,8 +9,8 @@ import (
 	"go.uber.org/zap"
 	"infra-tools/fleet/config"
 	"infra-tools/fleet/env"
-	"infra-tools/fleet/rpc/controller"
 	"infra-tools/fleet/state"
+	"infra-tools/proto/fleet/rpc/controller"
 	"os"
 )
 

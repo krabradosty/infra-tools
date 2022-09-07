@@ -17,7 +17,7 @@ import (
 	"go.opentelemetry.io/otel"
 	otelCodes "go.opentelemetry.io/otel/codes"
 	"infra-tools/fleet/config"
-	"infra-tools/fleet/rpc/controller"
+	"infra-tools/proto/fleet/rpc/controller"
 	"strconv"
 	"strings"
 	txtTemplate "text/template"

@@ -7,8 +7,8 @@ import (
 	"github.com/spf13/cobra"
 	"github.com/spf13/viper"
 	"google.golang.org/grpc/status"
-	"infra-tools/fleet/rpc/controller"
-	"infra-tools/fleet/rpc/errdetails"
+	"infra-tools/proto/fleet/rpc/controller"
+	"infra-tools/proto/fleet/rpc/errdetails"
 )
 
 func initLaunch() *cobra.Command {

@@ -15,8 +15,8 @@ import (
 	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/status"
 	"infra-tools/fleet/env"
-	"infra-tools/fleet/rpc/controller"
 	"infra-tools/foundation/log"
+	"infra-tools/proto/fleet/rpc/controller"
 	"net/http"
 	"time"
 )

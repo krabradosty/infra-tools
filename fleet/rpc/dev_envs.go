@@ -13,10 +13,10 @@ import (
 	"google.golang.org/grpc/metadata"
 	"google.golang.org/grpc/status"
 	"infra-tools/fleet/env"
-	"infra-tools/fleet/rpc/controller"
-	"infra-tools/fleet/rpc/errdetails"
 	"infra-tools/fleet/state"
 	"infra-tools/foundation/log"
+	"infra-tools/proto/fleet/rpc/controller"
+	"infra-tools/proto/fleet/rpc/errdetails"
 	"strconv"
 	"time"
 )
