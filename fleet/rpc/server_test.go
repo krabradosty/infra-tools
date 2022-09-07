@@ -2,6 +2,7 @@ package rpc_test
 
 import (
 	"context"
+	"github.com/aws/aws-sdk-go-v2/aws"
 	"github.com/stretchr/testify/require"
 	"go.uber.org/zap"
 	"google.golang.org/grpc"
@@ -10,6 +11,7 @@ import (
 	"infra-tools/fleet/config"
 	"infra-tools/fleet/rpc"
 	"infra-tools/fleet/rpc/controller"
+	"infra-tools/fleet/state"
 	"infra-tools/fleet/tests"
 	"infra-tools/foundation/docker"
 	"infra-tools/foundation/log"
@@ -71,7 +73,7 @@ func TestServer(t *testing.T) {
 	t.Run("Can launch, start, stop and terminate", func(t *testing.T) {
 		var wg sync.WaitGroup
 		wg.Add(1)
-		ctrlClient := prepareServerTest(t, &wg, testState.logger, tests.NewAwsEC2Mock(false, false))
+		ctrlClient := prepareServerTest(t, &wg, testState.logger, &rpc.EC2MockRunnerSettings{})
 		// test cases
 		l1Out, err := ctrlClient.LaunchInstance(context.TODO(), &controller.LaunchRequest{Name: "fake-name-1", Identity: testState.engineerID, Microservices: testState.msConfig})
 		require.Nil(t, err, "LaunchInstance should not fail")
@@ -149,7 +151,7 @@ func TestServer(t *testing.T) {
 	t.Run("Can launch but fail to change state", func(t *testing.T) {
 		var wg sync.WaitGroup
 		wg.Add(1)
-		ctrlClient := prepareServerTest(t, &wg, testState.logger, tests.NewAwsEC2Mock(false, true))
+		ctrlClient := prepareServerTest(t, &wg, testState.logger, &rpc.EC2MockRunnerSettings{ChangeInstanceStateError: true})
 		// test cases
 		lOut, err := ctrlClient.LaunchInstance(context.TODO(), &controller.LaunchRequest{Name: "fake-name-2", Identity: testState.engineerID, Microservices: testState.msConfig})
 		require.Nil(t, err, "LaunchInstance should not fail")
@@ -185,7 +187,7 @@ func TestServer(t *testing.T) {
 	t.Run("Can't launch", func(t *testing.T) {
 		var wg sync.WaitGroup
 		wg.Add(1)
-		ctrlClient := prepareServerTest(t, &wg, testState.logger, tests.NewAwsEC2Mock(true, false))
+		ctrlClient := prepareServerTest(t, &wg, testState.logger, &rpc.EC2MockRunnerSettings{RunInstancesError: true})
 		// test cases
 		_, err := ctrlClient.LaunchInstance(context.TODO(), &controller.LaunchRequest{Name: "fake-name-3", Identity: testState.engineerID, Microservices: testState.msConfig})
 		require.NotNil(t, err, "LaunchInstance should fail")
@@ -214,7 +216,7 @@ func TestServer(t *testing.T) {
 	t.Run("Fails due to client mistake", func(t *testing.T) {
 		var wg sync.WaitGroup
 		wg.Add(1)
-		ctrlClient := prepareServerTest(t, &wg, testState.logger, tests.NewAwsEC2Mock(false, false))
+		ctrlClient := prepareServerTest(t, &wg, testState.logger, &rpc.EC2MockRunnerSettings{})
 		// test cases
 		_, err := ctrlClient.ChangeInstanceState(context.TODO(), &controller.ChangeInstanceStateRequest{Id: "fake", Identity: testState.engineerID, Action: "terminate"})
 		require.NotNil(t, err, "ChangeInstanceState terminate should fail")
@@ -298,7 +300,7 @@ func TestServer(t *testing.T) {
 	t.Run("Instance should fail after readiness timeout", func(t *testing.T) {
 		var wg sync.WaitGroup
 		wg.Add(1)
-		ctrlClient := prepareServerTest(t, &wg, testState.logger, tests.NewAwsEC2Mock(false, false), WithReadinessTimeout(100))
+		ctrlClient := prepareServerTest(t, &wg, testState.logger, &rpc.EC2MockRunnerSettings{}, WithReadinessTimeout(100))
 		// test cases
 		_, err := ctrlClient.LaunchInstance(context.TODO(), &controller.LaunchRequest{Name: "name-1", Identity: testState.engineerID, Microservices: testState.msConfig})
 		require.Nil(t, err, "LaunchInstance should not fail")
@@ -323,44 +325,55 @@ func bufDialer(ctx context.Context, address string) (net.Conn, error) {
 	return testState.lis.Dial()
 }
 
-type TestOption func(*config.EC2Config)
+type TestOption func(*config.DevEnvsConfig)
 
 func WithReadinessTimeout(timeout int) TestOption {
-	return func(c *config.EC2Config) {
-		c.ReadinessTimeout = timeout
+	return func(c *config.DevEnvsConfig) {
+		c.Readiness.ReadinessTimeout = timeout
 	}
 }
 
-func prepareServerTest(t *testing.T, wg *sync.WaitGroup, logger *zap.SugaredLogger, ec2Mock rpc.EC2Runner, options ...TestOption) controller.ControllerClient {
+func prepareServerTest(t *testing.T, wg *sync.WaitGroup, logger *zap.SugaredLogger, ec2MockSettings *rpc.EC2MockRunnerSettings, options ...TestOption) controller.ControllerClient {
 	// server setup
 	shutdown := make(chan os.Signal, 1)
 	db := tests.NewDBConn(t, testState.pgc.Host)
+	devEnvInst := state.NewDevEnvInstances(logger, db)
+	ec2MockSettings.Instances = devEnvInst
 	testState.lis = bufconn.Listen(1024)
 	s := grpc.NewServer()
-	ec2Conf := config.EC2Config{
-		Region:           "string",
-		Type:             "string",
-		AMI:              "string",
-		Subnets:          []string{"string"},
-		SG:               []string{"string"},
-		IAM:              "string",
-		KeyName:          "string",
-		Tags:             map[string]string{"tag": "tag"},
-		ReadinessToken:   NotifyToken,
-		ReadinessTimeout: 1200000,
+	devEnvConf := config.DevEnvsConfig{
+		EC2: config.EC2Config{
+			Type:    "string",
+			AMI:     "string",
+			Subnets: []string{"string"},
+			SG:      []string{"string"},
+			IAM:     "string",
+			KeyName: "string",
+			Tags:    map[string]string{"tag": "tag"},
+		},
+		Engineer: config.EngineerConfig{
+			InstanceLimit: 5,
+		},
+		Github: config.GithubConnectionConfig{},
+		Readiness: config.ReadinessConfig{
+			ReadinessToken:   NotifyToken,
+			ReadinessTimeout: 1200000,
+		},
+		Microservices: []config.Microservice{},
+		Chaincodes:    []config.Chaincode{},
+		WebAppBuckets: map[string]config.WebAppBuckets{
+			"qa": {
+				Bank:  "stub",
+				Admin: "stub",
+			},
+		},
 	}
 	for _, opt := range options {
-		opt(&ec2Conf)
+		opt(&devEnvConf)
 	}
 
-	controllerServer := rpc.NewController(db, logger.With("module", "controller"), shutdown, ec2Mock, ec2Conf, config.EngineerConfig{
-		InstanceLimit: 5,
-	}, "stub", []config.Microservice{}, []config.Chaincode{}, map[string]config.WebAppBuckets{
-		"qa": {
-			Bank:  "stub",
-			Admin: "stub",
-		},
-	})
+	controllerServer := rpc.NewController(db, logger.With("module", "controller"), shutdown, tests.NewAwsEC2Mock,
+		ec2MockSettings, aws.Config{}, aws.Config{}, devEnvConf, config.GithubRunnersConfig{})
 	controller.RegisterControllerServer(s, controllerServer)
 	go func() {
 		err := s.Serve(testState.lis)

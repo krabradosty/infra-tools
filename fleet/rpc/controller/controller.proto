@@ -10,6 +10,7 @@ service Controller {
   rpc ChangeInstanceState (ChangeInstanceStateRequest) returns (ChangeInstanceStateReply) {}
   rpc ListInstances (ListRequest) returns (ListReply) {}
   rpc NotifyReadiness(ReadinessRequest) returns (ReadinessReply) {}
+  rpc HandleGithubJobUpdate(HandleGithubJobUpdateRequest) returns (HandleGithubJobUpdateReply) {}
 }
 
 message LaunchRequest {
@@ -78,3 +79,17 @@ message ReadinessRequest {
 }
 
 message ReadinessReply {}
+
+message HandleGithubJobUpdateRequest {
+  string action = 1;
+  WorkflowJob workflowJob = 2;
+}
+
+// there are more fields in the object but we don't actually care about them
+message WorkflowJob {
+  int64 id = 1;
+  string status = 2;
+  repeated string labels = 3;
+}
+
+message HandleGithubJobUpdateReply {}

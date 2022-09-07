@@ -1,50 +1,101 @@
 version: "v1.0.0"
+
 port: 55601
-engineer:
-  instance_limit: 0
-github:
-  token: PS->arn:aws:ssm:eu-west-1:247521507133:parameter/central-ms-gitHubToken
+
 postgres:
   host: "localhost:5432"
   db: "postgres"
   user: "postgres"
   password: "postgres"
   ssl: false
+
 telemetry:
   tracing:
-    enabled: true
+    enabled: false
     url: "localhost:4317"
     tls: false
-ec2:
-  region:   eu-west-1
-  type:     t3.medium
-  ami:      ami-0e73599e0d24aee74
-  subnets:
+
+aws:
+  int:
+    region: eu-west-1
+  prod:
+    region: eu-central-1
+    role_to_assume: arn:aws:iam::859852753396:role/int-fleet
+
+github_runners:
+  ec2:
+    type:     t3.medium
+    ami:      ami-07c2e6b437b698d63
+    subnets:
+    - subnet-0208c347eeeb50f72
+    - subnet-0537b3bddf449f144
+    - subnet-03e538d1fe1f8f9a5
+    - subnet-07dbced31d971f861
+    sg:
+    - sg-0490e9cec9caa526b
+    key: production
+    tags:
+      system: sl
+      owner: fleet
+      ephemeral: 'true'
+    userdata: |
+              #!/bin/bash
+              sudo -i -u ubuntu bash << EOF
+              cd /opt/optherium/actions-runner
+              ./config.sh --url https://github.com/Optherium \
+              --token {{.runner_registration_token}} \
+              --name fleet-github-runner-{{.job_id}} \
+              --ephemeral \
+              --labels {{Join .labels ","}} \
+              --runnergroup Default \
+              --work _work
+              ./run.sh
+              EOF
+              sudo shutdown -h now
+  github:
+    token: PS->arn:aws:ssm:eu-west-1:247521507133:parameter/int-githubRunnerToken
+  iam:
+    generic: arn:aws:iam::859852753396:instance-profile/sl-githubRunner
+
+dev_envs:
+  engineer:
+    instance_limit: 0
+
+  github:
+    token: PS->arn:aws:ssm:eu-west-1:247521507133:parameter/int-gitHubToken
+
+  ec2:
+    type:     t3.medium
+    ami:      ami-0e73599e0d24aee74
+    subnets:
     - subnet-08097bff98b3ddd6e
-  sg:
+    sg:
     - sg-07e613c869854fbd8
-  iam: arn:aws:iam::247521507133:instance-profile/int-ec2Instance
-  key: int-default
-  tags:
-    system: fleet
-  userdata: |
-            #!/bin/bash
-            sudo -i -u ubuntu bash << EOF
-            aws ecr get-login-password --region eu-central-1 | docker login --username AWS --password-stdin 859852753396.dkr.ecr.eu-central-1.amazonaws.com
-            mkdir -p tmp && cd tmp
-            git clone https://Optherium:$(cat /home/ubuntu/.github_token)@github.com/Optherium/infra
-            cd infra/ecosystem-consortium
-            ansible-playbook -i dev/hosts deploy-dev-env.yml -e mode={{ .Mode }} -e github_token=$(cat /home/ubuntu/.github_token) {{ with .MicroserviceTags }} {{ range . }} -e {{ .Name }}_service_tag={{ .Tag }} {{ end }} {{ end }} {{ with .ChaincodeVersions }} {{ range . }} -e {{ .Name }}_chaincode_{{ .Type }}={{ .Tag }} {{ end }} {{ end }}
-            ansible-playbook -i dev/hosts deploy-fleet-instance.yml -e mode={{ .Mode }} -e github_token=$(cat /home/ubuntu/.github_token) {{ with .MicroserviceTags }} {{ range . }} -e {{ .Name }}_service_tag={{ .Tag }} {{ end }} {{ end }} {{ with .ChaincodeVersions }} {{ range . }} -e {{ .Name }}_chaincode_{{ .Type }}={{ .Tag }} {{ end }} {{ end }} -e web_distribution_bucket={{ .WebAppBucket }}
-            rm /home/ubuntu/.github_token
-            rm -rf ~/tmp
-            {{ if ne .SSHKey "" }}echo "{{ .SSHKey }}" >> /home/ubuntu/.ssh/authorized_keys {{ end }}
-            aws ecr get-login-password --region eu-west-1 | docker login --username AWS --password-stdin 247521507133.dkr.ecr.eu-west-1.amazonaws.com
-            docker run --rm 247521507133.dkr.ecr.eu-west-1.amazonaws.com/fleet-cli:latest sys instance-ready -ssl -fleet int-fleet.internal.optherium.io:443 -id {{ .InstanceID }} -token {{ .NotifyToken }}
-            EOF
-  readiness_token: 5xexNwF0oqW307pPercepINe
-  readiness_timeout: 1200000 # ms
-microservices:
+    iam: arn:aws:iam::247521507133:instance-profile/int-ec2Instance
+    key: int-default
+    tags:
+      system: fleet
+    userdata: |
+              #!/bin/bash
+              sudo -i -u ubuntu bash << EOF
+              aws ecr get-login-password --region eu-central-1 | docker login --username AWS --password-stdin 859852753396.dkr.ecr.eu-central-1.amazonaws.com
+              mkdir -p tmp && cd tmp
+              git clone https://Optherium:$(cat /home/ubuntu/.github_token)@github.com/Optherium/infra
+              cd infra/ecosystem-consortium
+              ansible-playbook -i dev/hosts deploy-dev-env.yml -e mode={{ .Mode }} -e github_token=$(cat /home/ubuntu/.github_token) {{ with .MicroserviceTags }} {{ range . }} -e {{ .Name }}_service_tag={{ .Tag }} {{ end }} {{ end }} {{ with .ChaincodeVersions }} {{ range . }} -e {{ .Name }}_chaincode_{{ .Type }}={{ .Tag }} {{ end }} {{ end }}
+              ansible-playbook -i dev/hosts deploy-fleet-instance.yml -e mode={{ .Mode }} -e github_token=$(cat /home/ubuntu/.github_token) {{ with .MicroserviceTags }} {{ range . }} -e {{ .Name }}_service_tag={{ .Tag }} {{ end }} {{ end }} {{ with .ChaincodeVersions }} {{ range . }} -e {{ .Name }}_chaincode_{{ .Type }}={{ .Tag }} {{ end }} {{ end }} -e web_distribution_bucket={{ .WebAppBucket }}
+              rm /home/ubuntu/.github_token
+              rm -rf ~/tmp
+              {{ if ne .SSHKey "" }}echo "{{ .SSHKey }}" >> /home/ubuntu/.ssh/authorized_keys {{ end }}
+              aws ecr get-login-password --region eu-west-1 | docker login --username AWS --password-stdin 247521507133.dkr.ecr.eu-west-1.amazonaws.com
+              docker run --rm 247521507133.dkr.ecr.eu-west-1.amazonaws.com/fleet-cli:latest sys instance-ready -ssl -fleet int-fleet.internal.optherium.io:443 -id {{ .InstanceID }} -token {{ .NotifyToken }}
+              EOF
+
+  readiness:
+    readiness_token: 5xexNwF0oqW307pPercepINe
+    readiness_timeout: 1200000 # ms
+
+  microservices:
   - name: autopayment
     repo: autopayment-service
   - name: backoffice
@@ -72,13 +123,13 @@ microservices:
   - name: backofficePQ
     repo: banking-backoffice-pq
 
-web_app_buckets:
-  qa:
-    bank:  ecos-qapfs-bankwebapp
-    admin: ecos-qapfs-adminwebapp
-  rc:
-    bank:  ecos-rc-bankwebapp
-    admin: ecos-rc-adminwebapp
-  stage:
-    bank:  ecos-ybpfs-bankwebapp
-    admin: ecos-ybpfs-adminwebapp
+  web_app_buckets:
+    qa:
+      bank:  ecos-qapfs-bankwebapp
+      admin: ecos-qapfs-adminwebapp
+    rc:
+      bank:  ecos-rc-bankwebapp
+      admin: ecos-rc-adminwebapp
+    stage:
+      bank:  ecos-ybpfs-bankwebapp
+      admin: ecos-ybpfs-adminwebapp

@@ -143,3 +143,17 @@ func (this *ReadinessRequest) Validate() error {
 func (this *ReadinessReply) Validate() error {
 	return nil
 }
+func (this *HandleGithubJobUpdateRequest) Validate() error {
+	if this.WorkflowJob != nil {
+		if err := github_com_mwitkow_go_proto_validators.CallValidatorIfExists(this.WorkflowJob); err != nil {
+			return github_com_mwitkow_go_proto_validators.FieldError("WorkflowJob", err)
+		}
+	}
+	return nil
+}
+func (this *WorkflowJob) Validate() error {
+	return nil
+}
+func (this *HandleGithubJobUpdateReply) Validate() error {
+	return nil
+}

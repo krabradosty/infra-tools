@@ -18,7 +18,7 @@ import (
 // 2. displaying only running instances in list without --all
 var InstanceRunningStates = []string{"running", "provisioned", "initialized", "stopped"}
 
-type Instances struct {
+type DevEnvInstances struct {
 	logger *zap.SugaredLogger
 	db     *sqlx.DB
 }
@@ -33,11 +33,11 @@ type InstanceInfo struct {
 	State      string         `db:"state"`
 }
 
-func NewInstances(l *zap.SugaredLogger, db *sqlx.DB) *Instances {
-	return &Instances{logger: l, db: db}
+func NewDevEnvInstances(l *zap.SugaredLogger, db *sqlx.DB) *DevEnvInstances {
+	return &DevEnvInstances{logger: l, db: db}
 }
 
-func (inst Instances) Init(ctx context.Context, name string, engineerID int) (int, error) {
+func (inst DevEnvInstances) Init(ctx context.Context, name string, engineerID int) (int, error) {
 	spanCtx, span := otel.Tracer("fleet").Start(ctx, "db.instances.init",
 		trace.WithAttributes(attribute.Int("user_id", engineerID)))
 	defer span.End()
@@ -53,7 +53,7 @@ func (inst Instances) Init(ctx context.Context, name string, engineerID int) (in
 	return id, nil
 }
 
-func (inst Instances) AddDetails(ctx context.Context, id int, awsID, privateIP string) error {
+func (inst DevEnvInstances) AddDetails(ctx context.Context, id int, awsID, privateIP string) error {
 	spanCtx, span := otel.Tracer("fleet").Start(ctx, "db.instances.addDetails",
 		trace.WithAttributes(attribute.Int("instance_id", id)))
 	defer span.End()
@@ -75,7 +75,7 @@ func (inst Instances) AddDetails(ctx context.Context, id int, awsID, privateIP s
 	return nil
 }
 
-func (inst Instances) UpdateState(ctx context.Context, id int, state string) error {
+func (inst DevEnvInstances) UpdateState(ctx context.Context, id int, state string) error {
 	spanCtx, span := otel.Tracer("fleet").Start(ctx, "db.instances.updateState",
 		trace.WithAttributes(attribute.Int("instance_id", id)))
 	defer span.End()
@@ -97,7 +97,7 @@ func (inst Instances) UpdateState(ctx context.Context, id int, state string) err
 	return nil
 }
 
-func (inst Instances) Get(ctx context.Context, id int) (*InstanceInfo, error) {
+func (inst DevEnvInstances) Get(ctx context.Context, id int) (*InstanceInfo, error) {
 	spanCtx, span := otel.Tracer("fleet").Start(ctx, "db.instances.get",
 		trace.WithAttributes(attribute.Int("instance_id", id)))
 	defer span.End()
@@ -113,7 +113,23 @@ func (inst Instances) Get(ctx context.Context, id int) (*InstanceInfo, error) {
 	return instInfo, nil
 }
 
-func (inst Instances) List(ctx context.Context, engineerID int) ([]InstanceInfo, error) {
+func (inst DevEnvInstances) GetByAWSID(ctx context.Context, awsID string) (*InstanceInfo, error) {
+	spanCtx, span := otel.Tracer("fleet").Start(ctx, "db.instances.getByAWSID",
+		trace.WithAttributes(attribute.String("aws_id", awsID)))
+	defer span.End()
+
+	instInfo := new(InstanceInfo)
+	err := inst.db.GetContext(spanCtx, instInfo,
+		`SELECT instances.id as id, instances.name as name, aws_id, private_ip, owner, email as owner_email, state  FROM instances INNER JOIN engineers ON instances.owner = engineers.id
+		WHERE aws_id = $1`, awsID)
+	if err != nil {
+		return nil, errors.Wrap(err, "Get instance by aws id query failed")
+	}
+	inst.logger.Debugw("Get instance by aws id ended successfully", "aws_id", awsID)
+	return instInfo, nil
+}
+
+func (inst DevEnvInstances) List(ctx context.Context, engineerID int) ([]InstanceInfo, error) {
 	spanCtx, span := otel.Tracer("fleet").Start(ctx, "db.instances.list",
 		trace.WithAttributes(attribute.Int("user_id", engineerID)))
 	defer span.End()
@@ -129,7 +145,7 @@ func (inst Instances) List(ctx context.Context, engineerID int) ([]InstanceInfo,
 	return info, nil
 }
 
-func (inst Instances) CountRunning(ctx context.Context, engineerID int) (int, error) {
+func (inst DevEnvInstances) CountRunning(ctx context.Context, engineerID int) (int, error) {
 	spanCtx, span := otel.Tracer("fleet").Start(ctx, "db.instances.countRunning",
 		trace.WithAttributes(attribute.Int("engineerID", engineerID)))
 	defer span.End()

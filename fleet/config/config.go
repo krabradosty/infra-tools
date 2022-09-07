@@ -13,27 +13,46 @@ const (
 
 type GlobalConfig struct {
 	Version       string
-	EC2           EC2Config
-	Engineer      EngineerConfig
-	Github        GithubConfig
+	AWS           AwsConfig
+	DevEnvs       DevEnvsConfig       `mapstructure:"dev_envs"`
+	GithubRunners GithubRunnersConfig `mapstructure:"github_runners"`
 	Port          int
 	Postgres      database.Config
-	Microservices []Microservice
-	Chaincodes    []Chaincode
-	WebAppBuckets map[string]WebAppBuckets `mapstructure:"web_app_buckets"`
 	Telemetry     TelemetryConfig
 }
 
+type AwsConfig struct {
+	Int  AWSAccountConfig
+	Prod AWSAccountConfig
+}
+
+type AWSAccountConfig struct {
+	Region       string
+	RoleToAssume string `mapstructure:"role_to_assume"`
+}
+
+type DevEnvsConfig struct {
+	EC2           EC2Config
+	Engineer      EngineerConfig
+	Github        GithubConnectionConfig
+	Readiness     ReadinessConfig
+	Microservices []Microservice
+	Chaincodes    []Chaincode
+	WebAppBuckets map[string]WebAppBuckets `mapstructure:"web_app_buckets"`
+}
+
 type EC2Config struct {
-	Region           string
-	Type             string
-	AMI              string
-	Subnets          []string
-	SG               []string
-	IAM              string
-	Tags             map[string]string
-	KeyName          string `mapstructure:"key"`
-	UserData         string
+	Type     string
+	AMI      string
+	Subnets  []string
+	SG       []string
+	IAM      string
+	Tags     map[string]string
+	KeyName  string `mapstructure:"key"`
+	UserData string
+}
+
+type ReadinessConfig struct {
 	ReadinessToken   string `mapstructure:"readiness_token"`
 	ReadinessTimeout int    `mapstructure:"readiness_timeout"`
 }
@@ -42,7 +61,7 @@ type EngineerConfig struct {
 	InstanceLimit int `mapstructure:"instance_limit"`
 }
 
-type GithubConfig struct {
+type GithubConnectionConfig struct {
 	Token string
 }
 
@@ -70,6 +89,12 @@ type Chaincode struct {
 type WebAppBuckets struct {
 	Bank  string
 	Admin string
+}
+
+type GithubRunnersConfig struct {
+	IAM    map[string]string
+	EC2    EC2Config
+	Github GithubConnectionConfig
 }
 
 func Load(ctx context.Context, path string) (*GlobalConfig, error) {

@@ -4,7 +4,8 @@ import (
 	"context"
 	"fmt"
 	awsConfig "github.com/aws/aws-sdk-go-v2/config"
-	awsEC2SDK "github.com/aws/aws-sdk-go-v2/service/ec2"
+	"github.com/aws/aws-sdk-go-v2/credentials/stscreds"
+	"github.com/aws/aws-sdk-go-v2/service/sts"
 	"github.com/pkg/errors"
 	"go.opentelemetry.io/contrib/instrumentation/google.golang.org/grpc/otelgrpc"
 	"go.uber.org/zap"
@@ -84,13 +85,23 @@ func run(rootCtx context.Context, logger *zap.SugaredLogger) error {
 	// AWS SDK
 	ctx, cancel = context.WithTimeout(rootCtx, 3*time.Second)
 	defer cancel()
-	awsConf, err := awsConfig.LoadDefaultConfig(ctx)
+	intConfig, err := awsConfig.LoadDefaultConfig(ctx, awsConfig.WithRegion(gConf.AWS.Int.Region))
 	if err != nil {
-		return errors.Wrap(err, "load aws config")
+		return errors.Wrap(err, "create aws int config")
 	}
-	awsEC2 := awsEC2SDK.NewFromConfig(awsConf, func(options *awsEC2SDK.Options) {
-		options.Region = gConf.EC2.Region
-	})
+	stsSvc := sts.NewFromConfig(intConfig)
+	prodConfig, err := awsConfig.LoadDefaultConfig(ctx, awsConfig.WithRegion(gConf.AWS.Prod.Region),
+		awsConfig.WithCredentialsProvider(stscreds.NewAssumeRoleProvider(
+			stsSvc,
+			gConf.AWS.Prod.RoleToAssume,
+			func(options *stscreds.AssumeRoleOptions) {
+				options.RoleSessionName = "fleet_prod"
+			},
+		)),
+	)
+	if err != nil {
+		return errors.Wrap(err, "create aws prod config")
+	}
 
 	// ==============================================
 	// Run GRPC Server
@@ -99,8 +110,8 @@ func run(rootCtx context.Context, logger *zap.SugaredLogger) error {
 		return errors.Wrap(err, "fail to start tcp listener")
 	}
 	server := grpc.NewServer(grpc.UnaryInterceptor(otelgrpc.UnaryServerInterceptor()))
-	controllerServer := rpc.NewController(db, logger.With("module", "controller"), shutdown, awsEC2, gConf.EC2,
-		gConf.Engineer, gConf.Github.Token, gConf.Microservices, gConf.Chaincodes, gConf.WebAppBuckets)
+	controllerServer := rpc.NewController(db, logger.With("module", "controller"), shutdown,
+		rpc.NewAWSEC2Client, nil, intConfig, prodConfig, gConf.DevEnvs, gConf.GithubRunners)
 	controller.RegisterControllerServer(server, controllerServer)
 	// Channel to listen for errors coming from the listener.
 	serverErrors := make(chan error, 1)
@@ -113,7 +124,10 @@ func run(rootCtx context.Context, logger *zap.SugaredLogger) error {
 	// Shutdown
 	select {
 	case err := <-serverErrors:
-		listener.Close()
+		closeErr := listener.Close()
+		if closeErr != nil {
+			logger.Error("fail to close grpc listener: ", closeErr)
+		}
 		return errors.Wrap(err, "grpc server listen error")
 	case sig := <-shutdown:
 		logger.Infof("Starting graceful shutdown, received signal: %v", sig)

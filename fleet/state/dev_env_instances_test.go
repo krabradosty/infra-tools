@@ -12,7 +12,7 @@ import (
 func TestInstances(t *testing.T) {
 	db := tests.NewDBConn(t, testState.pgc.Host)
 	eng := state.NewEngineers(testState.logger, db)
-	inst := state.NewInstances(testState.logger, db)
+	inst := state.NewDevEnvInstances(testState.logger, db)
 	name := "kevin instance"
 	email := "kevin_instance@test.com"
 	password := "strong_1989"

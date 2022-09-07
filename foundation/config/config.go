@@ -7,9 +7,7 @@ import (
 	awsConfig "github.com/aws/aws-sdk-go-v2/config"
 	awsAppConfSDK "github.com/aws/aws-sdk-go-v2/service/appconfig"
 	awsS3SDK "github.com/aws/aws-sdk-go-v2/service/s3"
-	"github.com/aws/aws-sdk-go/aws"
-	"github.com/aws/aws-sdk-go/aws/session"
-	"github.com/aws/aws-sdk-go/service/ssm"
+	"github.com/aws/aws-sdk-go-v2/service/ssm"
 	"github.com/pkg/errors"
 	"github.com/spf13/viper"
 	"os"
@@ -196,22 +194,25 @@ func getEnv(key string) (string, error) {
 }
 
 func getParameter(name string) (string, error) {
+	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	defer cancel()
+
 	errMsg := fmt.Sprintf("could not get value \"%s\" from parameter store", name)
 	split := strings.Split(name, ":") // name should be arn
 	region := split[3]
 	parameterName := strings.TrimPrefix(split[5], "parameter/")
 
-	sess, err := session.NewSession(&aws.Config{
-		Region: aws.String(region),
-	})
+	cfg, err := awsConfig.LoadDefaultConfig(
+		ctx,
+		awsConfig.WithDefaultRegion(region),
+	)
 	if err != nil {
 		return "", errors.Wrap(err, errMsg)
 	}
-	svc := ssm.New(sess)
-	decryption := true // always true as this will be ignored for unencrypted parameters
-	res, err := svc.GetParameter(&ssm.GetParameterInput{
+	svc := ssm.NewFromConfig(cfg)
+	res, err := svc.GetParameter(ctx, &ssm.GetParameterInput{
 		Name:           &parameterName,
-		WithDecryption: &decryption,
+		WithDecryption: true,
 	})
 	if err != nil {
 		return "", errors.Wrap(err, errMsg)

@@ -7,11 +7,10 @@ import (
 	"encoding/base64"
 	"encoding/json"
 	"fmt"
-	"github.com/aws/aws-sdk-go/aws"
-	"github.com/aws/aws-sdk-go/aws/credentials/stscreds"
-	"github.com/aws/aws-sdk-go/aws/session"
-	"github.com/aws/aws-sdk-go/service/ecr"
-	"github.com/aws/aws-sdk-go/service/ssm"
+	"github.com/aws/aws-sdk-go-v2/aws"
+	"github.com/aws/aws-sdk-go-v2/service/ecr"
+	"github.com/aws/aws-sdk-go-v2/service/ecr/types"
+	"github.com/aws/aws-sdk-go-v2/service/ssm"
 	"github.com/go-git/go-git/v5"
 	gitConfig "github.com/go-git/go-git/v5/config"
 	"github.com/go-git/go-git/v5/storage/memory"
@@ -25,11 +24,18 @@ import (
 	"time"
 )
 
+var templateFunctions = txtTemplate.FuncMap{
+	"ToUpper": strings.ToUpper,
+	"ToLower": strings.ToLower,
+	"Join":    strings.Join,
+}
+
 type Builder struct {
 	allMicroservices []config.Microservice
 	allChaincodes    []config.Chaincode
 	webAppBuckets    map[string]config.WebAppBuckets
 	githubToken      string
+	awsProdConfig    aws.Config
 }
 
 type MsTag struct {
@@ -90,22 +96,14 @@ func (b *Builder) RenderUserData(ctx context.Context, template string, templateD
 	templateData.MicroserviceTags = msTags
 	templateData.ChaincodeVersions = ccVersions
 
-	t, err := txtTemplate.New("UserData").Parse(template)
-	if err != nil {
-		span.AddEvent("fail to parse UserData")
-		span.RecordError(err)
-		span.SetStatus(otelCodes.Error, "fail")
-		return "", err
-	}
-	var rendered bytes.Buffer
-	err = t.Execute(&rendered, templateData)
+	userDataString, err := RenderTemplate(template, templateData)
 	if err != nil {
 		span.AddEvent("fail to render UserData")
 		span.RecordError(err)
 		span.SetStatus(otelCodes.Error, "fail")
 		return "", err
 	}
-	userData := base64.StdEncoding.EncodeToString(rendered.Bytes())
+	userData := base64.StdEncoding.EncodeToString([]byte(userDataString))
 	span.SetStatus(otelCodes.Ok, "success")
 	return userData, nil
 }
@@ -182,13 +180,7 @@ func (b *Builder) fillCcPreset(tag string, _type string) []*CcVersion {
 
 // getLatestVersionedMs function gets latest semantically tagged version of each microservice
 func (b *Builder) getLatestVersionedMs(ctx context.Context) ([]*MsTag, error) {
-	sess, err := session.NewSession(&aws.Config{
-		Region: aws.String("eu-central-1"),
-	})
-	if err != nil {
-		return nil, err
-	}
-	svc := ecr.New(sess)
+	svc := ecr.NewFromConfig(b.awsProdConfig)
 	var s []*MsTag
 	for _, ms := range b.allMicroservices {
 		latest, err := getLatestEcrRepoTag(ctx, svc, ms.Repo)
@@ -225,32 +217,10 @@ func (b *Builder) getMsVersions(ctx context.Context, clusterName string) ([]*MsT
 	var ms []*MsTag
 	var ccs []*CcVersion
 
-	sess, err := session.NewSession()
-	if err != nil {
-		return nil, nil, err
-	}
-
-	// TODO move to config
-	roleToAssumeArn := "arn:aws:iam::859852753396:role/int-fleet-server"
-
-	sess, err = session.NewSession(&aws.Config{
-		Region: aws.String("eu-central-1"),
-		Credentials: stscreds.NewCredentials(
-			sess,
-			roleToAssumeArn,
-			func(provider *stscreds.AssumeRoleProvider) {
-				provider.RoleSessionName = "fleet_get_ms_versions"
-			},
-		),
-	})
-	if err != nil {
-		return nil, nil, err
-	}
-
-	svc := ssm.New(sess)
+	svc := ssm.NewFromConfig(b.awsProdConfig)
 	parameterName := fmt.Sprintf("%s-msVersions", clusterName)
 
-	res, err := svc.GetParameterWithContext(ctx, &ssm.GetParameterInput{
+	res, err := svc.GetParameter(ctx, &ssm.GetParameterInput{
 		Name: &parameterName,
 	})
 	if err != nil {
@@ -319,6 +289,19 @@ func (b *Builder) getPreset(ctx context.Context, name string) ([]*MsTag, []*CcVe
 	return ms, cc, err
 }
 
+func RenderTemplate(template string, data interface{}) (string, error) {
+	t, err := txtTemplate.New("sometemplate").Funcs(templateFunctions).Parse(template)
+	if err != nil {
+		return "", err
+	}
+	var rendered bytes.Buffer
+	err = t.Execute(&rendered, data)
+	if err != nil {
+		return "", err
+	}
+	return rendered.String(), err
+}
+
 // mapToSliceOfMsTag function creates a slice of MsTag instances from a map of names to versions (needed for templating)
 func mapToSliceOfMsTag(m map[string]string) []*MsTag {
 	var s []*MsTag
@@ -367,30 +350,27 @@ func tagLess(tagOne, tagTwo string) bool {
 }
 
 // getLatestEcrRepoTag gets latest semantically versioned tag from ECR repo
-func getLatestEcrRepoTag(ctx context.Context, svc *ecr.ECR, name string) (string, error) {
+func getLatestEcrRepoTag(ctx context.Context, svc ecr.DescribeImagesAPIClient, name string) (string, error) {
 	latest := "latest"
 	latestPushedAt := time.Unix(0, 0)
 
-	tagStatus := "TAGGED"
 	registry := "859852753396"
 
-	err := svc.DescribeImagesPagesWithContext(ctx, &ecr.DescribeImagesInput{
-		Filter:         &ecr.DescribeImagesFilter{TagStatus: &tagStatus},
+	res, err := svc.DescribeImages(ctx, &ecr.DescribeImagesInput{
+		Filter:         &types.DescribeImagesFilter{TagStatus: "TAGGED"},
 		RepositoryName: &name,
 		RegistryId:     &registry,
-	}, func(res *ecr.DescribeImagesOutput, _ bool) bool {
-		for _, image := range res.ImageDetails {
-			for _, tag := range image.ImageTags {
-				if strings.HasPrefix(*tag, "v") {
-					if image.ImagePushedAt.After(latestPushedAt) {
-						latest = *tag
-						latestPushedAt = *image.ImagePushedAt
-					}
+	})
+	for _, image := range res.ImageDetails {
+		for _, tag := range image.ImageTags {
+			if strings.HasPrefix(tag, "v") {
+				if image.ImagePushedAt.After(latestPushedAt) {
+					latest = tag
+					latestPushedAt = *image.ImagePushedAt
 				}
 			}
 		}
-		return true
-	})
+	}
 	if err != nil {
 		return "", err
 	}

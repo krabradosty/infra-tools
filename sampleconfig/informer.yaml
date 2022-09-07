@@ -8,3 +8,11 @@ clientFigmaFiles:
   d0pYDxIwTFoftUe8bPZjKP: omniwiremoney
   mxj3iq990aXRtn2vnhQY8m: atmen
   hWqCWNzXS5yHnWNfSMS6p4: omniwiremoneyus
+
+fleet:
+  address: localhost:55601
+  ssl: false
+
+github:
+  verifySignature: false
+  webhookSecret: stub

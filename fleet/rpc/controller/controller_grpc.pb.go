@@ -22,6 +22,7 @@ type ControllerClient interface {
 	ChangeInstanceState(ctx context.Context, in *ChangeInstanceStateRequest, opts ...grpc.CallOption) (*ChangeInstanceStateReply, error)
 	ListInstances(ctx context.Context, in *ListRequest, opts ...grpc.CallOption) (*ListReply, error)
 	NotifyReadiness(ctx context.Context, in *ReadinessRequest, opts ...grpc.CallOption) (*ReadinessReply, error)
+	HandleGithubJobUpdate(ctx context.Context, in *HandleGithubJobUpdateRequest, opts ...grpc.CallOption) (*HandleGithubJobUpdateReply, error)
 }
 
 type controllerClient struct {
@@ -68,6 +69,15 @@ func (c *controllerClient) NotifyReadiness(ctx context.Context, in *ReadinessReq
 	return out, nil
 }
 
+func (c *controllerClient) HandleGithubJobUpdate(ctx context.Context, in *HandleGithubJobUpdateRequest, opts ...grpc.CallOption) (*HandleGithubJobUpdateReply, error) {
+	out := new(HandleGithubJobUpdateReply)
+	err := c.cc.Invoke(ctx, "/controller.Controller/HandleGithubJobUpdate", in, out, opts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
 // ControllerServer is the server API for Controller service.
 // All implementations must embed UnimplementedControllerServer
 // for forward compatibility
@@ -76,6 +86,7 @@ type ControllerServer interface {
 	ChangeInstanceState(context.Context, *ChangeInstanceStateRequest) (*ChangeInstanceStateReply, error)
 	ListInstances(context.Context, *ListRequest) (*ListReply, error)
 	NotifyReadiness(context.Context, *ReadinessRequest) (*ReadinessReply, error)
+	HandleGithubJobUpdate(context.Context, *HandleGithubJobUpdateRequest) (*HandleGithubJobUpdateReply, error)
 	mustEmbedUnimplementedControllerServer()
 }
 
@@ -94,6 +105,9 @@ func (UnimplementedControllerServer) ListInstances(context.Context, *ListRequest
 }
 func (UnimplementedControllerServer) NotifyReadiness(context.Context, *ReadinessRequest) (*ReadinessReply, error) {
 	return nil, status.Errorf(codes.Unimplemented, "method NotifyReadiness not implemented")
+}
+func (UnimplementedControllerServer) HandleGithubJobUpdate(context.Context, *HandleGithubJobUpdateRequest) (*HandleGithubJobUpdateReply, error) {
+	return nil, status.Errorf(codes.Unimplemented, "method HandleGithubJobUpdate not implemented")
 }
 func (UnimplementedControllerServer) mustEmbedUnimplementedControllerServer() {}
 
@@ -180,6 +194,24 @@ func _Controller_NotifyReadiness_Handler(srv interface{}, ctx context.Context, d
 	return interceptor(ctx, in, info, handler)
 }
 
+func _Controller_HandleGithubJobUpdate_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(HandleGithubJobUpdateRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(ControllerServer).HandleGithubJobUpdate(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: "/controller.Controller/HandleGithubJobUpdate",
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(ControllerServer).HandleGithubJobUpdate(ctx, req.(*HandleGithubJobUpdateRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
 // Controller_ServiceDesc is the grpc.ServiceDesc for Controller service.
 // It's only intended for direct use with grpc.RegisterService,
 // and not to be introspected or modified (even as a copy)
@@ -202,6 +234,10 @@ var Controller_ServiceDesc = grpc.ServiceDesc{
 		{
 			MethodName: "NotifyReadiness",
 			Handler:    _Controller_NotifyReadiness_Handler,
+		},
+		{
+			MethodName: "HandleGithubJobUpdate",
+			Handler:    _Controller_HandleGithubJobUpdate_Handler,
 		},
 	},
 	Streams:  []grpc.StreamDesc{},

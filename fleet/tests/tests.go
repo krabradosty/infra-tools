@@ -11,6 +11,8 @@ import (
 	_ "github.com/golang-migrate/migrate/v4/source/file"       // required by migrations
 	"github.com/jmoiron/sqlx"
 	"github.com/pkg/errors"
+	"infra-tools/fleet/rpc"
+	"infra-tools/fleet/state"
 	"infra-tools/foundation/database"
 	"infra-tools/foundation/docker"
 	"math/rand"
@@ -47,8 +49,8 @@ func InitDB(cDef docker.ContainerDef, schemaPath string) (docker.Container, func
 			panic(err)
 		}
 	}
-	fmt.Println("Wait 2 seconds container to start")
-	time.Sleep(2 * time.Second)
+	fmt.Println("Wait 5 seconds for container to start")
+	time.Sleep(5 * time.Second)
 	conf := defaultDBConf
 	conf.Host = container.Host
 	done, err := database.Migrate(conf, fmt.Sprintf("file://%s", schemaPath))
@@ -108,18 +110,18 @@ func executeDBQuery(host string, query string) error {
 	return nil
 }
 
-func NewAwsEC2Mock(runInstancesError, changeInstanceStateError bool) *AwsEC2ClientMock {
+func NewAwsEC2Mock(_ *rpc.EC2RunnerSettings, settings *rpc.EC2MockRunnerSettings) rpc.EC2Runner {
 	return &AwsEC2ClientMock{
-		runInstancesAlwaysError:        runInstancesError,
-		changeInstanceStateAlwaysError: changeInstanceStateError,
-		instances:                      make(map[string]string),
+		runInstancesAlwaysError:        settings.RunInstancesError,
+		changeInstanceStateAlwaysError: settings.ChangeInstanceStateError,
+		instances:                      settings.Instances,
 	}
 }
 
 type AwsEC2ClientMock struct {
 	runInstancesAlwaysError        bool
 	changeInstanceStateAlwaysError bool
-	instances                      map[string]string
+	instances                      *state.DevEnvInstances
 }
 
 func (m *AwsEC2ClientMock) RunInstances(context.Context, *awsEC2SDK.RunInstancesInput, ...func(*awsEC2SDK.Options)) (*awsEC2SDK.RunInstancesOutput, error) {
@@ -133,7 +135,6 @@ func (m *AwsEC2ClientMock) RunInstances(context.Context, *awsEC2SDK.RunInstances
 	}
 	privIP := hex.EncodeToString(token)
 	awsID := privIP
-	m.instances[awsID] = privIP
 	return &awsEC2SDK.RunInstancesOutput{
 		Instances: []awsEC2SDKTypes.Instance{
 			{InstanceId: &awsID, PrivateIpAddress: &privIP},
@@ -146,9 +147,10 @@ func (m *AwsEC2ClientMock) TerminateInstances(ctx context.Context, in *awsEC2SDK
 		return nil, errors.New("fake transient error")
 	}
 	awsID := in.InstanceIds[0]
-	_, ok := m.instances[awsID]
-	if !ok {
-		return nil, errors.New("fake instance doesn't exist")
+
+	_, err := m.instances.GetByAWSID(ctx, awsID)
+	if err != nil {
+		return nil, errors.Wrap(err, "error when getting instance to terminate")
 	}
 	return &awsEC2SDK.TerminateInstancesOutput{
 		TerminatingInstances: []awsEC2SDKTypes.InstanceStateChange{
@@ -162,9 +164,9 @@ func (m *AwsEC2ClientMock) StopInstances(ctx context.Context, in *awsEC2SDK.Stop
 		return nil, errors.New("fake transient error")
 	}
 	awsID := in.InstanceIds[0]
-	_, ok := m.instances[awsID]
-	if !ok {
-		return nil, errors.New("fake instance doesn't exist")
+	_, err := m.instances.GetByAWSID(ctx, awsID)
+	if err != nil {
+		return nil, errors.Wrap(err, "error when getting instance to stop")
 	}
 	return &awsEC2SDK.StopInstancesOutput{
 		StoppingInstances: []awsEC2SDKTypes.InstanceStateChange{
@@ -178,9 +180,9 @@ func (m *AwsEC2ClientMock) StartInstances(ctx context.Context, in *awsEC2SDK.Sta
 		return nil, errors.New("fake transient error")
 	}
 	awsID := in.InstanceIds[0]
-	_, ok := m.instances[awsID]
-	if !ok {
-		return nil, errors.New("fake instance doesn't exist")
+	_, err := m.instances.GetByAWSID(ctx, awsID)
+	if err != nil {
+		return nil, errors.Wrap(err, "error when getting instance to start")
 	}
 	return &awsEC2SDK.StartInstancesOutput{
 		StartingInstances: []awsEC2SDKTypes.InstanceStateChange{
