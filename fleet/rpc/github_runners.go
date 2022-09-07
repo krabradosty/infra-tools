@@ -27,6 +27,11 @@ func (c *Controller) HandleGithubJobUpdate(ctx context.Context, req *controller.
 	span := trace.SpanFromContext(ctx)
 	span.SetAttributes(attribute.Int("workflow_job_id", int(req.GetWorkflowJob().GetId())))
 
+	// if the requested runner is not self-hosted return OK
+	if !containsString(req.GetWorkflowJob().GetLabels(), "self-hosted") {
+		return &controller.HandleGithubJobUpdateReply{}, nil
+	}
+
 	jobID := int(req.GetWorkflowJob().GetId())
 
 	switch req.GetAction() {
