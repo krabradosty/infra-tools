@@ -5,6 +5,7 @@ import (
 	"fmt"
 	awsConfig "github.com/aws/aws-sdk-go-v2/config"
 	"github.com/aws/aws-sdk-go-v2/credentials/stscreds"
+	awsEC2SDK "github.com/aws/aws-sdk-go-v2/service/ec2"
 	"github.com/aws/aws-sdk-go-v2/service/sts"
 	"github.com/pkg/errors"
 	"go.opentelemetry.io/contrib/instrumentation/google.golang.org/grpc/otelgrpc"
@@ -103,6 +104,9 @@ func run(rootCtx context.Context, logger *zap.SugaredLogger) error {
 		return errors.Wrap(err, "create aws prod config")
 	}
 
+	prodEC2SDK := awsEC2SDK.NewFromConfig(prodConfig)
+	intEC2SDK := awsEC2SDK.NewFromConfig(intConfig)
+
 	// ==============================================
 	// Run GRPC Server
 	listener, err := net.Listen("tcp", ":"+strconv.Itoa(gConf.Port))
@@ -110,8 +114,8 @@ func run(rootCtx context.Context, logger *zap.SugaredLogger) error {
 		return errors.Wrap(err, "fail to start tcp listener")
 	}
 	server := grpc.NewServer(grpc.UnaryInterceptor(otelgrpc.UnaryServerInterceptor()))
-	controllerServer := rpc.NewController(db, logger.With("module", "controller"), shutdown,
-		rpc.NewAWSEC2Client, nil, intConfig, prodConfig, gConf.DevEnvs, gConf.GithubRunners)
+	controllerServer := rpc.NewController(db, logger.With("module", "controller"), shutdown, prodEC2SDK, intEC2SDK,
+		prodConfig, gConf.DevEnvs, gConf.GithubRunners)
 	controller.RegisterControllerServer(server, controllerServer)
 	// Channel to listen for errors coming from the listener.
 	serverErrors := make(chan error, 1)

@@ -110,18 +110,24 @@ func executeDBQuery(host string, query string) error {
 	return nil
 }
 
-func NewAwsEC2Mock(_ *rpc.EC2RunnerSettings, settings *rpc.EC2MockRunnerSettings) rpc.EC2Runner {
+type AwsEC2ClientMock struct {
+	runInstancesAlwaysError        bool
+	changeInstanceStateAlwaysError bool
+	instances                      *state.DevEnvInstances
+}
+
+type EC2MockRunnerSettings struct {
+	RunInstancesError        bool
+	ChangeInstanceStateError bool
+	Instances                *state.DevEnvInstances
+}
+
+func NewAwsEC2Mock(settings *EC2MockRunnerSettings) rpc.EC2Runner {
 	return &AwsEC2ClientMock{
 		runInstancesAlwaysError:        settings.RunInstancesError,
 		changeInstanceStateAlwaysError: settings.ChangeInstanceStateError,
 		instances:                      settings.Instances,
 	}
-}
-
-type AwsEC2ClientMock struct {
-	runInstancesAlwaysError        bool
-	changeInstanceStateAlwaysError bool
-	instances                      *state.DevEnvInstances
 }
 
 func (m *AwsEC2ClientMock) RunInstances(context.Context, *awsEC2SDK.RunInstancesInput, ...func(*awsEC2SDK.Options)) (*awsEC2SDK.RunInstancesOutput, error) {

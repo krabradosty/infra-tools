@@ -60,8 +60,9 @@ type TemplateData struct {
 	ChaincodeVersions []*CcVersion
 }
 
-func NewBuilder(ms []config.Microservice, cc []config.Chaincode, webAppBuckets map[string]config.WebAppBuckets, token string) *Builder {
+func NewBuilder(prodConfig aws.Config, ms []config.Microservice, cc []config.Chaincode, webAppBuckets map[string]config.WebAppBuckets, token string) *Builder {
 	return &Builder{
+		awsProdConfig:    prodConfig,
 		allMicroservices: ms,
 		allChaincodes:    cc,
 		webAppBuckets:    webAppBuckets,
