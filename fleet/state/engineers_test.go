@@ -12,12 +12,6 @@ import (
 	"testing"
 )
 
-var postgres = docker.ContainerDef{
-	Image:        "postgres:13-alpine",
-	InternalPort: "5432",
-	Args:         []string{"-e", "POSTGRES_PASSWORD=postgres"},
-}
-
 var testState struct {
 	pgc    docker.Container
 	logger *zap.SugaredLogger
@@ -30,7 +24,7 @@ func TestMain(t *testing.M) {
 		panic(err)
 	}
 	testState.logger = l
-	c, dbTeardown, err := tests.InitDB(postgres, "schema/")
+	c, dbTeardown, err := tests.InitDB("schema/")
 	if err != nil {
 		panic(err)
 	}

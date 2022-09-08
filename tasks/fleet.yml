@@ -134,4 +134,4 @@ tasks:
              Dependencies:
              - "go" has to be in PATH
     cmds:
-      - GOMAXPROCS=4 go test -cover -parallel 4 -v ./fleet/state ./fleet/rpc
+      - GOMAXPROCS=4 go test -cover -parallel 4 -v ./fleet/state ./fleet/rpc ./fleet/scheduler

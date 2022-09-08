@@ -8,6 +8,7 @@ import (
 	awsECSTypes "github.com/aws/aws-sdk-go-v2/service/ecs/types"
 	log "github.com/sirupsen/logrus"
 	"infra-tools/deployer/config"
+	"infra-tools/foundation/aws"
 	"time"
 )
 
@@ -18,7 +19,7 @@ type ChainStateContext struct {
 	ChainConf       *config.ChainConfig
 	Cluster         string
 	CodeBuildClient *awsCodeBuild.Client
-	ECSClient       AwsEcsClient
+	ECSClient       aws.EcsClient
 	details         ChainStateDetails
 }
 
@@ -34,7 +35,7 @@ type ChainState interface {
 }
 
 // Builds a chain of states required to be executed for chaincode deployment
-func NewChainContext(chainKey string, chainConf *config.ChainConfig, clusterName string, ecsClient AwsEcsClient, cbClient *awsCodeBuild.Client) *DeployContext {
+func NewChainContext(chainKey string, chainConf *config.ChainConfig, clusterName string, ecsClient aws.EcsClient, cbClient *awsCodeBuild.Client) *DeployContext {
 	gConf := config.GetConfig()
 	state := &RunBuildState{}
 	state.

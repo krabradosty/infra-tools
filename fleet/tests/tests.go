@@ -11,8 +11,8 @@ import (
 	_ "github.com/golang-migrate/migrate/v4/source/file"       // required by migrations
 	"github.com/jmoiron/sqlx"
 	"github.com/pkg/errors"
-	"infra-tools/fleet/rpc"
 	"infra-tools/fleet/state"
+	"infra-tools/foundation/aws"
 	"infra-tools/foundation/database"
 	"infra-tools/foundation/docker"
 	"math/rand"
@@ -27,6 +27,8 @@ var (
 	rpcSeedQuery string
 	//go:embed queries/clean_instances.sql
 	cleanInstancesQuery string
+	//go:embed queries/scheduler_seed.sql
+	schedulerSeedQuery string
 )
 
 var defaultDBConf = database.Config{
@@ -37,9 +39,15 @@ var defaultDBConf = database.Config{
 	Ssl:      false,
 }
 
+var pgContDef = docker.ContainerDef{
+	Image:        "postgres:13-alpine",
+	InternalPort: "5432",
+	Args:         []string{"-e", "POSTGRES_PASSWORD=postgres"},
+}
+
 // InitDB creates a test database connection and runs migrations
-func InitDB(cDef docker.ContainerDef, schemaPath string) (docker.Container, func(), error) {
-	container, err := docker.StartContainer(cDef)
+func InitDB(schemaPath string) (docker.Container, func(), error) {
+	container, err := docker.StartContainer(pgContDef)
 	if err != nil {
 		return container, nil, err
 	}
@@ -49,8 +57,8 @@ func InitDB(cDef docker.ContainerDef, schemaPath string) (docker.Container, func
 			panic(err)
 		}
 	}
-	fmt.Println("Wait 5 seconds for container to start")
-	time.Sleep(5 * time.Second)
+	fmt.Println("Wait 4 seconds for container to start")
+	time.Sleep(4 * time.Second)
 	conf := defaultDBConf
 	conf.Host = container.Host
 	done, err := database.Migrate(conf, fmt.Sprintf("file://%s", schemaPath))
@@ -90,6 +98,10 @@ func SeedRPCDB(host string) error {
 	return executeDBQuery(host, rpcSeedQuery)
 }
 
+func SeedScheduler(host string) error {
+	return executeDBQuery(host, schedulerSeedQuery)
+}
+
 func executeDBQuery(host string, query string) error {
 	conf := defaultDBConf
 	conf.Host = host
@@ -122,7 +134,7 @@ type EC2MockRunnerSettings struct {
 	Instances                *state.DevEnvInstances
 }
 
-func NewAwsEC2Mock(settings *EC2MockRunnerSettings) rpc.EC2Runner {
+func NewAwsEC2Mock(settings *EC2MockRunnerSettings) aws.EC2Runner {
 	return &AwsEC2ClientMock{
 		runInstancesAlwaysError:        settings.RunInstancesError,
 		changeInstanceStateAlwaysError: settings.ChangeInstanceStateError,

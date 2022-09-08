@@ -7,19 +7,10 @@ import (
 	awsECS "github.com/aws/aws-sdk-go-v2/service/ecs"
 	awsECSTypes "github.com/aws/aws-sdk-go-v2/service/ecs/types"
 	"infra-tools/deployer/config"
+	"infra-tools/foundation/aws"
 	"strings"
 	"time"
 )
-
-// Required for tests
-type AwsEcsClient interface {
-	RegisterTaskDefinition(context.Context, *awsECS.RegisterTaskDefinitionInput, ...func(*awsECS.Options)) (*awsECS.RegisterTaskDefinitionOutput, error)
-	DescribeTaskDefinition(context.Context, *awsECS.DescribeTaskDefinitionInput, ...func(*awsECS.Options)) (*awsECS.DescribeTaskDefinitionOutput, error)
-	UpdateService(context.Context, *awsECS.UpdateServiceInput, ...func(*awsECS.Options)) (*awsECS.UpdateServiceOutput, error)
-	RunTask(context.Context, *awsECS.RunTaskInput, ...func(*awsECS.Options)) (*awsECS.RunTaskOutput, error)
-	DescribeTasks(context.Context, *awsECS.DescribeTasksInput, ...func(*awsECS.Options)) (*awsECS.DescribeTasksOutput, error)
-	DescribeServices(context.Context, *awsECS.DescribeServicesInput, ...func(*awsECS.Options)) (*awsECS.DescribeServicesOutput, error)
-}
 
 var ErrECSNoResources = errors.New("ecs no resources available")
 
@@ -31,7 +22,7 @@ type LaunchECSTaskData struct {
 	envs        []awsECSTypes.KeyValuePair
 }
 
-func LaunchECSTask(ctx context.Context, ecsClient AwsEcsClient, data LaunchECSTaskData) (string, error) {
+func LaunchECSTask(ctx context.Context, ecsClient aws.EcsClient, data LaunchECSTaskData) (string, error) {
 	gConf := config.GetConfig()
 	fullName := gConf.Infra.Clusters[data.clusterName].ServicesPrefix + data.serviceName
 	startedBy := "ecs-deployer"
@@ -94,7 +85,7 @@ type CheckECSTaskData struct {
 	taskArn     string
 }
 
-func CheckECSTask(ctx context.Context, ecsClient AwsEcsClient, data CheckECSTaskData) (bool, error) { //nolint:interfacer
+func CheckECSTask(ctx context.Context, ecsClient aws.EcsClient, data CheckECSTaskData) (bool, error) { //nolint:interfacer
 	gConf := config.GetConfig()
 	rCtx, cancel := context.WithTimeout(ctx, time.Duration(gConf.HTTPRequestTimeout)*time.Second)
 	defer cancel()

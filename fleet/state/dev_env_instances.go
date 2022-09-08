@@ -13,10 +13,21 @@ import (
 	"go.uber.org/zap"
 )
 
+type InstanceState string
+
+const (
+	InstanceStateRunning     InstanceState = "running"
+	InstanceStateStopped     InstanceState = "stopped"
+	InstanceStateFailed      InstanceState = "failed"
+	InstanceStateTerminated  InstanceState = "terminated"
+	InstanceStateInitialized InstanceState = "initialized"
+	InstanceStateProvisioned InstanceState = "provisioned"
+)
+
 // InstanceRunningStates **constant** includes states that count as running for
 // 1. instance limit
 // 2. displaying only running instances in list without --all
-var InstanceRunningStates = []string{"running", "provisioned", "initialized", "stopped"}
+var InstanceRunningStates = []InstanceState{InstanceStateRunning, InstanceStateProvisioned, InstanceStateInitialized, InstanceStateStopped}
 
 type DevEnvInstances struct {
 	logger *zap.SugaredLogger
@@ -24,13 +35,13 @@ type DevEnvInstances struct {
 }
 
 type InstanceInfo struct {
-	ID         string         `db:"id"`
+	ID         int            `db:"id"`
 	Name       string         `db:"name"`
 	AwsID      sql.NullString `db:"aws_id"`
 	PrivateIP  sql.NullString `db:"private_ip"`
 	OwnerID    int            `db:"owner"`
 	OwnerEmail string         `db:"owner_email"`
-	State      string         `db:"state"`
+	State      InstanceState  `db:"state"`
 }
 
 func NewDevEnvInstances(l *zap.SugaredLogger, db *sqlx.DB) *DevEnvInstances {
@@ -43,8 +54,8 @@ func (inst DevEnvInstances) Init(ctx context.Context, name string, engineerID in
 	defer span.End()
 
 	row := inst.db.QueryRowContext(spanCtx,
-		"INSERT INTO instances (name, owner, state) VALUES ($1, $2, 'initialized') RETURNING id",
-		name, engineerID)
+		"INSERT INTO instances (name, owner, state) VALUES ($1, $2, $3) RETURNING id",
+		name, engineerID, InstanceStateInitialized)
 	var id int
 	if err := row.Scan(&id); err != nil {
 		return id, errors.Wrap(err, "init new instance query failed")
@@ -59,8 +70,8 @@ func (inst DevEnvInstances) AddDetails(ctx context.Context, id int, awsID, priva
 	defer span.End()
 
 	r, err := inst.db.ExecContext(spanCtx,
-		"UPDATE instances SET aws_id = $1, private_ip = $2, state = 'provisioned' WHERE id = $3",
-		awsID, privateIP, id)
+		"UPDATE instances SET aws_id = $1, private_ip = $2, state = $3 WHERE id = $4",
+		awsID, privateIP, InstanceStateProvisioned, id)
 	if err != nil {
 		return errors.Wrap(err, "add instance details query failed")
 	}
@@ -75,25 +86,24 @@ func (inst DevEnvInstances) AddDetails(ctx context.Context, id int, awsID, priva
 	return nil
 }
 
-func (inst DevEnvInstances) UpdateState(ctx context.Context, id int, state string) error {
+func (inst DevEnvInstances) UpdateState(ctx context.Context, ids []int, state InstanceState) error {
+	if len(ids) == 0 {
+		return errors.New("instances UpdateState: ids can't be empty")
+	}
 	spanCtx, span := otel.Tracer("fleet").Start(ctx, "db.instances.updateState",
-		trace.WithAttributes(attribute.Int("instance_id", id)))
+		trace.WithAttributes(attribute.IntSlice("instance_ids", ids)))
 	defer span.End()
 
-	r, err := inst.db.ExecContext(spanCtx,
-		"UPDATE instances SET state = $1 WHERE id = $2",
-		state, id)
+	r, err := inst.db.ExecContext(spanCtx, "UPDATE instances SET state = $1 WHERE id = any($2)",
+		state, pq.Array(ids))
 	if err != nil {
 		return errors.Wrap(err, "update instance state query failed")
 	}
-	n, err := r.RowsAffected()
+	_, err = r.RowsAffected()
 	if err != nil {
 		return errors.Wrap(err, "update instance state RowsAffected")
 	}
-	if n != 1 {
-		return errors.New(fmt.Sprintf("update instance state expected to udpate 1 row, but actually affected %d", n))
-	}
-	inst.logger.Debugw("Update instance state ended successfully", "instance_id", id)
+	inst.logger.Debugw("Update instances state ended successfully", "instance_ids", ids)
 	return nil
 }
 
@@ -142,6 +152,21 @@ func (inst DevEnvInstances) List(ctx context.Context, engineerID int) ([]Instanc
 		return nil, errors.Wrap(err, "List instances query failed")
 	}
 	inst.logger.Debugw("List instances ended successfully", "user_id", engineerID)
+	return info, nil
+}
+
+func (inst DevEnvInstances) ListByState(ctx context.Context, states []InstanceState) ([]InstanceInfo, error) {
+	spanCtx, span := otel.Tracer("fleet").Start(ctx, "db.instances.listByState")
+	defer span.End()
+
+	info := make([]InstanceInfo, 0, 1)
+	err := inst.db.SelectContext(spanCtx, &info,
+		`SELECT id, name, aws_id, private_ip, state FROM instances
+		WHERE state = any($1)`, pq.Array(states))
+	if err != nil {
+		return nil, errors.Wrap(err, "ListByState instances query failed")
+	}
+	inst.logger.Debugw("ListByState instances ended successfully")
 	return info, nil
 }
 

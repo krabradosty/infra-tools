@@ -12,6 +12,7 @@ import (
 	"go.opentelemetry.io/otel/attribute"
 	otelCodes "go.opentelemetry.io/otel/codes"
 	"go.opentelemetry.io/otel/trace"
+	"golang.org/x/exp/slices"
 	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/status"
 	"infra-tools/fleet/env"
@@ -28,8 +29,8 @@ func (c *Controller) HandleGithubJobUpdate(ctx context.Context, req *controller.
 	span.SetAttributes(attribute.Int("workflow_job_id", int(req.GetWorkflowJob().GetId())))
 
 	// if the requested runner is not self-hosted or not a fleet runner return OK
-	if !containsString(req.GetWorkflowJob().GetLabels(), "self-hosted") ||
-		!containsString(req.GetWorkflowJob().GetLabels(), "fleet") {
+	if !slices.Contains(req.GetWorkflowJob().GetLabels(), "self-hosted") ||
+		!slices.Contains(req.GetWorkflowJob().GetLabels(), "fleet") {
 		return &controller.HandleGithubJobUpdateReply{}, nil
 	}
 
@@ -222,7 +223,7 @@ func (c *Controller) getRunnerRegistrationToken(ctx context.Context) (string, er
 
 func getIAMForLabels(instanceProfiles map[string]string, labels []string) (string, error) {
 	for k, v := range instanceProfiles {
-		if containsString(labels, k) {
+		if slices.Contains(labels, k) {
 			return v, nil
 		}
 	}

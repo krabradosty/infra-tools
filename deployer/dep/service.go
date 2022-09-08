@@ -10,6 +10,7 @@ import (
 	"github.com/aws/smithy-go"
 	log "github.com/sirupsen/logrus"
 	"infra-tools/deployer/config"
+	"infra-tools/foundation/aws"
 	"strconv"
 	"strings"
 	"time"
@@ -18,7 +19,7 @@ import (
 // Deployment data of microservice
 type ServiceStateContext struct {
 	details     ServiceStateDetails
-	ECSClient   AwsEcsClient
+	ECSClient   aws.EcsClient
 	ServiceKey  string
 	ServiceName string
 	ServiceConf *config.ServiceConfig
@@ -39,7 +40,7 @@ type ServiceState interface {
 }
 
 // Builds a chain of states required to be executed for ms deployment
-func NewServiceContext(serviceKey string, serviceConf *config.ServiceConfig, clusterName string, awsClient AwsEcsClient) *DeployContext {
+func NewServiceContext(serviceKey string, serviceConf *config.ServiceConfig, clusterName string, awsClient aws.EcsClient) *DeployContext {
 	gConf := config.GetConfig()
 	firstState := &RegisterTaskDefinitionState{}
 	state := ServiceState(firstState)

@@ -9,6 +9,7 @@ import (
 	"go.opentelemetry.io/otel/attribute"
 	otelCodes "go.opentelemetry.io/otel/codes"
 	"go.opentelemetry.io/otel/trace"
+	"golang.org/x/exp/slices"
 	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/metadata"
 	"google.golang.org/grpc/status"
@@ -222,28 +223,28 @@ func (c *Controller) ChangeInstanceState(ctx context.Context, req *controller.Ch
 	awsCtx, awsSpan := otel.Tracer("fleet").Start(ctx, "aws.ec2.change_stage",
 		trace.WithAttributes(attribute.String("ec2_desired_state", req.GetAction())))
 	var out interface{}
-	resState := "failed"
+	resState := state.InstanceStateFailed
 	switch req.GetAction() {
 	case "start":
 		{
 			out, err = c.intEC2Runner.StartInstances(awsCtx, &awsEC2SDK.StartInstancesInput{
 				InstanceIds: []string{info.AwsID.String},
 			})
-			resState = "running"
+			resState = state.InstanceStateRunning
 		}
 	case "stop":
 		{
 			out, err = c.intEC2Runner.StopInstances(awsCtx, &awsEC2SDK.StopInstancesInput{
 				InstanceIds: []string{info.AwsID.String},
 			})
-			resState = "stopped"
+			resState = state.InstanceStateStopped
 		}
 	case "terminate":
 		{
 			out, err = c.intEC2Runner.TerminateInstances(awsCtx, &awsEC2SDK.TerminateInstancesInput{
 				InstanceIds: []string{info.AwsID.String},
 			})
-			resState = "terminated"
+			resState = state.InstanceStateTerminated
 		}
 	}
 	if err != nil {
@@ -277,7 +278,7 @@ func (c *Controller) ChangeInstanceState(ctx context.Context, req *controller.Ch
 	}
 	awsSpan.End()
 
-	err = c.devEnvInstancesDB.UpdateState(ctx, instID, resState)
+	err = c.devEnvInstancesDB.UpdateState(ctx, []int{instID}, resState)
 	if err != nil {
 		span.AddEvent("fail to update instance state")
 		span.RecordError(err)
@@ -324,14 +325,14 @@ func (c *Controller) ListInstances(ctx context.Context, req *controller.ListRequ
 		Instances: make([]*controller.InstanceInfo, 0),
 	}
 	for _, v := range list {
-		if req.GetAll() || (containsString(state.InstanceRunningStates, v.State)) {
+		if req.GetAll() || (slices.Contains(state.InstanceRunningStates, v.State)) {
 			res.Instances = append(res.Instances, &controller.InstanceInfo{
-				Id:    v.ID,
+				Id:    strconv.Itoa(v.ID),
 				Name:  v.Name,
 				AwsID: v.AwsID.String,
 				Ip:    v.PrivateIP.String,
 				Owner: v.OwnerEmail,
-				State: v.State,
+				State: string(v.State),
 			})
 		}
 	}
@@ -391,7 +392,7 @@ func (c *Controller) NotifyReadiness(ctx context.Context, req *controller.Readin
 		return nil, status.New(codes.FailedPrecondition, "unexpected state").Err()
 	}
 
-	err = c.devEnvInstancesDB.UpdateState(ctx, instID, "running")
+	err = c.devEnvInstancesDB.UpdateState(ctx, []int{instID}, state.InstanceStateRunning)
 	if err != nil {
 		logger.Errorf("Fail to set instance state to be 'running': %v", err)
 		span.AddEvent("fail to set instance state")
@@ -413,10 +414,7 @@ func (c *Controller) handleReadiness(instID int, done chan struct{}, timeout int
 	case <-t.C:
 		ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 		defer cancel()
-		err := c.devEnvInstancesDB.UpdateState(ctx, instID, "failed")
-		if err != nil {
-			c.logger.Errorf("Fail to set instance state to be 'failed': %v", err)
-		}
+		c.failInstance(ctx, instID)
 		break
 	}
 	delete(c.readinessCallbacks, instID)
@@ -435,7 +433,7 @@ func (c *Controller) authenticate(ctx context.Context, identity *controller.Engi
 }
 
 func (c *Controller) failInstance(ctx context.Context, instID int) {
-	dbErr := c.devEnvInstancesDB.UpdateState(ctx, instID, "failed")
+	dbErr := c.devEnvInstancesDB.UpdateState(ctx, []int{instID}, state.InstanceStateFailed)
 	if dbErr != nil {
 		c.logger.Error("Fail to update instance state to failed: ", instID, dbErr)
 	}

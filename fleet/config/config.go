@@ -42,14 +42,15 @@ type DevEnvsConfig struct {
 }
 
 type EC2Config struct {
-	Type     string
-	AMI      string
-	Subnets  []string
-	SG       []string
-	IAM      string
-	Tags     map[string]string
-	KeyName  string `mapstructure:"key"`
-	UserData string
+	Type              string
+	AMI               string
+	Subnets           []string
+	SG                []string
+	IAM               string
+	Tags              map[string]string
+	KeyName           string `mapstructure:"key"`
+	UserData          string
+	SchedulerStopTime []string `mapstructure:"scheduler_stop_time"`
 }
 
 type ReadinessConfig struct {

@@ -1,4 +1,4 @@
-FROM golang:1.17-alpine3.15 AS builder
+FROM golang:1.18-alpine3.16 AS builder
 LABEL stage=builder
 
 WORKDIR /src
@@ -11,7 +11,7 @@ RUN go mod vendor && go mod verify \
     && GOOS=linux GOARCH=amd64 go build -ldflags="-w -s" -o /src/bin/migrate ./fleet/app/migrate/migrate.go
 
 
-FROM alpine:3.15
+FROM alpine:3.16
 # Create appuser.
 ENV USER=appuser
 ENV UID=10001

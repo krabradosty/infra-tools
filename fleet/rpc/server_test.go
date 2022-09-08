@@ -23,12 +23,6 @@ import (
 	"time"
 )
 
-var postgres = docker.ContainerDef{
-	Image:        "postgres:13-alpine",
-	InternalPort: "5432",
-	Args:         []string{"-e", "POSTGRES_PASSWORD=postgres"},
-}
-
 var testState = struct {
 	pgc              docker.Container
 	engineerID       *controller.EngineerIdentity
@@ -53,7 +47,7 @@ func TestMain(t *testing.M) {
 		panic(err)
 	}
 	testState.logger = l
-	c, dbTeardown, err := tests.InitDB(postgres, "../state/schema/")
+	c, dbTeardown, err := tests.InitDB("../state/schema/")
 	if err != nil {
 		panic(err)
 	}
@@ -159,7 +153,7 @@ func TestServer(t *testing.T) {
 		list1Out, err := ctrlClient.ListInstances(context.TODO(), &controller.ListRequest{Identity: testState.engineerID})
 		require.Nil(t, err, "ListInstance should not fail")
 		require.Equal(t, 1, len(list1Out.Instances))
-		require.Equal(t, "provisioned", list1Out.Instances[0].State)
+		require.Equal(t, string(state.InstanceStateProvisioned), list1Out.Instances[0].State)
 
 		_, err = ctrlClient.ChangeInstanceState(context.TODO(), &controller.ChangeInstanceStateRequest{Id: lOut.Id, Identity: testState.engineerID, Action: "terminate"})
 		require.NotNil(t, err, "ChangeInstanceState terminate should fail")
@@ -174,7 +168,7 @@ func TestServer(t *testing.T) {
 		list3Out, err := ctrlClient.ListInstances(context.TODO(), &controller.ListRequest{Identity: testState.engineerID, All: true})
 		require.Nil(t, err, "ListInstance should not fail")
 		require.Equal(t, 1, len(list3Out.Instances))
-		require.Equal(t, "failed", list3Out.Instances[0].State)
+		require.Equal(t, string(state.InstanceStateFailed), list3Out.Instances[0].State)
 		// terminate rpc server and wait
 		testState.lis.Close()
 		wg.Wait()
@@ -199,7 +193,7 @@ func TestServer(t *testing.T) {
 		list2Out, err := ctrlClient.ListInstances(context.TODO(), &controller.ListRequest{Identity: testState.engineerID, All: true})
 		require.Nil(t, err, "ListInstance should not fail")
 		require.Equal(t, 1, len(list2Out.Instances))
-		require.Equal(t, "failed", list2Out.Instances[0].State)
+		require.Equal(t, string(state.InstanceStateFailed), list2Out.Instances[0].State)
 
 		_, err = ctrlClient.ChangeInstanceState(context.TODO(), &controller.ChangeInstanceStateRequest{Id: "100001", Identity: testState.engineerID, Action: "terminate"})
 		require.NotNil(t, err, "ChangeInstanceState terminate should fail")

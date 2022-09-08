@@ -42,7 +42,7 @@ func TestInstances(t *testing.T) {
 	require.Nil(t, err, "fail to count instances")
 	assert.Equal(t, 2, count, "wrong number of running instances")
 
-	err = inst.UpdateState(context.TODO(), instID, "terminated")
+	err = inst.UpdateState(context.TODO(), []int{instID}, state.InstanceStateTerminated)
 	require.Nil(t, err, "fail to update instance state")
 	l, err = inst.List(context.TODO(), engineerID)
 	require.Nil(t, err, "fail to list instances")

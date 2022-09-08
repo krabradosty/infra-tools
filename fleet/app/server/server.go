@@ -13,6 +13,7 @@ import (
 	"google.golang.org/grpc"
 	"infra-tools/fleet/config"
 	"infra-tools/fleet/rpc"
+	"infra-tools/fleet/scheduler"
 	"infra-tools/foundation/database"
 	"infra-tools/foundation/log"
 	"infra-tools/foundation/telemetry"
@@ -106,6 +107,14 @@ func run(rootCtx context.Context, logger *zap.SugaredLogger) error {
 
 	prodEC2SDK := awsEC2SDK.NewFromConfig(prodConfig)
 	intEC2SDK := awsEC2SDK.NewFromConfig(intConfig)
+
+	// ==============================================
+	// Run EC2 Scheduler
+	sched := scheduler.NewScheduler(intEC2SDK, db, logger.With("module", "scheduler"))
+	err = sched.InitializeEC2Stop(gConf.DevEnvs.EC2.SchedulerStopTime)
+	if err != nil {
+		return fmt.Errorf("fail to start ec2 scheduler: %w", err)
+	}
 
 	// ==============================================
 	// Run GRPC Server
