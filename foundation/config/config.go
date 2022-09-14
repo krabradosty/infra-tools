@@ -266,6 +266,9 @@ func getSecret(path string) (string, error) {
 	if dsp != "" {
 		var unmarshalled map[string]any
 		err = json.Unmarshal([]byte(*res.SecretString), &unmarshalled)
+		if err != nil {
+			return "", errors.Wrap(err, errMsg)
+		}
 		return dspath.GetStringValueByDsp(unmarshalled, dsp)
 	}
 	return *res.SecretString, nil
