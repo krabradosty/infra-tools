@@ -3,13 +3,16 @@ package config
 import (
 	"bytes"
 	"context"
+	"encoding/json"
 	"fmt"
 	awsConfig "github.com/aws/aws-sdk-go-v2/config"
 	awsAppConfSDK "github.com/aws/aws-sdk-go-v2/service/appconfig"
 	awsS3SDK "github.com/aws/aws-sdk-go-v2/service/s3"
+	"github.com/aws/aws-sdk-go-v2/service/secretsmanager"
 	"github.com/aws/aws-sdk-go-v2/service/ssm"
 	"github.com/pkg/errors"
 	"github.com/spf13/viper"
+	"infra-tools/foundation/dspath"
 	"os"
 	"strings"
 	"time"
@@ -180,6 +183,12 @@ func replacePlaceholders(v *viper.Viper) error {
 				return err
 			}
 			v.Set(k, param)
+		} else if strings.HasPrefix(value, "SM->") {
+			param, err := getSecret(strings.TrimPrefix(value, "SM->"))
+			if err != nil {
+				return err
+			}
+			v.Set(k, param)
 		}
 	}
 	return nil
@@ -204,7 +213,7 @@ func getParameter(name string) (string, error) {
 
 	cfg, err := awsConfig.LoadDefaultConfig(
 		ctx,
-		awsConfig.WithDefaultRegion(region),
+		awsConfig.WithRegion(region),
 	)
 	if err != nil {
 		return "", errors.Wrap(err, errMsg)
@@ -218,4 +227,46 @@ func getParameter(name string) (string, error) {
 		return "", errors.Wrap(err, errMsg)
 	}
 	return *res.Parameter.Value, nil
+}
+
+func getSecret(path string) (string, error) {
+	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	defer cancel()
+
+	region := ""
+	name := path
+	dsp := ""
+	if strings.Contains(path, ":") {
+		split := strings.SplitN(path, ":", 2)
+		name = split[0]
+		dsp = split[1]
+	}
+	if strings.HasPrefix(name, "/") {
+		split := strings.SplitN(strings.TrimPrefix(name, "/"), "/", 2)
+		region = split[0]
+		name = split[1]
+	}
+
+	errMsg := fmt.Sprintf("could not get value \"%s\" from secrets manager", name)
+
+	cfg, err := awsConfig.LoadDefaultConfig(
+		ctx,
+		awsConfig.WithRegion(region),
+	)
+	if err != nil {
+		return "", errors.Wrap(err, errMsg)
+	}
+	svc := secretsmanager.NewFromConfig(cfg)
+	res, err := svc.GetSecretValue(ctx, &secretsmanager.GetSecretValueInput{
+		SecretId: &name,
+	})
+	if err != nil {
+		return "", errors.Wrap(err, errMsg)
+	}
+	if dsp != "" {
+		var unmarshalled map[string]any
+		err = json.Unmarshal([]byte(*res.SecretString), &unmarshalled)
+		return dspath.GetStringValueByDsp(unmarshalled, dsp)
+	}
+	return *res.SecretString, nil
 }
