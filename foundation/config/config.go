@@ -233,7 +233,7 @@ func getSecret(path string) (string, error) {
 	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 	defer cancel()
 
-	region := ""
+	var opts []func(options *awsConfig.LoadOptions) error
 	name := path
 	dsp := ""
 	if strings.Contains(path, ":") {
@@ -243,7 +243,7 @@ func getSecret(path string) (string, error) {
 	}
 	if strings.HasPrefix(name, "/") {
 		split := strings.SplitN(strings.TrimPrefix(name, "/"), "/", 2)
-		region = split[0]
+		opts = append(opts, awsConfig.WithRegion(split[0]))
 		name = split[1]
 	}
 
@@ -251,7 +251,7 @@ func getSecret(path string) (string, error) {
 
 	cfg, err := awsConfig.LoadDefaultConfig(
 		ctx,
-		awsConfig.WithRegion(region),
+		opts...,
 	)
 	if err != nil {
 		return "", errors.Wrap(err, errMsg)
