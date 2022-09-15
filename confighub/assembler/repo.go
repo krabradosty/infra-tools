@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"gopkg.in/yaml.v3"
+	"infra-tools/foundation/dspath"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -239,7 +240,7 @@ func updateMap(a, b map[string]interface{}) {
 			if aok && bok {
 				// if a[k] exists and both a[k] and b[k] are maps, merge them
 				updateMap(aInner, bInner)
-				// this continue skips the statement after conditions
+				// this "continue" skips the statement after conditions
 				continue
 			}
 		}
@@ -250,127 +251,6 @@ func updateMap(a, b map[string]interface{}) {
 		// b[k] takes priority
 		a[k] = v
 	}
-}
-
-// getInterfaceValueByPath gets inteface{} value from map[string]interface{} or []interface{}
-// by it's path represented as []string
-// every element of path must be either string key (for map[string]interface{}),
-// or string representation of integer index (for []interface{})
-func getInterfaceValueByPath(i interface{}, path []string) (interface{}, error) {
-	if len(path) == 0 {
-		return i, nil
-	}
-	var v interface{}
-	var err error
-	if m, ok := i.(map[string]interface{}); ok {
-		v, err = getMapInterfaceValue(m, path[0])
-	} else if s, ok := i.([]interface{}); ok {
-		v, err = getSliceInterfaceValue(s, path[0])
-	}
-	if err != nil {
-		return nil, err
-	}
-	return getInterfaceValueByPath(v, path[1:])
-}
-
-// getStringValueByPath gets string value from map[string]interface{} or []interface{}
-// by it's path represented as []string
-// every element of path must be either string key (for map[string]interface{}),
-// or string representation of integer index (for []interface{})
-func getStringValueByPath(i interface{}, path []string) (string, error) {
-	v, err := getInterfaceValueByPath(i, path)
-	if err != nil {
-		return "", err
-	}
-	if vs, ok := v.(string); ok {
-		return vs, nil
-	}
-	return "", fmt.Errorf("get:failed to find string value at given path \"%s\"", path)
-}
-
-// getMapInterfaceValue gets a value from map[string]interface by string key
-// returns an error if key does not exist in map
-func getMapInterfaceValue(m map[string]interface{}, key string) (interface{}, error) {
-	if v, ok := m[key]; ok {
-		return v, nil
-	}
-	return nil, fmt.Errorf("get:failed to find value in map at given key \"%s\"", key)
-}
-
-// getSliceInterfaceValue gets a value from []interface by string representation of integer index
-// returns an error if index is outside of slice boundaries
-func getSliceInterfaceValue(s []interface{}, index string) (interface{}, error) {
-	iindex, err := strconv.Atoi(index)
-	if err != nil {
-		return nil, err
-	}
-	if (iindex > len(s)-1) || (iindex < 0) {
-		return nil, fmt.Errorf("get:failed to find value in slice at given index \"%s\"", index)
-	}
-	return s[iindex], nil
-}
-
-// replaceStringValueByPath replaces a string value in map[string]interface{} or []interface{}
-// at path represented as []string with another string value
-// every element of path must be either string key (for map[string]interface{}),
-// or string representation of integer index (for []interface{})
-func replaceStringValueByPath(i interface{}, path []string, value string) error {
-	if len(path) == 1 {
-		return replaceInterfaceStringValue(i, path[0], value)
-	}
-	if m, ok := i.(map[string]interface{}); ok {
-		return replaceStringValueByPath(m[path[0]], path[1:], value)
-	} else if s, ok := i.([]interface{}); ok {
-		index, err := strconv.Atoi(path[0])
-		if err != nil {
-			return fmt.Errorf("replace:failed to convert given index to int \"%s\"", path[0])
-		}
-		return replaceStringValueByPath(s[index], path[1:], value)
-	}
-	return fmt.Errorf("replace:failed to find string value at given path \"%s\"", path)
-}
-
-// replaceInterfaceStringValue replaces a string value in map[string]interface{} or []interface{}
-// at key with another string value
-// key must be either string key (for map[string]interface{}),
-// or string representation of integer index (for []interface{})
-func replaceInterfaceStringValue(i interface{}, key, value string) error {
-	if m, ok := i.(map[string]interface{}); ok {
-		return replaceMapStringValue(m, key, value)
-	} else if s, ok := i.([]interface{}); ok {
-		return replaceSliceStringValue(s, key, value)
-	}
-	return fmt.Errorf("replace:unknown interface type")
-}
-
-// replaceMapStringValue replaces a string value in map[string]interface{} at key with another string value
-// returns an error if key is either missing or is not a string value
-func replaceMapStringValue(m map[string]interface{}, key, value string) error {
-	if v, ok := m[key]; ok {
-		if _, ok := v.(string); ok {
-			m[key] = value
-			return nil
-		}
-	}
-	return fmt.Errorf("replace:failed to find string value in map at given key \"%s\"", key)
-}
-
-// replaceSliceStringValue replaces a string value in []interface{} at key, which is a string representation
-// of integer index, with another string value
-// returns an error if index is outside of slice boundaries or if value at index is not a string
-func replaceSliceStringValue(s []interface{}, index, value string) error {
-	iindex, err := strconv.Atoi(index)
-	if err != nil {
-		return err
-	}
-	if (iindex > len(s)-1) || (iindex < 0) {
-		return fmt.Errorf("replace:failed to find value in slice at given index \"%s\"", index)
-	}
-	if _, ok := s[iindex].(string); ok {
-		s[iindex] = value
-		return nil
-	}
-	return fmt.Errorf("replace:failed to find string value in slice at given index \"%s\"", index)
 }
 
 // interpolateInterfaceParameter recursively interpolates all parameterized strings
@@ -415,7 +295,7 @@ func interpolateStringParameter(i interface{}, p, takenPath []string) error {
 		return errors.New("circular references detected during parameter interpolation")
 	}
 	re := regexp.MustCompile(ParameterRegexp)
-	pv, err := getStringValueByPath(i, p)
+	pv, err := dspath.GetStringValueByPath(i, p)
 	if err != nil {
 		return err
 	}
@@ -429,7 +309,7 @@ func interpolateStringParameter(i interface{}, p, takenPath []string) error {
 		if err != nil {
 			return err
 		}
-		nv, err := getStringValueByPath(i, matchPath)
+		nv, err := dspath.GetStringValueByPath(i, matchPath)
 		if err != nil {
 			return err
 		}
@@ -445,7 +325,7 @@ func interpolateStringParameter(i interface{}, p, takenPath []string) error {
 		matchReplaced := strings.Replace(match[0], "."+match[1], fmt.Sprintf("\"%s\"", nv), -1)
 		pv = strings.Replace(pv, match[0], matchReplaced, -1)
 	}
-	err = replaceStringValueByPath(i, p, pv)
+	err = dspath.ReplaceStringValueByPath(i, p, pv)
 	if err != nil {
 		return err
 	}
@@ -459,7 +339,7 @@ func interpolateStringParameter(i interface{}, p, takenPath []string) error {
 		return err
 	}
 	pv = rendered.String()
-	return replaceStringValueByPath(i, p, pv)
+	return dspath.ReplaceStringValueByPath(i, p, pv)
 }
 
 // containsString function tests if slice of strings contains an element
