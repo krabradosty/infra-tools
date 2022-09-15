@@ -233,7 +233,6 @@ func getSecret(path string) (string, error) {
 	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 	defer cancel()
 
-	var opts []func(options *awsConfig.LoadOptions) error
 	name := path
 	dsp := ""
 	if strings.Contains(path, ":") {
@@ -241,17 +240,18 @@ func getSecret(path string) (string, error) {
 		name = split[0]
 		dsp = split[1]
 	}
-	if strings.HasPrefix(name, "/") {
-		split := strings.SplitN(strings.TrimPrefix(name, "/"), "/", 2)
-		opts = append(opts, awsConfig.WithRegion(split[0]))
-		name = split[1]
+	if !strings.HasPrefix(name, "/") || strings.Count(name, "/") < 2 {
+		return "", errors.New("secretsmanager secret has invalid format")
 	}
+	split := strings.SplitN(strings.TrimPrefix(name, "/"), "/", 2)
+	region := split[0]
+	name = split[1]
 
 	errMsg := fmt.Sprintf("could not get value \"%s\" from secrets manager", name)
 
 	cfg, err := awsConfig.LoadDefaultConfig(
 		ctx,
-		opts...,
+		awsConfig.WithRegion(region),
 	)
 	if err != nil {
 		return "", errors.Wrap(err, errMsg)
