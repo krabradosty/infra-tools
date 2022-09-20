@@ -25,7 +25,7 @@ var (
 
 	rootCmd = &cobra.Command{
 		Use:   "fleet-cli",
-		Short: "A CLI for DynEnv Controller",
+		Short: "A CLI for Fleet Controller",
 		Long:  `fleet is a tool to control dynamic development environments`,
 	}
 )
@@ -38,6 +38,7 @@ func Execute() error {
 
 	rootCmd.AddCommand(initLaunch())
 	rootCmd.AddCommand(initList())
+	rootCmd.AddCommand(initGet())
 	rootCmd.AddCommand(initStart())
 	rootCmd.AddCommand(initStop())
 	rootCmd.AddCommand(initTerminate())
@@ -68,10 +69,10 @@ func initConfig() {
 func run(h CommandHandler, arg string) {
 	out, err := execute(h, arg)
 	if err != nil {
-		fmt.Printf("\rfail: %s\n", err.Error())
+		fmt.Fprintf(os.Stderr, "\rfail: %s\n", err.Error())
 		os.Exit(1)
 	}
-	fmt.Printf("\r%s\n", out)
+	fmt.Print(out)
 }
 
 func execute(h CommandHandler, arg string) (string, error) {
@@ -135,7 +136,7 @@ func execute(h CommandHandler, arg string) (string, error) {
 			case <-spinnerStop:
 				break outer
 			case <-ticker.C:
-				fmt.Printf("\r%s", spinner[j])
+				fmt.Fprintf(os.Stderr, "\r%s", spinner[j])
 				j++
 			}
 		}

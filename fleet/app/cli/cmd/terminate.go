@@ -12,7 +12,7 @@ import (
 func initTerminate() *cobra.Command {
 	var terminateCmd = &cobra.Command{
 		Use:   "terminate [flags] id",
-		Short: "Terminate development environment",
+		Short: "Terminate fleet instance",
 		Run: func(cmd *cobra.Command, args []string) {
 			run(terminateHandler, args[0])
 		},
@@ -33,7 +33,7 @@ func terminateHandler(ctx context.Context, c controller.ControllerClient, id str
 		errDone <- errors.Wrap(err, "terminate instance")
 		close(errDone)
 	} else {
-		done <- fmt.Sprintf("id: %s", id)
+		done <- fmt.Sprintf("\rid: %s\n", id)
 		close(done)
 	}
 }
