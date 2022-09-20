@@ -12,7 +12,7 @@ import (
 func initStop() *cobra.Command {
 	var stopCmd = &cobra.Command{
 		Use:   "stop [flags] id",
-		Short: "Stop development environment",
+		Short: "Stop fleet instance",
 		Run: func(cmd *cobra.Command, args []string) {
 			run(stopHandler, args[0])
 		},
@@ -33,7 +33,7 @@ func stopHandler(ctx context.Context, c controller.ControllerClient, id string, 
 		errDone <- errors.Wrap(err, "stop instance")
 		close(errDone)
 	} else {
-		done <- fmt.Sprintf("id: %s", id)
+		done <- fmt.Sprintf("\rid: %s\n", id)
 		close(done)
 	}
 }

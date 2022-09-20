@@ -2,6 +2,7 @@ package cmd
 
 import (
 	"context"
+	"fmt"
 	"github.com/olekukonko/tablewriter"
 	"github.com/pkg/errors"
 	"github.com/spf13/cobra"
@@ -13,7 +14,7 @@ import (
 func initList() *cobra.Command {
 	var listCmd = &cobra.Command{
 		Use:   "list [flags]",
-		Short: "List development environments",
+		Short: "List fleet instances",
 		Run: func(cmd *cobra.Command, args []string) {
 			run(listHandler, "")
 		},
@@ -27,10 +28,11 @@ func initList() *cobra.Command {
 }
 
 func listHandler(ctx context.Context, c controller.ControllerClient, id string, done chan string, errDone chan error) {
-	res, err := c.ListInstances(ctx, &controller.ListRequest{Identity: &controller.EngineerIdentity{
-		Email:  viper.GetString("email"),
-		Secret: viper.GetString("secret"),
-	},
+	res, err := c.ListInstances(ctx, &controller.ListRequest{
+		Identity: &controller.EngineerIdentity{
+			Email:  viper.GetString("email"),
+			Secret: viper.GetString("secret"),
+		},
 		All: viper.GetBool("list_all"),
 	})
 	if err != nil {
@@ -48,7 +50,7 @@ func listHandler(ctx context.Context, c controller.ControllerClient, id string, 
 			table.Append([]string{v.Id, v.Name, v.AwsID, v.Ip, v.State, v.Owner})
 		}
 		table.Render()
-		done <- tableString.String()
+		done <- fmt.Sprintf("\r%s\n", tableString.String())
 		close(done)
 	}
 }

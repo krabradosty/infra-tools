@@ -9,6 +9,7 @@ service Controller {
   rpc LaunchInstance (LaunchRequest) returns (LaunchReply) {}
   rpc ChangeInstanceState (ChangeInstanceStateRequest) returns (ChangeInstanceStateReply) {}
   rpc ListInstances (ListRequest) returns (ListReply) {}
+  rpc GetInstance (GetInstanceRequest) returns (GetInstanceReply) {}
   rpc NotifyReadiness(ReadinessRequest) returns (ReadinessReply) {}
   rpc HandleGithubJobUpdate(HandleGithubJobUpdateRequest) returns (HandleGithubJobUpdateReply) {}
 }
@@ -62,6 +63,15 @@ message ListRequest {
 
 message ListReply {
   repeated InstanceInfo instances = 1;
+}
+
+message GetInstanceRequest {
+  EngineerIdentity identity = 1 [(validator.field) = {msg_exists : true}];
+  string id = 2;
+}
+
+message GetInstanceReply {
+  InstanceInfo instance = 1;
 }
 
 message InstanceInfo {

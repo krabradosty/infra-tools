@@ -216,7 +216,7 @@ func (c *Controller) ChangeInstanceState(ctx context.Context, req *controller.Ch
 		span.AddEvent("not authorized")
 		span.RecordError(err)
 		span.SetStatus(otelCodes.Error, "fail")
-		logger.Debugf("Engineer %d tried to %s instance id %s with owner %d", engID, req.GetAction(), info.ID, info.OwnerID)
+		logger.Debugf("Engineer %d tried to %s instance id %d with owner %d", engID, req.GetAction(), info.ID, info.OwnerID)
 		return nil, status.New(codes.PermissionDenied, fmt.Sprintf("unauthorized to %s this instance", req.GetAction())).Err()
 	}
 
@@ -335,6 +335,51 @@ func (c *Controller) ListInstances(ctx context.Context, req *controller.ListRequ
 				State: string(v.State),
 			})
 		}
+	}
+	span.SetStatus(otelCodes.Ok, "success")
+	return res, nil
+}
+
+func (c *Controller) GetInstance(ctx context.Context, req *controller.GetInstanceRequest) (*controller.GetInstanceReply, error) {
+	logger := log.EnrichWithTrace(ctx, c.logger).With("user_email", req.Identity.Email)
+	logger.Debug("Got GetInstance request")
+	span := trace.SpanFromContext(ctx)
+	span.SetAttributes(attribute.String("user_email", req.Identity.Email))
+
+	err := req.Validate()
+	if err != nil {
+		span.AddEvent("validation failed")
+		span.RecordError(err)
+		span.SetStatus(otelCodes.Error, "fail")
+		return nil, status.New(codes.InvalidArgument, err.Error()).Err()
+	}
+
+	id, err := c.authenticate(ctx, req.GetIdentity())
+	if err != nil {
+		span.AddEvent("authentication failed")
+		span.RecordError(err)
+		span.SetStatus(otelCodes.Error, "fail")
+		return nil, err
+	}
+	span.SetAttributes(attribute.Int("user_id", id))
+
+	inst, err := c.devEnvInstancesDB.Get(ctx, id)
+	if err != nil {
+		span.RecordError(err)
+		span.SetStatus(otelCodes.Error, "fail")
+		logger.Error("Fail to get instance", err)
+		return nil, status.New(codes.Internal, "internal error").Err()
+	}
+
+	res := &controller.GetInstanceReply{
+		Instance: &controller.InstanceInfo{
+			Id:    strconv.Itoa(inst.ID),
+			Name:  inst.Name,
+			AwsID: inst.AwsID.String,
+			Ip:    inst.PrivateIP.String,
+			Owner: inst.OwnerEmail,
+			State: string(inst.State),
+		},
 	}
 	span.SetStatus(otelCodes.Ok, "success")
 	return res, nil

@@ -21,6 +21,7 @@ type ControllerClient interface {
 	LaunchInstance(ctx context.Context, in *LaunchRequest, opts ...grpc.CallOption) (*LaunchReply, error)
 	ChangeInstanceState(ctx context.Context, in *ChangeInstanceStateRequest, opts ...grpc.CallOption) (*ChangeInstanceStateReply, error)
 	ListInstances(ctx context.Context, in *ListRequest, opts ...grpc.CallOption) (*ListReply, error)
+	GetInstance(ctx context.Context, in *GetInstanceRequest, opts ...grpc.CallOption) (*GetInstanceReply, error)
 	NotifyReadiness(ctx context.Context, in *ReadinessRequest, opts ...grpc.CallOption) (*ReadinessReply, error)
 	HandleGithubJobUpdate(ctx context.Context, in *HandleGithubJobUpdateRequest, opts ...grpc.CallOption) (*HandleGithubJobUpdateReply, error)
 }
@@ -60,6 +61,15 @@ func (c *controllerClient) ListInstances(ctx context.Context, in *ListRequest, o
 	return out, nil
 }
 
+func (c *controllerClient) GetInstance(ctx context.Context, in *GetInstanceRequest, opts ...grpc.CallOption) (*GetInstanceReply, error) {
+	out := new(GetInstanceReply)
+	err := c.cc.Invoke(ctx, "/controller.Controller/GetInstance", in, out, opts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
 func (c *controllerClient) NotifyReadiness(ctx context.Context, in *ReadinessRequest, opts ...grpc.CallOption) (*ReadinessReply, error) {
 	out := new(ReadinessReply)
 	err := c.cc.Invoke(ctx, "/controller.Controller/NotifyReadiness", in, out, opts...)
@@ -85,6 +95,7 @@ type ControllerServer interface {
 	LaunchInstance(context.Context, *LaunchRequest) (*LaunchReply, error)
 	ChangeInstanceState(context.Context, *ChangeInstanceStateRequest) (*ChangeInstanceStateReply, error)
 	ListInstances(context.Context, *ListRequest) (*ListReply, error)
+	GetInstance(context.Context, *GetInstanceRequest) (*GetInstanceReply, error)
 	NotifyReadiness(context.Context, *ReadinessRequest) (*ReadinessReply, error)
 	HandleGithubJobUpdate(context.Context, *HandleGithubJobUpdateRequest) (*HandleGithubJobUpdateReply, error)
 	mustEmbedUnimplementedControllerServer()
@@ -102,6 +113,9 @@ func (UnimplementedControllerServer) ChangeInstanceState(context.Context, *Chang
 }
 func (UnimplementedControllerServer) ListInstances(context.Context, *ListRequest) (*ListReply, error) {
 	return nil, status.Errorf(codes.Unimplemented, "method ListInstances not implemented")
+}
+func (UnimplementedControllerServer) GetInstance(context.Context, *GetInstanceRequest) (*GetInstanceReply, error) {
+	return nil, status.Errorf(codes.Unimplemented, "method GetInstance not implemented")
 }
 func (UnimplementedControllerServer) NotifyReadiness(context.Context, *ReadinessRequest) (*ReadinessReply, error) {
 	return nil, status.Errorf(codes.Unimplemented, "method NotifyReadiness not implemented")
@@ -176,6 +190,24 @@ func _Controller_ListInstances_Handler(srv interface{}, ctx context.Context, dec
 	return interceptor(ctx, in, info, handler)
 }
 
+func _Controller_GetInstance_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(GetInstanceRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(ControllerServer).GetInstance(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: "/controller.Controller/GetInstance",
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(ControllerServer).GetInstance(ctx, req.(*GetInstanceRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
 func _Controller_NotifyReadiness_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
 	in := new(ReadinessRequest)
 	if err := dec(in); err != nil {
@@ -230,6 +262,10 @@ var Controller_ServiceDesc = grpc.ServiceDesc{
 		{
 			MethodName: "ListInstances",
 			Handler:    _Controller_ListInstances_Handler,
+		},
+		{
+			MethodName: "GetInstance",
+			Handler:    _Controller_GetInstance_Handler,
 		},
 		{
 			MethodName: "NotifyReadiness",

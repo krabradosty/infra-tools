@@ -128,6 +128,25 @@ func (this *ListReply) Validate() error {
 	}
 	return nil
 }
+func (this *GetInstanceRequest) Validate() error {
+	if nil == this.Identity {
+		return github_com_mwitkow_go_proto_validators.FieldError("Identity", fmt.Errorf("message must exist"))
+	}
+	if this.Identity != nil {
+		if err := github_com_mwitkow_go_proto_validators.CallValidatorIfExists(this.Identity); err != nil {
+			return github_com_mwitkow_go_proto_validators.FieldError("Identity", err)
+		}
+	}
+	return nil
+}
+func (this *GetInstanceReply) Validate() error {
+	if this.Instance != nil {
+		if err := github_com_mwitkow_go_proto_validators.CallValidatorIfExists(this.Instance); err != nil {
+			return github_com_mwitkow_go_proto_validators.FieldError("Instance", err)
+		}
+	}
+	return nil
+}
 func (this *InstanceInfo) Validate() error {
 	return nil
 }

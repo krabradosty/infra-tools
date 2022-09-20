@@ -12,7 +12,7 @@ import (
 func initStart() *cobra.Command {
 	var startCmd = &cobra.Command{
 		Use:   "start [flags] id",
-		Short: "Start development environment",
+		Short: "Start fleet instance",
 		Run: func(cmd *cobra.Command, args []string) {
 			run(startHandler, args[0])
 		},
@@ -33,7 +33,7 @@ func startHandler(ctx context.Context, c controller.ControllerClient, id string,
 		errDone <- errors.Wrap(err, "start instance")
 		close(errDone)
 	} else {
-		done <- fmt.Sprintf("id: %s", id)
+		done <- fmt.Sprintf("\rid: %s\n", id)
 		close(done)
 	}
 }
