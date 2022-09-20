@@ -362,6 +362,9 @@ func getLatestEcrRepoTag(ctx context.Context, svc ecr.DescribeImagesAPIClient, n
 		RepositoryName: &name,
 		RegistryId:     &registry,
 	})
+	if err != nil {
+		return "", err
+	}
 	for _, image := range res.ImageDetails {
 		for _, tag := range image.ImageTags {
 			if strings.HasPrefix(tag, "v") {
@@ -371,9 +374,6 @@ func getLatestEcrRepoTag(ctx context.Context, svc ecr.DescribeImagesAPIClient, n
 				}
 			}
 		}
-	}
-	if err != nil {
-		return "", err
 	}
 	return latest, nil
 }

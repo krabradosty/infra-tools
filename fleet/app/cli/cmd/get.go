@@ -18,7 +18,7 @@ func initGet() *cobra.Command {
 		Use:   "get [flags] id",
 		Short: "Get fleet instance",
 		Run: func(cmd *cobra.Command, args []string) {
-			run(getHandler, "")
+			run(getHandler, args[0])
 		},
 		Args: cobra.ExactArgs(1),
 	}

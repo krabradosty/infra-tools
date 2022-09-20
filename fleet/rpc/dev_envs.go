@@ -363,7 +363,14 @@ func (c *Controller) GetInstance(ctx context.Context, req *controller.GetInstanc
 	}
 	span.SetAttributes(attribute.Int("user_id", id))
 
-	inst, err := c.devEnvInstancesDB.Get(ctx, id)
+	instID, err := strconv.Atoi(req.GetId())
+	if err != nil {
+		span.AddEvent("id conversion failed")
+		span.RecordError(err)
+		span.SetStatus(otelCodes.Error, "fail")
+		return nil, err
+	}
+	inst, err := c.devEnvInstancesDB.Get(ctx, instID)
 	if err != nil {
 		span.RecordError(err)
 		span.SetStatus(otelCodes.Error, "fail")
