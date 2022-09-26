@@ -23,7 +23,7 @@ func initGet() *cobra.Command {
 		Args: cobra.ExactArgs(1),
 	}
 	getCmd.Flags().StringP("query", "q", "", "query string for response value, in text/template format")
-	if err := viper.BindPFlag("query", getCmd.LocalFlags().Lookup("query")); err != nil {
+	if err := viper.BindPFlag("get_query", getCmd.LocalFlags().Lookup("query")); err != nil {
 		panic(err)
 	}
 	return getCmd
@@ -42,7 +42,7 @@ func getHandler(ctx context.Context, c controller.ControllerClient, id string, d
 		close(errDone)
 		return
 	}
-	if query := viper.GetString("query"); query != "" {
+	if query := viper.GetString("get_query"); query != "" {
 		t, err := template.New("response").Option("missingkey=error").Parse(query)
 		if err != nil {
 			errDone <- errors.Wrap(err, "create query template")
