@@ -32,7 +32,7 @@ func initLaunch() *cobra.Command {
 		panic(err)
 	}
 	launchCmd.Flags().StringP("query", "q", "\rid: {{.Id}}\t ip: {{.Ip}}\n", "query string for response value, in text/template format")
-	if err := viper.BindPFlag("query", launchCmd.LocalFlags().Lookup("query")); err != nil {
+	if err := viper.BindPFlag("launch_query", launchCmd.LocalFlags().Lookup("query")); err != nil {
 		panic(err)
 	}
 	return launchCmd
@@ -71,7 +71,7 @@ func launchHandler(ctx context.Context, c controller.ControllerClient, name stri
 		Publickey: viper.GetString("publickey"),
 	}
 	// create it here to not have to do extra work later
-	t, err := template.New("response").Option("missingkey=error").Parse(viper.GetString("query"))
+	t, err := template.New("response").Option("missingkey=error").Parse(viper.GetString("launch_query"))
 	if err != nil {
 		errDone <- errors.Wrap(err, "create template from query string")
 		close(errDone)
