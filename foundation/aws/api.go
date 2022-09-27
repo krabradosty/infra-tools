@@ -6,6 +6,12 @@ import (
 	"github.com/aws/aws-sdk-go-v2/service/ecs"
 )
 
+// EC2Runner provides methods for managing EC2 instances
+// API research:
+//   - invocation of stop (start, terminate) on already stopped (started, terminated) instance - always success
+//   - invocation of stop on non-existing instance - api error InvalidInstanceID.NotFound
+//   - invocation of stop with malformed id - api error InvalidInstanceID.Malformed
+//   - invocation of start (stop) on terminated instance - api error IncorrectInstanceState
 type EC2Runner interface {
 	RunInstances(context.Context, *ec2.RunInstancesInput, ...func(*ec2.Options)) (*ec2.RunInstancesOutput, error)
 	TerminateInstances(context.Context, *ec2.TerminateInstancesInput, ...func(*ec2.Options)) (*ec2.TerminateInstancesOutput, error)

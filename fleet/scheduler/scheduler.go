@@ -2,11 +2,14 @@ package scheduler
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	awsEC2SDK "github.com/aws/aws-sdk-go-v2/service/ec2"
+	"github.com/aws/smithy-go"
 	"github.com/go-co-op/gocron"
 	"github.com/jmoiron/sqlx"
 	"go.opentelemetry.io/otel"
+	"go.opentelemetry.io/otel/attribute"
 	otelCodes "go.opentelemetry.io/otel/codes"
 	"go.uber.org/zap"
 	"infra-tools/fleet/state"
@@ -65,18 +68,29 @@ func (s *Scheduler) ec2Stop() {
 	for _, d := range instData {
 		wg.Add(1)
 		go func(info state.InstanceInfo) {
+			defer wg.Done()
+			ctx, instSpan := otel.Tracer("fleet").Start(spanCtx, "scheduler.ec2_stop.instance")
+			instSpan.SetAttributes(attribute.String("ec2_aws_id", info.AwsID.String))
 			_, err := s.ec2.StopInstances(ctx, &awsEC2SDK.StopInstancesInput{
 				InstanceIds: []string{info.AwsID.String},
 			})
 			if err != nil {
-				span.AddEvent("EC2 API stop instance failed")
-				span.RecordError(err)
+				instSpan.AddEvent("EC2 API stop instance failed")
+				instSpan.RecordError(err)
+				instSpan.SetStatus(otelCodes.Error, "fail")
 				logger.Errorw(fmt.Sprintf("Fail from EC2 API Stop instance: %s", err.Error()), "error", err, "aws_id", info.AwsID)
-				failList = append(failList, info.ID)
-			} else {
-				successList = append(successList, info.ID)
+				var genErr *smithy.GenericAPIError
+				if errors.As(err, &genErr) && isEC2FailureErrCode(genErr.Code) {
+					failList = append(failList, info.ID)
+					return
+				}
+				// Unexpected error. Probably transient error. We should do nothing. We will try to stop the instance again later.
+				// If unexpected error repeat all the time for a particular instance, we can detect it based on updated_date column
+				instSpan.SetAttributes(attribute.Bool("unexpected_error", true))
+				return
 			}
-			wg.Done()
+			instSpan.SetStatus(otelCodes.Ok, "success")
+			successList = append(successList, info.ID)
 		}(d)
 	}
 	wg.Wait()
@@ -88,8 +102,6 @@ func (s *Scheduler) ec2Stop() {
 			logger.Errorw(fmt.Sprintf("Fail to update state to 'stopped': %s", err.Error()), "error", err, "ids", successList)
 		}
 	}
-	// TODO potential source of pain. Currently we follow naive solution - if EC2 API returns error for any reason,
-	// we fail an instance. If transient errors will happen often, developers will be unhappy
 	if len(failList) > 0 {
 		err = s.instancesDB.UpdateState(ctx, failList, state.InstanceStateFailed)
 		if err != nil {
@@ -98,5 +110,10 @@ func (s *Scheduler) ec2Stop() {
 			logger.Errorw(fmt.Sprintf("Fail to update state to 'failed': %s", err.Error()), "error", err, "ids", failList)
 		}
 	}
+	span.SetStatus(otelCodes.Ok, "success")
 	logger.Info("Scheduled instance stop finished")
+}
+
+func isEC2FailureErrCode(code string) bool {
+	return code == "InvalidInstanceID.NotFound" || code == "InvalidInstanceID.Malformed" || code == "IncorrectInstanceState"
 }

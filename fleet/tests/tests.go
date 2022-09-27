@@ -7,6 +7,7 @@ import (
 	"fmt"
 	awsEC2SDK "github.com/aws/aws-sdk-go-v2/service/ec2"
 	awsEC2SDKTypes "github.com/aws/aws-sdk-go-v2/service/ec2/types"
+	"github.com/aws/smithy-go"
 	_ "github.com/golang-migrate/migrate/v4/database/postgres" // required by migrations
 	_ "github.com/golang-migrate/migrate/v4/source/file"       // required by migrations
 	"github.com/jmoiron/sqlx"
@@ -123,22 +124,25 @@ func executeDBQuery(host string, query string) error {
 }
 
 type AwsEC2ClientMock struct {
-	runInstancesAlwaysError        bool
-	changeInstanceStateAlwaysError bool
-	instances                      *state.DevEnvInstances
+	runInstancesAlwaysError                bool
+	changeInstanceStateAlwaysError         bool
+	changeInstanceStateAlwaysNotFoundError bool
+	instances                              *state.DevEnvInstances
 }
 
 type EC2MockRunnerSettings struct {
-	RunInstancesError        bool
-	ChangeInstanceStateError bool
-	Instances                *state.DevEnvInstances
+	RunInstancesError                bool
+	ChangeInstanceStateError         bool
+	ChangeInstanceStateNotFoundError bool
+	Instances                        *state.DevEnvInstances
 }
 
 func NewAwsEC2Mock(settings *EC2MockRunnerSettings) aws.EC2Runner {
 	return &AwsEC2ClientMock{
-		runInstancesAlwaysError:        settings.RunInstancesError,
-		changeInstanceStateAlwaysError: settings.ChangeInstanceStateError,
-		instances:                      settings.Instances,
+		runInstancesAlwaysError:                settings.RunInstancesError,
+		changeInstanceStateAlwaysError:         settings.ChangeInstanceStateError,
+		changeInstanceStateAlwaysNotFoundError: settings.ChangeInstanceStateNotFoundError,
+		instances:                              settings.Instances,
 	}
 }
 
@@ -178,6 +182,9 @@ func (m *AwsEC2ClientMock) TerminateInstances(ctx context.Context, in *awsEC2SDK
 }
 
 func (m *AwsEC2ClientMock) StopInstances(ctx context.Context, in *awsEC2SDK.StopInstancesInput, o ...func(*awsEC2SDK.Options)) (*awsEC2SDK.StopInstancesOutput, error) {
+	if m.changeInstanceStateAlwaysNotFoundError {
+		return nil, &smithy.GenericAPIError{Code: "InvalidInstanceID.NotFound"}
+	}
 	if m.changeInstanceStateAlwaysError {
 		return nil, errors.New("fake transient error")
 	}
