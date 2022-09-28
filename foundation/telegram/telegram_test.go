@@ -4,7 +4,6 @@ import (
 	"encoding/json"
 	"errors"
 	"io"
-	"io/ioutil"
 	"net/http"
 	"strings"
 	"sync"
@@ -38,7 +37,7 @@ func FakeBot() Bot {
 
 // fake function to test ratelimit
 func fakePostMessage(_, _ string, body io.Reader) (*http.Response, error) {
-	dataBytes, err := ioutil.ReadAll(body)
+	dataBytes, err := io.ReadAll(body)
 	if err != nil {
 		return nil, err
 	}

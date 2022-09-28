@@ -4,7 +4,6 @@ import (
 	"encoding/json"
 	"fmt"
 	"io"
-	"io/ioutil"
 	"net/http"
 	"strconv"
 	"sync"
@@ -37,7 +36,7 @@ func FakeWebhook(url string) Webhook {
 
 // fake function to test ratelimit
 func fakePostMessage(url string, _ string, body io.Reader) (*http.Response, error) {
-	dataBytes, err := ioutil.ReadAll(body)
+	dataBytes, err := io.ReadAll(body)
 	if err != nil {
 		return nil, err
 	}
