@@ -50,14 +50,14 @@ func TestScheduler_EC2Stop(t *testing.T) {
 	}
 	t.Run("Stops running instances", func(t *testing.T) {
 		scheduler.ec2Stop()
-		out, err := inst.ListByState(ctx, []state.InstanceState{state.InstanceStateStopped})
+		out, err := inst.ListHumanByState(ctx, []state.InstanceState{state.InstanceStateStopped})
 		require.Nil(t, err, "fail to list instances")
 		assert.Equal(t, 3, len(out), "wrong size of the sopped instances")
 	})
 
 	t.Run("Does nothing when no running", func(t *testing.T) {
 		scheduler.ec2Stop()
-		out, err := inst.ListByState(ctx, []state.InstanceState{state.InstanceStateStopped})
+		out, err := inst.ListHumanByState(ctx, []state.InstanceState{state.InstanceStateStopped})
 		require.Nil(t, err, "fail to list instances")
 		assert.Equal(t, 3, len(out), "wrong size of the sopped instances")
 	})
@@ -73,14 +73,14 @@ func TestScheduler_EC2Stop(t *testing.T) {
 	}
 	t.Run("Fails instances when API responses with error", func(t *testing.T) {
 		scheduler.ec2Stop()
-		out, err := inst.ListByState(ctx, []state.InstanceState{state.InstanceStateFailed})
+		out, err := inst.ListHumanByState(ctx, []state.InstanceState{state.InstanceStateFailed})
 		require.Nil(t, err, "fail to list instances")
 		assert.Equal(t, 3, len(out), "wrong size of the failed instances")
 	})
 
 	t.Run("Does nothing when all failed", func(t *testing.T) {
 		scheduler.ec2Stop()
-		out, err := inst.ListByState(ctx, []state.InstanceState{state.InstanceStateFailed})
+		out, err := inst.ListHumanByState(ctx, []state.InstanceState{state.InstanceStateFailed})
 		require.Nil(t, err, "fail to list instances")
 		assert.Equal(t, 3, len(out), "wrong size of the failed instances")
 	})
@@ -96,7 +96,7 @@ func TestScheduler_EC2Stop(t *testing.T) {
 	}
 	t.Run("Does nothing with instances when API responses with unexpected error", func(t *testing.T) {
 		scheduler.ec2Stop()
-		out, err := inst.ListByState(ctx, []state.InstanceState{state.InstanceStateFailed})
+		out, err := inst.ListHumanByState(ctx, []state.InstanceState{state.InstanceStateFailed})
 		require.Nil(t, err, "fail to list instances")
 		assert.Equal(t, 0, len(out), "wrong size of the failed instances")
 	})

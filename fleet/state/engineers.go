@@ -8,6 +8,14 @@ import (
 	"go.uber.org/zap"
 )
 
+type IdentityRole string
+
+const (
+	IdentityRoleAdmin    IdentityRole = "admin"
+	IdentityRoleCICD     IdentityRole = "cicd"
+	IdentityRoleEngineer IdentityRole = "engineer"
+)
+
 type Engineers struct {
 	logger *zap.SugaredLogger
 	db     *sqlx.DB

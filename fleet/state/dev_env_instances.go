@@ -155,18 +155,18 @@ func (inst DevEnvInstances) List(ctx context.Context, engineerID int) ([]Instanc
 	return info, nil
 }
 
-func (inst DevEnvInstances) ListByState(ctx context.Context, states []InstanceState) ([]InstanceInfo, error) {
-	spanCtx, span := otel.Tracer("fleet").Start(ctx, "db.instances.listByState")
+func (inst DevEnvInstances) ListHumanByState(ctx context.Context, states []InstanceState) ([]InstanceInfo, error) {
+	spanCtx, span := otel.Tracer("fleet").Start(ctx, "db.instances.listHumanByState")
 	defer span.End()
 
 	info := make([]InstanceInfo, 0, 1)
 	err := inst.db.SelectContext(spanCtx, &info,
-		`SELECT id, name, aws_id, private_ip, state FROM instances
-		WHERE state = any($1)`, pq.Array(states))
+		`SELECT i.id, i.name, i.aws_id, i.private_ip, i.state FROM instances as i INNER JOIN engineers as e ON i.owner = e.id
+		WHERE i.state = any($1) and e.role = any($2)`, pq.Array(states), pq.Array([]IdentityRole{IdentityRoleAdmin, IdentityRoleEngineer}))
 	if err != nil {
-		return nil, errors.Wrap(err, "ListByState instances query failed")
+		return nil, errors.Wrap(err, "ListHumanByState instances query failed")
 	}
-	inst.logger.Debugw("ListByState instances ended successfully")
+	inst.logger.Debugw("ListHumanByState instances ended successfully")
 	return info, nil
 }
 

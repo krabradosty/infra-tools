@@ -7,6 +7,7 @@ import (
 	"github.com/aws/aws-sdk-go-v2/credentials/stscreds"
 	awsEC2SDK "github.com/aws/aws-sdk-go-v2/service/ec2"
 	"github.com/aws/aws-sdk-go-v2/service/sts"
+	"github.com/grpc-ecosystem/go-grpc-middleware"
 	"github.com/pkg/errors"
 	"go.opentelemetry.io/contrib/instrumentation/google.golang.org/grpc/otelgrpc"
 	"go.uber.org/zap"
@@ -122,7 +123,9 @@ func run(rootCtx context.Context, logger *zap.SugaredLogger) error {
 	if err != nil {
 		return errors.Wrap(err, "fail to start tcp listener")
 	}
-	server := grpc.NewServer(grpc.UnaryInterceptor(otelgrpc.UnaryServerInterceptor()))
+	server := grpc.NewServer(grpc.UnaryInterceptor(grpc_middleware.ChainUnaryServer(
+		otelgrpc.UnaryServerInterceptor(),
+	)))
 	controllerServer := rpc.NewController(db, logger.With("module", "controller"), shutdown, prodEC2SDK, intEC2SDK,
 		prodConfig, gConf.DevEnvs, gConf.GithubRunners)
 	controller.RegisterControllerServer(server, controllerServer)

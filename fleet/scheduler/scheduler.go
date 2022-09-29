@@ -52,7 +52,7 @@ func (s *Scheduler) ec2Stop() {
 
 	ctx, cancel := context.WithTimeout(spanCtx, 30*time.Second)
 	defer cancel()
-	instData, err := s.instancesDB.ListByState(ctx, []state.InstanceState{state.InstanceStateRunning})
+	instData, err := s.instancesDB.ListHumanByState(ctx, []state.InstanceState{state.InstanceStateRunning})
 	if err != nil {
 		span.AddEvent("list instances failed")
 		span.RecordError(err)
