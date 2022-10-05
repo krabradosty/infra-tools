@@ -56,10 +56,16 @@ func (w Webhook) postRequest(body map[string]interface{}) error {
 	return nil
 }
 
-// SendMessage method to send messages to webhook. Messages are automatically broken into pieces of 4000 characters maximum by Slack
-// This method is synchronous and can take an unspecified amount of time based on how many messages you are trying to send to certain channel at the time
+// SendPayload method to send payloads to webhook
+// This method is synchronous and can take an unspecified amount of time based on how many payloads you are trying to send to certain channel at the time
 // This method is safe to call as a goroutine
-// If several SendMessage methods are called simultaneously, the order in which messages will be sent is unspecified
+// If several SendPayload methods are called simultaneously, the order in which messages will be sent is unspecified
+func (w Webhook) SendPayload(body map[string]interface{}) error {
+	return w.postRequest(body)
+}
+
+// SendMessage method is a wrapper around SendPayload that sends a text message to webhook
+// See comments to SendPayload for more details
 func (w Webhook) SendMessage(text string) error {
 	body := map[string]interface{}{
 		"text": text,
