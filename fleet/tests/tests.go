@@ -28,8 +28,10 @@ var (
 	rpcSeedQuery string
 	//go:embed queries/clean_instances.sql
 	cleanInstancesQuery string
-	//go:embed queries/scheduler_seed.sql
-	schedulerSeedQuery string
+	//go:embed queries/scheduler_ec2stop_seed.sql
+	schedulerEC2StopSeedQuery string
+	//go:embed queries/scheduler_ec2idle_seed.sql
+	schedulerEC2IdleSeedQuery string
 )
 
 var defaultDBConf = database.Config{
@@ -99,8 +101,12 @@ func SeedRPCDB(host string) error {
 	return executeDBQuery(host, rpcSeedQuery)
 }
 
-func SeedScheduler(host string) error {
-	return executeDBQuery(host, schedulerSeedQuery)
+func SeedEC2StopScheduler(host string) error {
+	return executeDBQuery(host, schedulerEC2StopSeedQuery)
+}
+
+func SeedEC2IdleScheduler(host string) error {
+	return executeDBQuery(host, schedulerEC2IdleSeedQuery)
 }
 
 func executeDBQuery(host string, query string) error {

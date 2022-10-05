@@ -44,65 +44,120 @@ func TestScheduler_EC2Stop(t *testing.T) {
 	ec2APIMock := tests.NewAwsEC2Mock(&tests.EC2MockRunnerSettings{Instances: inst, RunInstancesError: false, ChangeInstanceStateError: false})
 	scheduler := NewScheduler(ec2APIMock, db, testState.logger)
 
-	err := tests.SeedScheduler(testState.pgc.Host)
-	if err != nil {
-		t.Fatal("Fail to see db", err)
-	}
 	t.Run("Stops running instances", func(t *testing.T) {
-		scheduler.ec2Stop()
+		err := tests.SeedEC2StopScheduler(testState.pgc.Host)
+		if err != nil {
+			t.Fatal("Fail to seed db", err)
+		}
+		scheduler.ec2StopRunning()
 		out, err := inst.ListHumanByState(ctx, []state.InstanceState{state.InstanceStateStopped})
 		require.Nil(t, err, "fail to list instances")
 		assert.Equal(t, 3, len(out), "wrong size of the sopped instances")
 	})
 
 	t.Run("Does nothing when no running", func(t *testing.T) {
-		scheduler.ec2Stop()
+		scheduler.ec2StopRunning()
 		out, err := inst.ListHumanByState(ctx, []state.InstanceState{state.InstanceStateStopped})
 		require.Nil(t, err, "fail to list instances")
 		assert.Equal(t, 3, len(out), "wrong size of the sopped instances")
+		err = tests.WipeOutDB(testState.pgc.Host)
+		if err != nil {
+			t.Fatal("Fail to wipe out db", err)
+		}
 	})
 
-	err = tests.WipeOutDB(testState.pgc.Host)
-	if err != nil {
-		t.Fatal("Fail to wipe out db", err)
-	}
-	scheduler = NewScheduler(tests.NewAwsEC2Mock(&tests.EC2MockRunnerSettings{RunInstancesError: false, ChangeInstanceStateNotFoundError: true, Instances: inst}), db, testState.logger)
-	err = tests.SeedScheduler(testState.pgc.Host)
-	if err != nil {
-		t.Fatal("Fail to see db", err)
-	}
 	t.Run("Fails instances when API responses with error", func(t *testing.T) {
-		scheduler.ec2Stop()
+		scheduler = NewScheduler(tests.NewAwsEC2Mock(&tests.EC2MockRunnerSettings{RunInstancesError: false, ChangeInstanceStateNotFoundError: true, Instances: inst}), db, testState.logger)
+		err := tests.SeedEC2StopScheduler(testState.pgc.Host)
+		if err != nil {
+			t.Fatal("Fail to seed db", err)
+		}
+		scheduler.ec2StopRunning()
 		out, err := inst.ListHumanByState(ctx, []state.InstanceState{state.InstanceStateFailed})
 		require.Nil(t, err, "fail to list instances")
 		assert.Equal(t, 3, len(out), "wrong size of the failed instances")
 	})
 
 	t.Run("Does nothing when all failed", func(t *testing.T) {
-		scheduler.ec2Stop()
+		scheduler.ec2StopRunning()
 		out, err := inst.ListHumanByState(ctx, []state.InstanceState{state.InstanceStateFailed})
 		require.Nil(t, err, "fail to list instances")
 		assert.Equal(t, 3, len(out), "wrong size of the failed instances")
+		err = tests.WipeOutDB(testState.pgc.Host)
+		if err != nil {
+			t.Fatal("Fail to wipe out db", err)
+		}
 	})
 
-	err = tests.WipeOutDB(testState.pgc.Host)
-	if err != nil {
-		t.Fatal("Fail to wipe out db", err)
-	}
-	scheduler = NewScheduler(tests.NewAwsEC2Mock(&tests.EC2MockRunnerSettings{RunInstancesError: false, ChangeInstanceStateError: true, Instances: inst}), db, testState.logger)
-	err = tests.SeedScheduler(testState.pgc.Host)
-	if err != nil {
-		t.Fatal("Fail to see db", err)
-	}
 	t.Run("Does nothing with instances when API responses with unexpected error", func(t *testing.T) {
-		scheduler.ec2Stop()
+		scheduler = NewScheduler(tests.NewAwsEC2Mock(&tests.EC2MockRunnerSettings{RunInstancesError: false, ChangeInstanceStateError: true, Instances: inst}), db, testState.logger)
+		err := tests.SeedEC2StopScheduler(testState.pgc.Host)
+		if err != nil {
+			t.Fatal("Fail to seed db", err)
+		}
+		scheduler.ec2StopRunning()
 		out, err := inst.ListHumanByState(ctx, []state.InstanceState{state.InstanceStateFailed})
 		require.Nil(t, err, "fail to list instances")
 		assert.Equal(t, 0, len(out), "wrong size of the failed instances")
+		err = tests.WipeOutDB(testState.pgc.Host)
+		if err != nil {
+			t.Fatal("Fail to wipe out db", err)
+		}
+	})
+}
+
+func TestScheduler_EC2Idle(t *testing.T) {
+	ctx := context.Background()
+	db := tests.NewDBConn(t, testState.pgc.Host)
+	inst := state.NewDevEnvInstances(testState.logger, db)
+	ec2APIMock := tests.NewAwsEC2Mock(&tests.EC2MockRunnerSettings{Instances: inst, RunInstancesError: false, ChangeInstanceStateError: false})
+	scheduler := NewScheduler(ec2APIMock, db, testState.logger)
+
+	t.Run("Cleans up only expired instances", func(t *testing.T) {
+		err := tests.SeedEC2IdleScheduler(testState.pgc.Host)
+		if err != nil {
+			t.Fatal("Fail to seed db", err)
+		}
+		scheduler.handleIdleEC2()
+		out, err := inst.ListByState(ctx, []state.InstanceState{state.InstanceStateTerminated, state.InstanceStateProvisioned, state.InstanceStateFailed})
+		require.Nil(t, err, "fail to list instances")
+		assert.Equal(t, 3, len(out), "wrong size of the idle instances")
+		err = tests.WipeOutDB(testState.pgc.Host)
+		if err != nil {
+			t.Fatal("Fail to wipe out db", err)
+		}
 	})
 
-	err = tests.WipeOutDB(testState.pgc.Host)
-	if err != nil {
-		t.Fatal("Fail to wipe out db", err)
-	}
+	t.Run("Skips cleanup when get transient error from AWS", func(t *testing.T) {
+		scheduler = NewScheduler(tests.NewAwsEC2Mock(&tests.EC2MockRunnerSettings{RunInstancesError: false, ChangeInstanceStateError: true, Instances: inst}), db, testState.logger)
+		err := tests.SeedEC2IdleScheduler(testState.pgc.Host)
+		if err != nil {
+			t.Fatal("Fail to seed db", err)
+		}
+		scheduler.handleIdleEC2()
+		out, err := inst.ListByState(ctx, []state.InstanceState{state.InstanceStateTerminated, state.InstanceStateProvisioned, state.InstanceStateFailed})
+		require.Nil(t, err, "fail to list instances")
+		assert.Equal(t, 5, len(out), "wrong size of the idle instances")
+		err = tests.WipeOutDB(testState.pgc.Host)
+		if err != nil {
+			t.Fatal("Fail to wipe out db", err)
+		}
+	})
+
+	t.Run("Cleans up expired and 'not found' instances when receives expected error from AWS", func(t *testing.T) {
+		scheduler = NewScheduler(tests.NewAwsEC2Mock(&tests.EC2MockRunnerSettings{RunInstancesError: false, ChangeInstanceStateNotFoundError: true, Instances: inst}), db, testState.logger)
+		err := tests.SeedEC2IdleScheduler(testState.pgc.Host)
+		if err != nil {
+			t.Fatal("Fail to seed db", err)
+		}
+		scheduler.handleIdleEC2()
+		out, err := inst.ListByState(ctx, []state.InstanceState{state.InstanceStateTerminated, state.InstanceStateProvisioned, state.InstanceStateFailed})
+		require.Nil(t, err, "fail to list instances")
+		assert.Equal(t, 1, len(out), "wrong size of the idle instances")
+		assert.Equal(t, state.InstanceStateTerminated, out[0].State, "wrong state")
+		err = tests.WipeOutDB(testState.pgc.Host)
+		if err != nil {
+			t.Fatal("Fail to wipe out db", err)
+		}
+	})
 }

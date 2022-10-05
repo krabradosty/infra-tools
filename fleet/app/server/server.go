@@ -114,8 +114,13 @@ func run(rootCtx context.Context, logger *zap.SugaredLogger) error {
 	sched := scheduler.NewScheduler(intEC2SDK, db, logger.With("module", "scheduler"))
 	err = sched.InitializeEC2Stop(gConf.DevEnvs.EC2.SchedulerStopTime)
 	if err != nil {
-		return fmt.Errorf("fail to start ec2 scheduler: %w", err)
+		return fmt.Errorf("fail to start ec2 stop scheduler: %w", err)
 	}
+	err = sched.InitializeIdleEC2Handler()
+	if err != nil {
+		return fmt.Errorf("fail to start failed ec2 handler: %w", err)
+	}
+	sched.StartAsync()
 
 	// ==============================================
 	// Run GRPC Server

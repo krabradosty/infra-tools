@@ -12,6 +12,8 @@ import (
 //   - invocation of stop on non-existing instance - api error InvalidInstanceID.NotFound
 //   - invocation of stop with malformed id - api error InvalidInstanceID.Malformed
 //   - invocation of start (stop) on terminated instance - api error IncorrectInstanceState
+//   - invocation of terminate on "shutting-down" (termination in progress) on terminated instance - always success
+
 type EC2Runner interface {
 	RunInstances(context.Context, *ec2.RunInstancesInput, ...func(*ec2.Options)) (*ec2.RunInstancesOutput, error)
 	TerminateInstances(context.Context, *ec2.TerminateInstancesInput, ...func(*ec2.Options)) (*ec2.TerminateInstancesOutput, error)

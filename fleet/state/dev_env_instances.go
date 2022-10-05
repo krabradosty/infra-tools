@@ -11,6 +11,7 @@ import (
 	"go.opentelemetry.io/otel/attribute"
 	"go.opentelemetry.io/otel/trace"
 	"go.uber.org/zap"
+	"time"
 )
 
 type InstanceState string
@@ -42,6 +43,7 @@ type InstanceInfo struct {
 	OwnerID    int            `db:"owner"`
 	OwnerEmail string         `db:"owner_email"`
 	State      InstanceState  `db:"state"`
+	Updated    time.Time      `db:"updated"`
 }
 
 func NewDevEnvInstances(l *zap.SugaredLogger, db *sqlx.DB) *DevEnvInstances {
@@ -155,6 +157,21 @@ func (inst DevEnvInstances) List(ctx context.Context, engineerID int) ([]Instanc
 	return info, nil
 }
 
+func (inst DevEnvInstances) ListByState(ctx context.Context, states []InstanceState) ([]InstanceInfo, error) {
+	spanCtx, span := otel.Tracer("fleet").Start(ctx, "db.instances.listByState")
+	defer span.End()
+
+	info := make([]InstanceInfo, 0)
+	err := inst.db.SelectContext(spanCtx, &info,
+		`SELECT id, name, aws_id, private_ip, state, updated FROM instances
+		WHERE state = any($1)`, pq.Array(states))
+	if err != nil {
+		return nil, errors.Wrap(err, "ListByState instances query failed")
+	}
+	inst.logger.Debugw("ListByState instances ended successfully")
+	return info, nil
+}
+
 func (inst DevEnvInstances) ListHumanByState(ctx context.Context, states []InstanceState) ([]InstanceInfo, error) {
 	spanCtx, span := otel.Tracer("fleet").Start(ctx, "db.instances.listHumanByState")
 	defer span.End()
@@ -182,4 +199,24 @@ func (inst DevEnvInstances) CountRunning(ctx context.Context, engineerID int) (i
 	}
 	inst.logger.Debugw("Count running instances ended successfully", "user_id", engineerID)
 	return count, nil
+}
+
+func (inst DevEnvInstances) Delete(ctx context.Context, ids []int) error {
+	if len(ids) == 0 {
+		return errors.New("instances Delete: ids can't be empty")
+	}
+	spanCtx, span := otel.Tracer("fleet").Start(ctx, "db.instances.delete",
+		trace.WithAttributes(attribute.IntSlice("instance_ids", ids)))
+	defer span.End()
+
+	r, err := inst.db.ExecContext(spanCtx, "DELETE from instances WHERE id = any($1)", pq.Array(ids))
+	if err != nil {
+		return errors.Wrap(err, "delete instances query failed")
+	}
+	_, err = r.RowsAffected()
+	if err != nil {
+		return errors.Wrap(err, "delete instances RowsAffected")
+	}
+	inst.logger.Debugw("Delete instances ended successfully", "instance_ids", ids)
+	return nil
 }

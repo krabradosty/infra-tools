@@ -32,8 +32,14 @@ func TestInstances(t *testing.T) {
 	count, err := inst.CountRunning(context.TODO(), engineerID)
 	require.Nil(t, err, "fail to count instances")
 	assert.Equal(t, 1, count, "wrong number of running instances")
+	_, err = inst.ListHumanByState(context.TODO(), []state.InstanceState{state.InstanceStateRunning})
+	require.Nil(t, err, "fail to ListHumanByState instances")
+	assert.Equal(t, 1, count, "got wrong number of running instances")
+	_, err = inst.ListByState(context.TODO(), []state.InstanceState{state.InstanceStateRunning})
+	require.Nil(t, err, "fail to ListByState instances")
+	assert.Equal(t, 1, count, "got wrong number of running instances")
 
-	_, err = inst.Init(context.TODO(), "feature2", engineerID)
+	instID2, err := inst.Init(context.TODO(), "feature2", engineerID)
 	require.Nil(t, err, "fail to init new instance")
 	l, err = inst.List(context.TODO(), engineerID)
 	require.Nil(t, err, "fail to list instances")
@@ -62,4 +68,10 @@ func TestInstances(t *testing.T) {
 	if err != nil {
 		t.Fatal("Fail to wipe out db", err)
 	}
+
+	err = inst.Delete(context.TODO(), []int{instID, instID2})
+	require.Nil(t, err, "fail to delete instances")
+	l, err = inst.List(context.TODO(), engineerID)
+	require.Nil(t, err, "fail to list instances")
+	assert.Equal(t, 0, len(l), "wrong size of the list of instances")
 }
