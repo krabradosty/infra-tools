@@ -15,10 +15,11 @@ import (
 )
 
 type InstanceReadyCommand struct {
-	id    string
-	token string
-	fleet string
-	ssl   bool
+	id       string
+	token    string
+	fleet    string
+	ssl      bool
+	exitcode int64
 }
 
 func main() {
@@ -35,7 +36,12 @@ func main() {
 			os.Exit(1)
 		}
 		conn, err := connect(cmd.fleet, cmd.ssl)
-		defer conn.Close()
+		defer func(conn *grpc.ClientConn) {
+			err := conn.Close()
+			if err != nil {
+				fmt.Print("errors occurred while closing connection to fleet: ", err)
+			}
+		}(conn)
 		if err != nil {
 			fmt.Println("errors occurred during connecting to server: ", err)
 			os.Exit(1)
@@ -46,6 +52,7 @@ func main() {
 		_, err = controller.NewControllerClient(conn).NotifyReadiness(ctx, &controller.ReadinessRequest{
 			InstanceId:  cmd.id,
 			NotifyToken: cmd.token,
+			ExitCode:    cmd.exitcode,
 		})
 		if err != nil {
 			fmt.Println("notification about readiness has failed: ", err)
@@ -64,6 +71,7 @@ func parseInstanceReady() (*InstanceReadyCommand, error) {
 	token := flagSet.String("token", "", "")
 	fleet := flagSet.String("fleet", "", "")
 	ssl := flagSet.Bool("ssl", false, "")
+	exitcode := flagSet.Int64("exitcode", 0, "")
 
 	err := flagSet.Parse(os.Args[2:])
 	if err != nil {
@@ -79,7 +87,7 @@ func parseInstanceReady() (*InstanceReadyCommand, error) {
 	if len(*fleet) == 0 {
 		return nil, errors.New("fleet is not defined")
 	}
-	return &InstanceReadyCommand{*id, *token, *fleet, *ssl}, nil
+	return &InstanceReadyCommand{*id, *token, *fleet, *ssl, *exitcode}, nil
 }
 
 func connect(address string, ssl bool) (*grpc.ClientConn, error) {

@@ -444,9 +444,26 @@ func (c *Controller) NotifyReadiness(ctx context.Context, req *controller.Readin
 		return nil, status.New(codes.FailedPrecondition, "unexpected state").Err()
 	}
 
-	err = c.devEnvInstancesDB.UpdateState(ctx, []int{instID}, state.InstanceStateRunning)
+	var newState state.InstanceState
+	// two separate log messages because of different log levels
+	if req.GetExitCode() == 0 {
+		newState = state.InstanceStateRunning
+		logger.Debugf("Received userdata exit code %d, setting instance state to '%s'", req.GetExitCode(), newState)
+	} else {
+		// try once to stop instance, if it fails instance will still be picked up and processed by scheduler later
+		_, err = c.intEC2Runner.StopInstances(ctx, &awsEC2SDK.StopInstancesInput{
+			InstanceIds: []string{instInfo.AwsID.String},
+		})
+		if err != nil {
+			logger.Error("fail to stop instance: ", err)
+		}
+		newState = state.InstanceStateFailed
+		logger.Warnf("Received userdata exit code %d, setting instance state to '%s'", req.GetExitCode(), newState)
+	}
+
+	err = c.devEnvInstancesDB.UpdateState(ctx, []int{instID}, newState)
 	if err != nil {
-		logger.Errorf("Fail to set instance state to be 'running': %v", err)
+		logger.Errorf("Fail to set instance state to be '%s': %v", newState, err)
 		span.AddEvent("fail to set instance state")
 		span.RecordError(err)
 		span.SetStatus(otelCodes.Error, "fail")

@@ -86,6 +86,7 @@ message InstanceInfo {
 message ReadinessRequest {
   string instanceId = 1 [(validator.field) = {length_gt: 0}];
   string notifyToken = 2 [(validator.field) = {length_gt: 0}];
+  int64 exitCode = 3;
 }
 
 message ReadinessReply {}
