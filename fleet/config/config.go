@@ -94,7 +94,7 @@ type WebAppBuckets struct {
 
 type GithubRunnersConfig struct {
 	IAM    map[string]string
-	EC2    EC2Config
+	EC2    map[string]EC2Config
 	Github GithubConnectionConfig
 }
 

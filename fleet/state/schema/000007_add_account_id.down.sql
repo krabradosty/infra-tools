@@ -1,0 +1,1 @@
+ALTER TABLE github_runners DROP COLUMN account_id;

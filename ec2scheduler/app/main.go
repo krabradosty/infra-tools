@@ -23,7 +23,6 @@ func main() {
 		log.Info("Fail to load config: ", err)
 		os.Exit(1)
 	}
-	log.Debug("Config: ", conf)
 	// init the controller
 	ctrl, err := ec2.NewEC2Control(ctx, conf)
 	if err != nil {

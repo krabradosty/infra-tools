@@ -22,39 +22,57 @@ aws:
 
 github_runners:
   ec2:
-    type: t3.medium
-    ami: ami-0f5d6e502f4011769
+    247521507133:
+      type: t3.medium
+      ami: ami-059489bb0c2aefe6e
 
-    subnets:
-    - subnet-0208c347eeeb50f72
-    - subnet-0537b3bddf449f144
-    - subnet-03e538d1fe1f8f9a5
-    - subnet-07dbced31d971f861
+      subnets:
+      - subnet-08097bff98b3ddd6e
+      - subnet-0edf820d8667bbf65
 
-    sg:
-    - sg-0490e9cec9caa526b
+      sg:
+      - sg-07e613c869854fbd8
 
-    key: production
+      key: int-default
 
-    tags:
-      system: sl
-      owner: fleet
-      ephemeral: 'true'
+      tags: &default-tags
+        system: sl
+        owner: fleet
+        ephemeral: 'true'
 
-    userdata: |
-      #!/bin/bash
-      sudo -i -u ubuntu bash << EOF
-      cd /opt/optherium/actions-runner
-      ./config.sh --url https://github.com/Optherium \
-      --token {{.runner_registration_token}} \
-      --name fleet-github-runner-{{.job_id}} \
-      --ephemeral \
-      --labels {{Join .labels ","}} \
-      --runnergroup Default \
-      --work _work
-      ./run.sh
-      EOF
-      sudo shutdown -h now
+      userdata: &default-userdata |
+        #!/bin/bash
+        sudo -i -u ubuntu bash << EOF
+        cd /opt/optherium/actions-runner
+        ./config.sh --url https://github.com/Optherium \
+        --token {{.runner_registration_token}} \
+        --name fleet-github-runner-{{.job_id}} \
+        --ephemeral \
+        --labels {{Join .labels ","}} \
+        --runnergroup Default \
+        --work _work
+        ./run.sh
+        EOF
+        sudo shutdown -h now
+
+    859852753396:
+      type: t3.medium
+      ami: ami-0f5d6e502f4011769
+
+      subnets:
+      - subnet-0208c347eeeb50f72
+      - subnet-0537b3bddf449f144
+      - subnet-03e538d1fe1f8f9a5
+      - subnet-07dbced31d971f861
+
+      sg:
+      - sg-0490e9cec9caa526b
+
+      key: production
+
+      tags: *default-tags
+
+      userdata: *default-userdata
 
   github:
     token: PS->arn:aws:ssm:eu-west-1:247521507133:parameter/int-githubRunnerToken
@@ -62,7 +80,7 @@ github_runners:
   iam:
     generic: arn:aws:iam::859852753396:instance-profile/sl-githubRunner
     ecs-deployer: arn:aws:iam::859852753396:instance-profile/sl-ecsDeployer
-    int-config: arn:aws:iam::859852753396:instance-profile/sl-intConfig
+    int-config: arn:aws:iam::247521507133:instance-profile/sl-intConfig
 
 dev_envs:
   engineer:
