@@ -34,7 +34,6 @@ func main() {
 		log.Error("Fail to load config: ", err)
 		os.Exit(1)
 	}
-	log.Debug("Config: ", conf)
 	// init the controller
 	ctrl, err := control.GetRunController(ctx, conf.Mode)
 	if err != nil {
