@@ -116,7 +116,7 @@ func run(rootCtx context.Context, logger *zap.SugaredLogger) error {
 	if err != nil {
 		return fmt.Errorf("fail to start ec2 stop scheduler: %w", err)
 	}
-	err = sched.InitializeIdleEC2Handler()
+	err = sched.InitializeIdleEC2Handler(gConf.DevEnvs.Readiness.ReadinessTimeout)
 	if err != nil {
 		return fmt.Errorf("fail to start failed ec2 handler: %w", err)
 	}

@@ -290,29 +290,6 @@ func TestServer(t *testing.T) {
 			t.Fatal("Fail to clean instances: ", err)
 		}
 	})
-
-	t.Run("Instance should fail after readiness timeout", func(t *testing.T) {
-		var wg sync.WaitGroup
-		wg.Add(1)
-		ctrlClient := prepareServerTest(t, &wg, testState.logger, &tests.EC2MockRunnerSettings{}, WithReadinessTimeout(100))
-		// test cases
-		_, err := ctrlClient.LaunchInstance(context.TODO(), &controller.LaunchRequest{Name: "name-1", Identity: testState.engineerID, Microservices: testState.msConfig})
-		require.Nil(t, err, "LaunchInstance should not fail")
-		list1Out, err := ctrlClient.ListInstances(context.TODO(), &controller.ListRequest{Identity: testState.engineerID})
-		require.Nil(t, err, "ListInstance should not fail")
-		require.Equal(t, 1, len(list1Out.Instances))
-		time.Sleep(100 * time.Millisecond)
-		list1Out, err = ctrlClient.ListInstances(context.TODO(), &controller.ListRequest{Identity: testState.engineerID})
-		require.Nil(t, err, "ListInstance should not fail")
-		require.Equal(t, 0, len(list1Out.Instances), "Instance should be in failed state and hidden")
-		// terminate rpc server and wait
-		testState.lis.Close()
-		wg.Wait()
-		err = tests.CleanInstances(testState.pgc.Host)
-		if err != nil {
-			t.Fatal("Fail to clean instances: ", err)
-		}
-	})
 }
 
 func bufDialer(ctx context.Context, address string) (net.Conn, error) {
@@ -321,12 +298,7 @@ func bufDialer(ctx context.Context, address string) (net.Conn, error) {
 
 type TestOption func(*config.DevEnvsConfig)
 
-func WithReadinessTimeout(timeout int) TestOption {
-	return func(c *config.DevEnvsConfig) {
-		c.Readiness.ReadinessTimeout = timeout
-	}
-}
-
+//nolint:unparam // it has options, but they are never passed, but they might be useful later
 func prepareServerTest(t *testing.T, wg *sync.WaitGroup, logger *zap.SugaredLogger, ec2MockSettings *tests.EC2MockRunnerSettings, options ...TestOption) controller.ControllerClient {
 	// server setup
 	shutdown := make(chan os.Signal, 1)

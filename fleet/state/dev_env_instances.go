@@ -105,7 +105,7 @@ func (inst DevEnvInstances) UpdateState(ctx context.Context, ids []int, state In
 	if err != nil {
 		return errors.Wrap(err, "update instance state RowsAffected")
 	}
-	inst.logger.Debugw("Update instances state ended successfully", "instance_ids", ids)
+	inst.logger.Debugw("Update instances state ended successfully", "instance_ids", ids, "state", state)
 	return nil
 }
 

@@ -19,7 +19,6 @@ import (
 	"infra-tools/proto/fleet/rpc/controller"
 	"infra-tools/proto/fleet/rpc/errdetails"
 	"strconv"
-	"time"
 )
 
 func (c *Controller) LaunchInstance(ctx context.Context, req *controller.LaunchRequest) (*controller.LaunchReply, error) {
@@ -164,10 +163,6 @@ func (c *Controller) LaunchInstance(ctx context.Context, req *controller.LaunchR
 		span.SetStatus(otelCodes.Error, "fail")
 		return nil, status.New(codes.Internal, "internal error").Err()
 	}
-
-	readinessDone := make(chan struct{})
-	go c.handleReadiness(instID, readinessDone, c.devEnvConfig.Readiness.ReadinessTimeout)
-	c.readinessCallbacks[instID] = readinessDone
 
 	span.SetStatus(otelCodes.Ok, "success")
 	return &controller.LaunchReply{Name: req.Name, Ip: privIP, Id: strconv.Itoa(instID)}, nil
@@ -422,12 +417,6 @@ func (c *Controller) NotifyReadiness(ctx context.Context, req *controller.Readin
 		return nil, status.New(codes.InvalidArgument, "bad request").Err()
 	}
 
-	if readinessDone, ok := c.readinessCallbacks[instID]; ok {
-		close(readinessDone)
-	} else {
-		logger.Error("Readiness callback was not found for instance ID", instID)
-	}
-
 	instInfo, err := c.devEnvInstancesDB.Get(ctx, instID)
 	if err != nil {
 		logger.Error("Fail to get instance info", instID, err)
@@ -472,21 +461,6 @@ func (c *Controller) NotifyReadiness(ctx context.Context, req *controller.Readin
 
 	span.SetStatus(otelCodes.Ok, "success")
 	return new(controller.ReadinessReply), nil
-}
-
-func (c *Controller) handleReadiness(instID int, done chan struct{}, timeout int) {
-	t := time.NewTimer(time.Duration(timeout) * time.Millisecond)
-	select {
-	case <-done:
-		t.Stop()
-		break
-	case <-t.C:
-		ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
-		defer cancel()
-		c.failInstance(ctx, instID)
-		break
-	}
-	delete(c.readinessCallbacks, instID)
 }
 
 func (c *Controller) authenticate(ctx context.Context, identity *controller.EngineerIdentity) (int, error) {

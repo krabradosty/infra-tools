@@ -13,6 +13,10 @@ import (
 	"testing"
 )
 
+const (
+	DefaultReadinessTimeout = 1000
+)
+
 var testState struct {
 	pgc    docker.Container
 	logger *zap.SugaredLogger
@@ -118,10 +122,13 @@ func TestScheduler_EC2Idle(t *testing.T) {
 		if err != nil {
 			t.Fatal("Fail to seed db", err)
 		}
-		scheduler.handleIdleEC2()
+		scheduler.handleIdleEC2(DefaultReadinessTimeout)
 		out, err := inst.ListByState(ctx, []state.InstanceState{state.InstanceStateTerminated, state.InstanceStateProvisioned, state.InstanceStateFailed})
 		require.Nil(t, err, "fail to list instances")
 		assert.Equal(t, 3, len(out), "wrong size of the idle instances")
+		assert.Equal(t, state.InstanceStateFailed, out[0].State)
+		assert.Equal(t, state.InstanceStateTerminated, out[1].State)
+		assert.Equal(t, state.InstanceStateProvisioned, out[2].State)
 		err = tests.WipeOutDB(testState.pgc.Host)
 		if err != nil {
 			t.Fatal("Fail to wipe out db", err)
@@ -134,7 +141,7 @@ func TestScheduler_EC2Idle(t *testing.T) {
 		if err != nil {
 			t.Fatal("Fail to seed db", err)
 		}
-		scheduler.handleIdleEC2()
+		scheduler.handleIdleEC2(DefaultReadinessTimeout)
 		out, err := inst.ListByState(ctx, []state.InstanceState{state.InstanceStateTerminated, state.InstanceStateProvisioned, state.InstanceStateFailed})
 		require.Nil(t, err, "fail to list instances")
 		assert.Equal(t, 5, len(out), "wrong size of the idle instances")
@@ -150,11 +157,12 @@ func TestScheduler_EC2Idle(t *testing.T) {
 		if err != nil {
 			t.Fatal("Fail to seed db", err)
 		}
-		scheduler.handleIdleEC2()
+		scheduler.handleIdleEC2(DefaultReadinessTimeout)
 		out, err := inst.ListByState(ctx, []state.InstanceState{state.InstanceStateTerminated, state.InstanceStateProvisioned, state.InstanceStateFailed})
 		require.Nil(t, err, "fail to list instances")
-		assert.Equal(t, 1, len(out), "wrong size of the idle instances")
+		assert.Equal(t, 2, len(out), "wrong size of the idle instances")
 		assert.Equal(t, state.InstanceStateTerminated, out[0].State, "wrong state")
+		assert.Equal(t, state.InstanceStateProvisioned, out[1].State, "wrong state")
 		err = tests.WipeOutDB(testState.pgc.Host)
 		if err != nil {
 			t.Fatal("Fail to wipe out db", err)

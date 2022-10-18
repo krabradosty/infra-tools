@@ -13,6 +13,7 @@ import (
 	"google.golang.org/grpc/credentials/insecure"
 	"infra-tools/foundation/telemetry"
 	"infra-tools/proto/fleet/rpc/controller"
+	"math"
 	"os"
 	"time"
 )
@@ -76,7 +77,8 @@ func run(h CommandHandler, arg string) {
 }
 
 func execute(h CommandHandler, arg string) (string, error) {
-	rootCtx, rootCancel := context.WithTimeout(context.Background(), time.Duration(viper.GetInt("req_timeout"))*time.Second)
+	reqTimeout := time.Duration(viper.GetInt("req_timeout")) * time.Second
+	rootCtx, rootCancel := context.WithTimeout(context.Background(), reqTimeout)
 	defer rootCancel()
 	// ================================================================
 	// Set up Telemetry
@@ -128,7 +130,7 @@ func execute(h CommandHandler, arg string) (string, error) {
 		j := 0
 		ticker := time.NewTicker(250 * time.Millisecond)
 	outer:
-		for i := 0; i < 100; i++ {
+		for i := 0; i < int(math.Ceil(reqTimeout.Seconds()*4)); i++ {
 			if j > 7 {
 				j = 0
 			}

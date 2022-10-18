@@ -29,7 +29,12 @@ type Scheduler struct {
 }
 
 func NewScheduler(ec2 aws.EC2Runner, db *sqlx.DB, l *zap.SugaredLogger) *Scheduler {
-	return &Scheduler{ec2, state.NewDevEnvInstances(l.With("submodule", "db_devenv_instances"), db), gocron.NewScheduler(time.UTC), l}
+	return &Scheduler{
+		ec2,
+		state.NewDevEnvInstances(l.With("submodule", "db_devenv_instances"), db),
+		gocron.NewScheduler(time.UTC),
+		l,
+	}
 }
 
 func (s *Scheduler) StartAsync() {
@@ -48,9 +53,9 @@ func (s *Scheduler) InitializeEC2Stop(stopTime []string) error {
 	return nil
 }
 
-func (s *Scheduler) InitializeIdleEC2Handler() error {
+func (s *Scheduler) InitializeIdleEC2Handler(readinessTimeout int) error {
 	cron := s.cron.Every(3).Hours().Tag("ec2_handle_idle")
-	_, err := cron.Do(func() { s.handleIdleEC2() })
+	_, err := cron.Do(func() { s.handleIdleEC2(readinessTimeout) })
 	if err != nil {
 		return err
 	}
@@ -130,7 +135,7 @@ func (s *Scheduler) ec2StopRunning() {
 	logger.Info("Scheduled instance stop finished")
 }
 
-func (s *Scheduler) handleIdleEC2() {
+func (s *Scheduler) handleIdleEC2(readinessTimeout int) {
 	spanCtx, span := otel.Tracer("fleet").Start(context.Background(), "scheduler.ec2_handle_idle")
 	defer span.End()
 	logger := log.EnrichWithTrace(spanCtx, s.logger).With("submodule", "ec2_handle_idle")
@@ -157,7 +162,18 @@ func (s *Scheduler) handleIdleEC2() {
 			instSpan.SetAttributes(attribute.String("ec2_aws_id", info.AwsID.String))
 			stateExpired := info.Updated.Add(time.Duration(MaxDaysInIdleState) * 24 * time.Hour).Before(time.Now())
 			switch info.State {
-			case state.InstanceStateFailed, state.InstanceStateProvisioned:
+			case state.InstanceStateProvisioned:
+				readinessExpired := info.Updated.Add(time.Duration(readinessTimeout) * time.Millisecond).Before(time.Now())
+				if !readinessExpired {
+					break
+				}
+				err = s.instancesDB.UpdateState(ctx, []int{info.ID}, state.InstanceStateFailed)
+				if err != nil {
+					// if we can't update the state we still want to treat instance as failed, so we still fallthrough
+					logger.Error("Fail to update instance state to failed: ", info.ID, err)
+				}
+				fallthrough
+			case state.InstanceStateFailed:
 				var ec2Err error
 				if stateExpired {
 					_, ec2Err = s.ec2.TerminateInstances(ctx, &awsEC2SDK.TerminateInstancesInput{
