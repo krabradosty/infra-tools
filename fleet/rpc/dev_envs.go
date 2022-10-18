@@ -141,7 +141,6 @@ func (c *Controller) LaunchInstance(ctx context.Context, req *controller.LaunchR
 	}
 	if len(out.Instances) != 1 {
 		ec2Span.AddEvent("unexpected answer for RunInstance")
-		ec2Span.RecordError(err)
 		ec2Span.SetStatus(otelCodes.Error, "fail")
 		logger.Errorf("Unxecpected answer for RunInstances: got response with %d instances", len(out.Instances))
 		c.failInstance(ec2Ctx, instID)
@@ -209,7 +208,6 @@ func (c *Controller) ChangeInstanceState(ctx context.Context, req *controller.Ch
 	}
 	if info.OwnerID != engID {
 		span.AddEvent("not authorized")
-		span.RecordError(err)
 		span.SetStatus(otelCodes.Error, "fail")
 		logger.Debugf("Engineer %d tried to %s instance id %d with owner %d", engID, req.GetAction(), info.ID, info.OwnerID)
 		return nil, status.New(codes.PermissionDenied, fmt.Sprintf("unauthorized to %s this instance", req.GetAction())).Err()
@@ -403,7 +401,6 @@ func (c *Controller) NotifyReadiness(ctx context.Context, req *controller.Readin
 
 	if req.GetNotifyToken() != c.devEnvConfig.Readiness.ReadinessToken {
 		span.AddEvent("authentication failed")
-		span.RecordError(err)
 		span.SetStatus(otelCodes.Error, "fail")
 		return nil, status.New(codes.Unauthenticated, "incorrect access token").Err()
 	}
@@ -428,7 +425,6 @@ func (c *Controller) NotifyReadiness(ctx context.Context, req *controller.Readin
 	if instInfo.State != "provisioned" {
 		logger.Debugf("Instance %v is in state '%s', but should be 'provisioned'", instID, instInfo.State)
 		span.AddEvent("wrong state")
-		span.RecordError(err)
 		span.SetStatus(otelCodes.Error, "fail")
 		return nil, status.New(codes.FailedPrecondition, "unexpected state").Err()
 	}

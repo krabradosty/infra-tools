@@ -84,6 +84,8 @@ func run(rootCtx context.Context, logger *zap.SugaredLogger) error {
 	}()
 	logger.Info("Database is initialized")
 
+	logger.Info("Config: ", gConf)
+
 	// =========================================================================
 	// AWS SDK
 	ctx, cancel = context.WithTimeout(rootCtx, 3*time.Second)

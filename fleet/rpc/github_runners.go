@@ -16,10 +16,17 @@ import (
 	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/status"
 	"infra-tools/fleet/env"
+	"infra-tools/foundation/aws"
 	"infra-tools/foundation/log"
 	"infra-tools/proto/fleet/rpc/controller"
 	"net/http"
+	"strings"
 	"time"
+)
+
+const (
+	IntAccountID  = "247521507133"
+	ProdAccountID = "859852753396"
 )
 
 func (c *Controller) HandleGithubJobUpdate(ctx context.Context, req *controller.HandleGithubJobUpdateRequest) (*controller.HandleGithubJobUpdateReply, error) {
@@ -48,7 +55,37 @@ func (c *Controller) HandleGithubJobUpdate(ctx context.Context, req *controller.
 				return nil, status.New(codes.Internal, "internal error").Err()
 			}
 
-			tags := c.githubRunnersConf.EC2.Tags
+			arnParts := strings.Split(iamProfile, ":")
+			if len(arnParts) != 6 {
+				span.AddEvent("got invalid arn for instance profile")
+				span.SetStatus(otelCodes.Error, "fail")
+				logger.Error("got invalid arn for instance profile")
+				return nil, status.New(codes.Internal, "internal error").Err()
+			}
+
+			accountID := arnParts[4]
+			var ec2Runner aws.EC2Runner
+			switch accountID {
+			case IntAccountID:
+				ec2Runner = c.intEC2Runner
+			case ProdAccountID:
+				ec2Runner = c.prodEC2Runner
+			default:
+				span.AddEvent("instance profile is in unknown account")
+				span.SetStatus(otelCodes.Error, "fail")
+				logger.Error("instance profile is in unknown account: ", accountID)
+				return nil, status.New(codes.Internal, "internal error").Err()
+			}
+
+			ec2Config, ok := c.githubRunnersConf.EC2[accountID]
+			if !ok {
+				span.AddEvent("missing ec2Config for account")
+				span.SetStatus(otelCodes.Error, "fail")
+				logger.Error("missing ec2Config for account: ", accountID)
+				return nil, status.New(codes.Internal, "internal error").Err()
+			}
+
+			tags := ec2Config.Tags
 			tags["Name"] = fmt.Sprintf("sl-githubRunner-fleet-%d", jobID)
 			var awsTags []awsEC2SDKTypes.Tag
 			for k, v := range tags {
@@ -71,7 +108,7 @@ func (c *Controller) HandleGithubJobUpdate(ctx context.Context, req *controller.
 				"job_id":                    jobID,
 				"runner_registration_token": runnerRegistrationToken,
 			}
-			userDataString, err := env.RenderTemplate(c.githubRunnersConf.EC2.UserData, templateData)
+			userDataString, err := env.RenderTemplate(ec2Config.UserData, templateData)
 			if err != nil {
 				span.AddEvent("fail to render user data")
 				span.RecordError(err)
@@ -84,14 +121,14 @@ func (c *Controller) HandleGithubJobUpdate(ctx context.Context, req *controller.
 			count := int32(1)
 
 			ec2Ctx, ec2Span := otel.Tracer("fleet").Start(ctx, "aws.ec2.runInstance")
-			out, err := c.prodEC2Runner.RunInstances(ec2Ctx, &awsEC2SDK.RunInstancesInput{
+			out, err := ec2Runner.RunInstances(ec2Ctx, &awsEC2SDK.RunInstancesInput{
 				MaxCount: &count,
 				MinCount: &count,
 				IamInstanceProfile: &awsEC2SDKTypes.IamInstanceProfileSpecification{
 					Arn: &iamProfile,
 				},
-				ImageId:      &c.githubRunnersConf.EC2.AMI,
-				InstanceType: awsEC2SDKTypes.InstanceType(c.githubRunnersConf.EC2.Type),
+				ImageId:      &ec2Config.AMI,
+				InstanceType: awsEC2SDKTypes.InstanceType(ec2Config.Type),
 				// terminate on shutdown because instance is ephemeral
 				InstanceInitiatedShutdownBehavior: awsEC2SDKTypes.ShutdownBehaviorTerminate,
 				InstanceMarketOptions: &awsEC2SDKTypes.InstanceMarketOptionsRequest{
@@ -100,9 +137,9 @@ func (c *Controller) HandleGithubJobUpdate(ctx context.Context, req *controller.
 						SpotInstanceType: "one-time",
 					},
 				},
-				KeyName:          &c.githubRunnersConf.EC2.KeyName,
-				SecurityGroupIds: c.githubRunnersConf.EC2.SG,
-				SubnetId:         &c.githubRunnersConf.EC2.Subnets[0],
+				KeyName:          &ec2Config.KeyName,
+				SecurityGroupIds: ec2Config.SG,
+				SubnetId:         &ec2Config.Subnets[0],
 				TagSpecifications: []awsEC2SDKTypes.TagSpecification{
 					{
 						ResourceType: awsEC2SDKTypes.ResourceTypeInstance,
@@ -121,7 +158,6 @@ func (c *Controller) HandleGithubJobUpdate(ctx context.Context, req *controller.
 			}
 			if len(out.Instances) != 1 {
 				ec2Span.AddEvent("unexpected answer for RunInstance")
-				ec2Span.RecordError(err)
 				ec2Span.SetStatus(otelCodes.Error, "fail")
 				logger.Errorf("Unexpected answer for RunInstances: got response with %d instances", len(out.Instances))
 				ec2Span.End()
@@ -130,7 +166,7 @@ func (c *Controller) HandleGithubJobUpdate(ctx context.Context, req *controller.
 			ec2Span.SetStatus(otelCodes.Ok, "success")
 			ec2Span.End()
 			awsID := *out.Instances[0].InstanceId
-			err = c.githubRunnersDB.Add(ctx, awsID, jobID)
+			err = c.githubRunnersDB.Add(ctx, awsID, jobID, accountID)
 			if err != nil {
 				span.AddEvent("fail to add github runner to DB")
 				span.RecordError(err)
@@ -149,8 +185,20 @@ func (c *Controller) HandleGithubJobUpdate(ctx context.Context, req *controller.
 				logger.Errorf("Fail to get github runner by job id %d from DB: %v", jobID, err)
 				return nil, status.New(codes.Internal, "internal error").Err()
 			}
+			var ec2Runner aws.EC2Runner
+			switch runner.AccountID {
+			case IntAccountID:
+				ec2Runner = c.intEC2Runner
+			case ProdAccountID:
+				ec2Runner = c.prodEC2Runner
+			default:
+				span.AddEvent("runner instance is in unknown account")
+				span.SetStatus(otelCodes.Error, "fail")
+				logger.Error("runner instance is in unknown account: ", runner.AccountID)
+				return nil, status.New(codes.Internal, "internal error").Err()
+			}
 			ec2Ctx, ec2Span := otel.Tracer("fleet").Start(ctx, "aws.ec2.terminateInstances")
-			out, err := c.prodEC2Runner.TerminateInstances(ec2Ctx, &awsEC2SDK.TerminateInstancesInput{
+			out, err := ec2Runner.TerminateInstances(ec2Ctx, &awsEC2SDK.TerminateInstancesInput{
 				InstanceIds: []string{runner.AwsID},
 			})
 			if err != nil {
