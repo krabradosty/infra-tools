@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"github.com/aws/aws-sdk-go-v2/aws"
+	"github.com/aws/aws-sdk-go-v2/aws/retry"
 	awsConfig "github.com/aws/aws-sdk-go-v2/config"
 	awsCodeBuild "github.com/aws/aws-sdk-go-v2/service/codebuild"
 	awsECS "github.com/aws/aws-sdk-go-v2/service/ecs"
@@ -14,7 +15,7 @@ import (
 	"time"
 )
 
-// It allows to perform microservices' and chaincodes' deployments for one ECS clusters
+// ClusterDeploy allows to perform microservice and chaincode deployments for one ECS cluster
 type ClusterDeploy struct {
 	Name           string
 	Region         string
@@ -24,7 +25,7 @@ type ClusterDeploy struct {
 	awsConf        *aws.Config
 }
 
-// Stores the current state of one deployment unit
+// DeployContext stores the current state of one deployment unit
 type DeployContext struct {
 	Name      string
 	ConfigKey string
@@ -33,7 +34,7 @@ type DeployContext struct {
 	Status    DeployStatus
 }
 
-// Represents deployment state of one unit. It's used to move from one state to another in "state chain"
+// DeployState represents deployment state of one unit. It's used to move from one state to another in "state chain"
 type DeployState interface {
 	UpdateState(context.Context) DeployState
 }
@@ -69,7 +70,10 @@ func NewClusterDeploy(ctx context.Context, name, region string, services map[str
 	conf := config.GetConfig()
 	rCtx, cancel := context.WithTimeout(ctx, time.Duration(conf.HTTPRequestTimeout)*time.Second)
 	defer cancel()
-	awsConf, err := awsConfig.LoadDefaultConfig(rCtx)
+	awsConf, err := awsConfig.LoadDefaultConfig(rCtx, awsConfig.WithRetryer(func() aws.Retryer {
+		adaptive := retry.NewAdaptiveMode()
+		return adaptive
+	}))
 	if err != nil {
 		return nil, err
 	}
@@ -78,12 +82,10 @@ func NewClusterDeploy(ctx context.Context, name, region string, services map[str
 
 	ecsClient := awsECS.NewFromConfig(awsConf, func(options *awsECS.Options) {
 		options.Region = region
-		// Note: standard retry is configured by default
 	})
 
 	codeBuildClient := awsCodeBuild.NewFromConfig(awsConf, func(options *awsCodeBuild.Options) {
 		options.Region = region
-		// Note: standard retry is configured by default
 	})
 
 	for srvName, srvConf := range services {

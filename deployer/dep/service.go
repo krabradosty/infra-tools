@@ -14,7 +14,11 @@ import (
 	"time"
 )
 
-// Deployment data of microservice
+const (
+	AWSDeploymentStatusPrimary = "PRIMARY"
+)
+
+// ServiceStateContext represents deployment data of microservice
 type ServiceStateContext struct {
 	details     ServiceStateDetails
 	ECSClient   aws.EcsClient
@@ -28,16 +32,17 @@ type ServiceStateDetails struct {
 	TaskDefRevision      string
 	TaskArn              string
 	InitialServiceUpdate time.Time
+	DeploymentID         string
 }
 
-// Represents microservice state
+// ServiceState represents microservice state
 type ServiceState interface {
 	DeployState
 	SetContext(*ServiceStateContext)
 	SetNext(ServiceState) ServiceState
 }
 
-// Builds a chain of states required to be executed for ms deployment
+// NewServiceContext builds a chain of states required to be executed for ms deployment
 func NewServiceContext(serviceKey string, serviceConf *config.ServiceConfig, clusterName string, awsClient aws.EcsClient) *DeployContext {
 	gConf := config.GetConfig()
 	firstState := &RegisterTaskDefinitionState{}
@@ -97,6 +102,35 @@ func (s *GenericServiceState) ReturnFailure(e error) ServiceState {
 	fs := &ServiceFailureState{ReasonErr: e}
 	fs.SetContext(s.context)
 	return fs
+}
+
+// UpdateState method is required for the GenericServiceState to implement ServiceState interface
+func (s *GenericServiceState) UpdateState(_ context.Context) DeployState {
+	log.Error("Called UpdateState on GenericServiceState")
+	return nil
+}
+
+// ReturnDeviation method returns a state that then returns the original caller
+// useful to deviate from the main execution route and then return back to it
+/*
+   ┌─────────┐            ┌─────────┐            ┌─────────┐
+   │         │ ReturnNext │         │ ReturnNext │         │
+   │ State A ├────────────► State B ├────────────► State C │
+   │         │            │         │            │         │
+   └─────────┘            └─┬────▲──┘            └─────────┘
+                            │    │
+             ReturnDeviation│    │ ReturnNext
+                            │    │
+                          ┌─▼────┴──┐
+                          │         │
+                          │ State X │
+                          │         │
+                          └─────────┘
+*/
+func (s *GenericServiceState) ReturnDeviation(state ServiceState) ServiceState {
+	state.SetContext(s.context)
+	state.SetNext(s)
+	return state
 }
 
 type RegisterTaskDefinitionState struct {
@@ -160,7 +194,7 @@ func (s *RegisterTaskDefinitionState) UpdateState(ctx context.Context) DeploySta
 	defer cancel2()
 	outputReg, err := s.context.ECSClient.RegisterTaskDefinition(rCtx, registerTaskDefInput)
 	if err != nil {
-		log.Errorf("Errors occurred during describing task definition for service %s. Error: %s", fullName, err)
+		log.Errorf("Errors occurred during registering task definition for service %s. Error: %s", fullName, err)
 		return s.ReturnFailure(err)
 	}
 	log.Debugf("Registered new revision for service: %s:%d", fullName, outputReg.TaskDefinition.Revision)
@@ -238,15 +272,21 @@ func (s *UpdateServiceState) UpdateState(ctx context.Context) DeployState {
 	rCtx, cancel := context.WithTimeout(ctx, time.Duration(gConf.HTTPRequestTimeout)*time.Second)
 	defer cancel()
 	s.context.details.InitialServiceUpdate = time.Now()
-	_, err := s.context.ECSClient.UpdateService(rCtx, &awsECS.UpdateServiceInput{
-		Cluster:        &s.context.Cluster,
-		Service:        &fullName,
-		TaskDefinition: &s.context.details.TaskDefRevision,
+	out, err := s.context.ECSClient.UpdateService(rCtx, &awsECS.UpdateServiceInput{
+		Cluster:            &s.context.Cluster,
+		Service:            &fullName,
+		TaskDefinition:     &s.context.details.TaskDefRevision,
+		ForceNewDeployment: true,
 	})
 	if err != nil {
 		log.Errorf("Errors occurred during updating service %s. Error: %s", fullName, err)
 		return s.ReturnFailure(err)
 	}
+	newDeployment, err := findNewDeployment(s.context.details.InitialServiceUpdate, out.Service.Deployments)
+	if err != nil {
+		return s.ReturnFailure(err)
+	}
+	s.context.details.DeploymentID = *newDeployment.Id
 	log.Debugf("Update of service has been initialized: %s", fullName)
 	return s.ReturnNext()
 }
@@ -283,21 +323,55 @@ func (s *ValidateServiceState) UpdateState(ctx context.Context) DeployState {
 		return s.ReturnFailure(errors.New(msg))
 	}
 
-	srvEvents := output.Services[0].Events
-	for i, event := range srvEvents {
-		if s.context.details.InitialServiceUpdate.After(*event.CreatedAt) {
-			log.Debugf("There is no \"reached a steady state\" among last %d events for current update", i+1)
-			// retry current state
-			s.WaitDelay = calcDelay(s.WaitDelay, gConf.ECSStates.Validation.MinDelay)
-			return s
-		}
-
-		if strings.Contains(*event.Message, "has reached a steady state") {
-			log.Debugf("Received \"reached a steady state\" event for %s service", fullName)
+	foundDeployment := false
+	srvDeployments := output.Services[0].Deployments
+	for _, dep := range srvDeployments {
+		if *dep.Id == s.context.details.DeploymentID {
+			switch dep.RolloutState {
+			case awsECSTypes.DeploymentRolloutStateCompleted:
+				// success exit condition, returns next state (should be ServiceSuccessState)
+				// if saved deployment exists and is in "completed" state
+				log.Debugf("Deployment completed with reason \"%s\"", *dep.RolloutStateReason)
+				return s.ReturnNext()
+			case awsECSTypes.DeploymentRolloutStateFailed:
+				// if deployment exists but is in failed state then we exit with failure
+				log.Errorf("Deployment failed with reason \"%s\"", *dep.RolloutStateReason)
+				return s.ReturnFailure(errors.New(*dep.RolloutStateReason))
+			default:
+				log.Debugf("Deployment rollout in %s state", dep.RolloutState)
+			}
+			foundDeployment = true
 			break
 		}
 	}
-	return s.ReturnNext()
+	if !foundDeployment {
+		log.Errorf("Didn't find deployment with ID %s, assuming failed", s.context.details.DeploymentID)
+		return s.ReturnFailure(errors.New("didn't find deployment in list of deployments"))
+	}
+
+	srvEvents := output.Services[0].Events
+	for i, event := range srvEvents {
+		// if latest deployment produced 0 events then we want to also check the latest event because AWS ECS does not
+		// repeat events
+		// https://docs.aws.amazon.com/AmazonECS/latest/developerguide/service-event-messages.html
+		if s.context.details.InitialServiceUpdate.After(*event.CreatedAt) && i != 0 {
+			break
+		}
+
+		if strings.Contains(*event.Message, "was unable to place a task because no container instance met all of its requirements") {
+			// retry exit condition, retries deployment by deviating to UpdateServiceState
+			// triggers if deployment exists and is in progress, but there are not enough resources
+			// on container instances
+			log.Debugf("Service %s was unable to place a task, restarting deployment", fullName)
+			return s.ReturnDeviation(&UpdateServiceState{})
+		}
+	}
+
+	// wait exit condition, if success/failure was not determined yet, then we need to wait longer
+	// means that deployments exists but is in progress and there are enough resources on container instances
+	// `return s` in this context means that this method will just be called again with the same state
+	s.WaitDelay = calcDelay(s.WaitDelay, gConf.ECSStates.Validation.MinDelay)
+	return s
 }
 
 type ServiceFailureState struct {
@@ -334,4 +408,16 @@ func calcDelay(currentDelay, minDelay int) int {
 		delay = minDelay
 	}
 	return delay
+}
+
+func findNewDeployment(updatedAt time.Time, deployments []awsECSTypes.Deployment) (*awsECSTypes.Deployment, error) {
+	for _, deployment := range deployments {
+		// deployment that was just created should be Primary and
+		// created after timestamp that was taken right before the api call
+		if *deployment.Status == AWSDeploymentStatusPrimary && deployment.CreatedAt.After(updatedAt) {
+			return &deployment, nil
+		}
+	}
+	log.Errorf("Failed to find newly created deployment")
+	return nil, errors.New("failed to find newly created deployment")
 }

@@ -23,7 +23,8 @@ func TestExecutionSuccess(t *testing.T) {
 	t.Log("Initializing")
 	awsEcsClient := NewMockBuilder().SetDescribeTaskDefinition(MockBuilderSetOptionSuccess).
 		SetDescribeTasks(MockBuilderSetOptionSuccess).SetRegisterTaskDefinition(MockBuilderSetOptionSuccess).
-		SetRunTask(MockBuilderSetOptionSuccess).SetUpdateService(MockBuilderSetOptionSuccess).GetMock()
+		SetRunTask(MockBuilderSetOptionSuccess).SetUpdateService(MockBuilderSetOptionSuccess).
+		SetDescribeServices(MockBuilderSetOptionSuccess).GetMock()
 	sc := &ServiceStateContext{ECSClient: awsEcsClient, ServiceKey: "fake-service-1", ServiceName: "fakeService",
 		Cluster: "fake-cluster-1", ServiceConf: &config.ServiceConfig{ImageTag: "tag1"}}
 	state := &RegisterTaskDefinitionState{}
@@ -95,7 +96,8 @@ func TestExecutionError(t *testing.T) {
 	t.Log("Initializing")
 	awsEcsClient := NewMockBuilder().SetDescribeTaskDefinition(MockBuilderSetOptionError).
 		SetDescribeTasks(MockBuilderSetOptionSuccess).SetRegisterTaskDefinition(MockBuilderSetOptionSuccess).
-		SetRunTask(MockBuilderSetOptionSuccess).SetUpdateService(MockBuilderSetOptionSuccess).GetMock()
+		SetRunTask(MockBuilderSetOptionSuccess).SetUpdateService(MockBuilderSetOptionSuccess).
+		SetDescribeServices(MockBuilderSetOptionSuccess).GetMock()
 	sc := &ServiceStateContext{ECSClient: awsEcsClient, ServiceKey: "fake-service-1", ServiceName: "fakeService",
 		Cluster: "fake-cluster-1", ServiceConf: &config.ServiceConfig{ImageTag: "tag1"}}
 	state := &RegisterTaskDefinitionState{}
@@ -133,7 +135,8 @@ func TestExecutionFailureInMigrationRun(t *testing.T) {
 	t.Log("Initializing")
 	awsEcsClient := NewMockBuilder().SetDescribeTaskDefinition(MockBuilderSetOptionSuccess).
 		SetDescribeTasks(MockBuilderSetOptionFailure).SetRegisterTaskDefinition(MockBuilderSetOptionSuccess).
-		SetRunTask(MockBuilderSetOptionSuccess).SetUpdateService(MockBuilderSetOptionSuccess).GetMock()
+		SetRunTask(MockBuilderSetOptionSuccess).SetUpdateService(MockBuilderSetOptionSuccess).
+		SetDescribeServices(MockBuilderSetOptionSuccess).GetMock()
 	sc := &ServiceStateContext{ECSClient: awsEcsClient, ServiceKey: "fake-service-1", ServiceName: "fakeService",
 		Cluster: "fake-cluster-1", ServiceConf: &config.ServiceConfig{ImageTag: "tag1"}}
 	state := &RegisterTaskDefinitionState{}
@@ -238,7 +241,33 @@ func (b *AWSECSMockBuilder) SetDescribeTaskDefinition(o MockBuilderSetOption) *A
 
 func (b *AWSECSMockBuilder) SetUpdateService(o MockBuilderSetOption) *AWSECSMockBuilder {
 	defaultError := errors.New("err_update_service")
-	successOutput := &awsECS.UpdateServiceOutput{}
+	futureDeploymentTime := time.Now().Add(time.Hour)
+	oldDeploymentTime := time.Now().Add(-1 * time.Hour)
+	futureDeploymentID := "fakeNewDeployment"
+	oldDeploymentID := "fakeOldDeployment"
+	futureDeploymentStatus := "PRIMARY"
+	oldDeploymentStatus := "ACTIVE"
+	oldDeploymentRolloutStateReason := "deployment completed"
+	successOutput := &awsECS.UpdateServiceOutput{
+		Service: &awsECSTypes.Service{
+			Deployments: []awsECSTypes.Deployment{
+				{
+					CreatedAt:          &futureDeploymentTime,
+					Id:                 &futureDeploymentID,
+					Status:             &futureDeploymentStatus,
+					RolloutState:       awsECSTypes.DeploymentRolloutStateInProgress,
+					RolloutStateReason: nil,
+				},
+				{
+					CreatedAt:          &oldDeploymentTime,
+					Id:                 &oldDeploymentID,
+					Status:             &oldDeploymentStatus,
+					RolloutState:       awsECSTypes.DeploymentRolloutStateCompleted,
+					RolloutStateReason: &oldDeploymentRolloutStateReason,
+				},
+			},
+		},
+	}
 
 	switch o {
 	case MockBuilderSetOptionSuccess:
@@ -247,6 +276,41 @@ func (b *AWSECSMockBuilder) SetUpdateService(o MockBuilderSetOption) *AWSECSMock
 	case MockBuilderSetOptionError:
 		b.mock.updateServiceResponse.err = defaultError
 		b.mock.updateServiceResponse.output = nil
+	default:
+	}
+
+	return b
+}
+
+func (b *AWSECSMockBuilder) SetDescribeServices(o MockBuilderSetOption) *AWSECSMockBuilder {
+	defaultError := errors.New("err_describe_services")
+	currentDeploymentTime := time.Now().Add(time.Hour)
+	currentDeploymentID := "fakeNewDeployment"
+	currentDeploymentStatus := "PRIMARY"
+	currentDeploymentRolloutStateReason := "deployment completed"
+	successOutput := &awsECS.DescribeServicesOutput{
+		Services: []awsECSTypes.Service{
+			{
+				Deployments: []awsECSTypes.Deployment{
+					{
+						CreatedAt:          &currentDeploymentTime,
+						Id:                 &currentDeploymentID,
+						Status:             &currentDeploymentStatus,
+						RolloutState:       awsECSTypes.DeploymentRolloutStateCompleted,
+						RolloutStateReason: &currentDeploymentRolloutStateReason,
+					},
+				},
+			},
+		},
+	}
+
+	switch o {
+	case MockBuilderSetOptionSuccess:
+		b.mock.describeServicesResponse.err = nil
+		b.mock.describeServicesResponse.output = successOutput
+	case MockBuilderSetOptionError:
+		b.mock.describeServicesResponse.err = defaultError
+		b.mock.describeServicesResponse.output = nil
 	default:
 	}
 
@@ -331,6 +395,10 @@ type AwsEcsClientMock struct {
 		output *awsECS.UpdateServiceOutput
 		err    error
 	}
+	describeServicesResponse struct {
+		output *awsECS.DescribeServicesOutput
+		err    error
+	}
 	runTaskResponse struct {
 		output *awsECS.RunTaskOutput
 		err    error
@@ -360,5 +428,5 @@ func (c *AwsEcsClientMock) DescribeTasks(context.Context, *awsECS.DescribeTasksI
 }
 
 func (c *AwsEcsClientMock) DescribeServices(context.Context, *awsECS.DescribeServicesInput, ...func(*awsECS.Options)) (*awsECS.DescribeServicesOutput, error) {
-	return nil, nil
+	return c.describeServicesResponse.output, c.describeServicesResponse.err
 }
