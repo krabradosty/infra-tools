@@ -38,6 +38,7 @@ type ServiceStateDetails struct {
 // ServiceState represents microservice state
 type ServiceState interface {
 	DeployState
+	GetContext() *ServiceStateContext
 	SetContext(*ServiceStateContext)
 	SetNext(ServiceState) ServiceState
 }
@@ -83,6 +84,10 @@ type GenericServiceState struct {
 	next    ServiceState
 }
 
+func (s *GenericServiceState) GetContext() *ServiceStateContext {
+	return s.context
+}
+
 func (s *GenericServiceState) SetContext(c *ServiceStateContext) {
 	s.context = c
 }
@@ -104,13 +109,7 @@ func (s *GenericServiceState) ReturnFailure(e error) ServiceState {
 	return fs
 }
 
-// UpdateState method is required for the GenericServiceState to implement ServiceState interface
-func (s *GenericServiceState) UpdateState(_ context.Context) DeployState {
-	log.Error("Called UpdateState on GenericServiceState")
-	return nil
-}
-
-// ReturnDeviation method returns a state that then returns the original caller
+// ReturnDeviation function returns a state that then returns the original caller
 // useful to deviate from the main execution route and then return back to it
 /*
    ┌─────────┐            ┌─────────┐            ┌─────────┐
@@ -127,10 +126,10 @@ func (s *GenericServiceState) UpdateState(_ context.Context) DeployState {
                           │         │
                           └─────────┘
 */
-func (s *GenericServiceState) ReturnDeviation(state ServiceState) ServiceState {
-	state.SetContext(s.context)
-	state.SetNext(s)
-	return state
+func ReturnDeviation(current, deviation ServiceState) ServiceState {
+	deviation.SetContext(current.GetContext())
+	deviation.SetNext(current)
+	return deviation
 }
 
 type RegisterTaskDefinitionState struct {
@@ -363,7 +362,7 @@ func (s *ValidateServiceState) UpdateState(ctx context.Context) DeployState {
 			// triggers if deployment exists and is in progress, but there are not enough resources
 			// on container instances
 			log.Debugf("Service %s was unable to place a task, restarting deployment", fullName)
-			return s.ReturnDeviation(&UpdateServiceState{})
+			return ReturnDeviation(s, &UpdateServiceState{})
 		}
 	}
 

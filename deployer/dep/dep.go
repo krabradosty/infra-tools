@@ -216,7 +216,7 @@ UpdateStateLoop:
 			sc.Status = DeployStatusFailure
 			break UpdateStateLoop
 		case *ChainFailureState:
-			log.Debugf("Chaincpde in failure state. Terminating.")
+			log.Debugf("Chaincode in failure state. Terminating.")
 			sc.Status = DeployStatusFailure
 			break UpdateStateLoop
 		default:

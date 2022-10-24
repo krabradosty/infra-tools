@@ -3,7 +3,7 @@ package control
 import (
 	"context"
 	"fmt"
-	errors "github.com/pkg/errors"
+	"github.com/pkg/errors"
 	log "github.com/sirupsen/logrus"
 	"infra-tools/deployer/config"
 	"infra-tools/deployer/dep"
