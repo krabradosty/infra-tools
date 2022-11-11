@@ -50,15 +50,25 @@ func launchHandler(ctx context.Context, c controller.ControllerClient, name stri
 			}
 		}
 	}
-	var msTags = make(map[string]string)
-	if clientMsTags, ok := microservicesConfig["microservicetags"]; ok {
-		for k, v := range clientMsTags.(map[string]interface{}) {
-			msTags[k] = v.(string)
+	var overrides = make(map[string]*controller.Override)
+	clientOverrides := viper.GetStringMap("microservices.overrides")
+	for k, vI := range clientOverrides {
+		overrides[k] = &controller.Override{}
+		v := vI.(map[string]interface{})
+		if version, ok := v["version"]; ok {
+			overrides[k].Version = version.(string)
+		}
+		if launchType, ok := v["launchtype"]; ok {
+			overrides[k].LaunchType = launchType.(string)
 		}
 	}
 	var preset string
 	if clientPreset, ok := microservicesConfig["preset"]; ok {
 		preset = clientPreset.(string)
+	}
+	var provider string
+	if clientProvider, ok := microservicesConfig["provider"]; ok {
+		provider = clientProvider.(string)
 	}
 	if _, ok := microservicesConfig["mode"]; !ok {
 		errDone <- errors.New("microservices config has to have \"mode\" in it (either kyc or kyc_banking)")
@@ -83,7 +93,8 @@ func launchHandler(ctx context.Context, c controller.ControllerClient, name stri
 		Microservices: &controller.MicroservicesConfig{
 			Mode:              microservicesConfig["mode"].(string),
 			Preset:            preset,
-			MicroserviceTags:  msTags,
+			Provider:          provider,
+			Overrides:         overrides,
 			ChaincodeVersions: ccVersions,
 		},
 		Type:   viper.GetString("type"),

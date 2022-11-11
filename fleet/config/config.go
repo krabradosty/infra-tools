@@ -36,7 +36,7 @@ type DevEnvsConfig struct {
 	Engineer      EngineerConfig
 	Github        GithubConnectionConfig
 	Readiness     ReadinessConfig
-	Microservices []Microservice
+	Microservices []string
 	Chaincodes    []Chaincode
 	WebAppBuckets map[string]WebAppBuckets `mapstructure:"web_app_buckets"`
 }

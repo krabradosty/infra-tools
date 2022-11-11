@@ -12,7 +12,11 @@ tracing:
 microservices:
   mode: kyc           # kyc or kyc_banking
   preset: versioned   # rc, qa/latest, versioned or any cluster that has msVersions (like ecos-q01)
-  microservicesTags:  # will overwrite preset values
-    bankingKernel: v1.20.4
-    kyc: latest
+  provider: pq
+  overrides:
+    banking-kernel:
+      launchType: pm2
+    kyc:
+      # master is a branch not an ecr tag so it will be resolved as a repo launched in pm2
+      version: master
 web_app_version: qa

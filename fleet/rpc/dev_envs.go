@@ -19,6 +19,7 @@ import (
 	"infra-tools/proto/fleet/rpc/controller"
 	"infra-tools/proto/fleet/rpc/errdetails"
 	"strconv"
+	"strings"
 )
 
 func (c *Controller) LaunchInstance(ctx context.Context, req *controller.LaunchRequest) (*controller.LaunchReply, error) {
@@ -90,11 +91,20 @@ func (c *Controller) LaunchInstance(ctx context.Context, req *controller.LaunchR
 	}
 
 	msReq := req.GetMicroservices()
+
+	var provider string
+	if msReq.GetProvider() != "" {
+		provider = strings.ToUpper(msReq.GetProvider())
+	} else {
+		provider = "PQ"
+	}
+
 	templateData := env.TemplateData{
 		SSHKey:      req.GetIdentity().GetPublickey(),
 		Mode:        msReq.GetMode(),
 		InstanceID:  strconv.Itoa(instID),
 		NotifyToken: c.devEnvConfig.Readiness.ReadinessToken,
+		Provider:    provider,
 	}
 	userData, err := c.envBuilder.RenderUserData(ctx, c.devEnvConfig.EC2.UserData, &templateData, msReq, req.GetWebApp())
 	if err != nil {

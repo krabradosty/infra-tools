@@ -91,7 +91,7 @@ dev_envs:
 
   ec2:
     type: t3.large
-    ami: ami-02670dd102a24d396
+    ami: ami-0bb0ca656166eb6ff
     subnets:
     - subnet-08097bff98b3ddd6e
     sg:
@@ -107,8 +107,8 @@ dev_envs:
       mkdir -p tmp && cd tmp
       git clone https://Optherium:$(cat /home/ubuntu/.github_token)@github.com/Optherium/infra
       cd infra/ecosystem-consortium
-      ansible-playbook -i dev/hosts deploy-dev-env.yml -e mode={{ .Mode }} -e github_token=$(cat /home/ubuntu/.github_token) {{ with .MicroserviceTags }} {{ range . }} -e {{ .Name }}_service_tag={{ .Tag }} {{ end }} {{ end }} {{ with .ChaincodeVersions }} {{ range . }} -e {{ .Name }}_chaincode_{{ .Type }}={{ .Tag }} {{ end }} {{ end }}
-      ansible-playbook -i dev/hosts deploy-fleet-instance.yml -e mode={{ .Mode }} -e github_token=$(cat /home/ubuntu/.github_token) {{ with .MicroserviceTags }} {{ range . }} -e {{ .Name }}_service_tag={{ .Tag }} {{ end }} {{ end }} {{ with .ChaincodeVersions }} {{ range . }} -e {{ .Name }}_chaincode_{{ .Type }}={{ .Tag }} {{ end }} {{ end }} -e bank_web_distribution_bucket={{ .BankWebAppBucket }} -e admin_web_distribution_bucket={{ .AdminWebAppBucket }}
+      ansible-playbook -i dev/hosts deploy-dev-env.yml -e mode={{ .Mode }} -e github_token=$(cat /home/ubuntu/.github_token) {{ with .Microservices }} {{ range . }} -e {{ .Name }}_service_tag={{ .Tag }} {{ end }} {{ end }} {{ with .ChaincodeVersions }} {{ range . }} -e {{ .Name }}_chaincode_{{ .Type }}={{ .Tag }} {{ end }} {{ end }}
+      ansible-playbook -i dev/hosts deploy-fleet-instance.yml -e mode={{ .Mode }} -e github_token=$(cat /home/ubuntu/.github_token) {{ with .Microservices }} {{ range . }} -e {{ .Name }}_service_tag={{ .Tag }} -e {{ .Name }}_launch_type={{ .LaunchType }} {{ end }} {{ end }} {{ with .ChaincodeVersions }} {{ range . }} -e {{ .Name }}_chaincode_{{ .Type }}={{ .Tag }} {{ end }} {{ end }} -e bank_web_distribution_bucket={{ .BankWebAppBucket }} -e admin_web_distribution_bucket={{ .AdminWebAppBucket }} -e provider={{ .Provider }}
       rm /home/ubuntu/.github_token
       rm -rf ~/tmp
       {{ if ne .SSHKey "" }}echo "{{ .SSHKey }}" >> /home/ubuntu/.ssh/authorized_keys {{ end }}
@@ -124,38 +124,27 @@ dev_envs:
     - 23:00
 
   readiness:
-    readiness_token: PS->arn:aws:ssm:eu-west-1:247521507133:parameter/int-fleetReadinessToken
+    # important to keep readiness token different from live fleet when testing locally
+    # otherwise test instance might accidentally notify readiness for an actual live fleet instance
+    readiness_token: localstub
     readiness_timeout: 1200000 # ms
 
   microservices:
-  - name: autopayment
-    repo: autopayment-service
-  - name: backoffice
-    repo: banking-backoffice
-  - name: backofficePfsRest
-    repo: banking-backoffice-pfs-rest
-  - name: bankingKernel
-    repo: banking-kernel
-  - name: cardToken
-    repo: card-token-service
-  - name: kybBackend
-    repo: kyb-backend
-  - name: kyc
-    repo: kyc
-  - name: migration
-    repo: migration-service
-  - name: pdf
-    repo: pdf-service
-  - name: subscriptionScheduler
-    repo: subscription-scheduler-service
-  - name: task
-    repo: task-service
-  - name: universalTxFee
-    repo: universal-tx-fee-trigger
-  - name: backofficepq
-    repo: banking-backoffice-pq
-  - name: bankingRewards
-    repo: banking-rewards
+  - autopayment-service
+  - banking-backoffice
+  - banking-backoffice-pfs-rest
+  - banking-kernel
+  - card-token-service
+  - kyb-backend
+  - kyc
+  - migration-service
+  - pdf-service
+  - subscription-scheduler-service
+  - task-service
+  - universal-tx-fee-trigger
+  - banking-backoffice-pq
+  - banking-rewards
+
   web_app_buckets:
     qa:
       bank: ecos-qapfs-bankwebapp
