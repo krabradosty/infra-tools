@@ -325,7 +325,7 @@ func prepareServerTest(t *testing.T, wg *sync.WaitGroup, logger *zap.SugaredLogg
 			ReadinessToken:   NotifyToken,
 			ReadinessTimeout: 1200000,
 		},
-		Microservices: []config.Microservice{},
+		Microservices: []string{},
 		Chaincodes:    []config.Chaincode{},
 		WebAppBuckets: map[string]config.WebAppBuckets{
 			"qa": {
