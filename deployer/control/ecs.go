@@ -94,11 +94,12 @@ func makeDeployDeclarativeConfig(ctx context.Context, clusterName string, region
 func (control *EcsControl) Start(ctx context.Context) (string, int) {
 	gConf := config.GetConfig()
 
+	limiter := dep.NewECSConcurrencyLimiter()
 	var wg sync.WaitGroup
 	for _, deployment := range control.Clusters {
 		wg.Add(1)
 		go func(d *dep.ClusterDeploy) {
-			d.Deploy(ctx)
+			d.Deploy(ctx, limiter)
 			wg.Done()
 		}(deployment)
 	}

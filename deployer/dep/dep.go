@@ -58,6 +58,9 @@ const (
 	DeployStatusFailure    DeployStatus = "Failure"
 )
 
+const MaxParallelServiceDeployments = 5
+const ParallelServiceDeploymentsBackoff = 2 * time.Second
+
 func NewClusterDeploy(ctx context.Context, name, region string, services map[string]*config.ServiceConfig, chaincodes map[string]*config.ChainConfig) (*ClusterDeploy, error) {
 	clDep := &ClusterDeploy{
 		Name:           name,
@@ -98,18 +101,25 @@ func NewClusterDeploy(ctx context.Context, name, region string, services map[str
 	return clDep, nil
 }
 
-func (c *ClusterDeploy) Deploy(ctx context.Context) {
+func (c *ClusterDeploy) Deploy(ctx context.Context, ecsLimiter *ECSConcurrencyLimiter) {
 	var clusterWg sync.WaitGroup
 	gConf := config.GetConfig()
 
+	counter := 1
 	for _, dep := range c.ServiceDeploys {
 		clusterWg.Add(1)
+		// Sleep between groups of parallel deployments to introduce delay between concurrent tasks.
+		// Delay is another solution (others: ECSConcurrencyLimiter and AWS SDK retryer) to avoid throttling from ECS API
+		if counter%MaxParallelServiceDeployments == 0 {
+			time.Sleep(ParallelServiceDeploymentsBackoff)
+		}
 		go func(d *DeployContext) {
 			c, cancel := context.WithTimeout(ctx, time.Duration(gConf.ECSStates.UpdateTimeout)*time.Second)
 			defer cancel()
-			d.Execute(c)
+			d.Execute(c, ecsLimiter)
 			clusterWg.Done()
 		}(dep)
+		counter = counter + 1
 	}
 
 	for _, dep := range c.ChainDeploys {
@@ -117,7 +127,7 @@ func (c *ClusterDeploy) Deploy(ctx context.Context) {
 		go func(d *DeployContext) {
 			c, cancel := context.WithTimeout(ctx, time.Duration(gConf.ChainStates.UpdateTimeout)*time.Second)
 			defer cancel()
-			d.Execute(c)
+			d.Execute(c, ecsLimiter)
 			clusterWg.Done()
 		}(dep)
 	}
@@ -180,10 +190,10 @@ func (dc *DeployContext) GetStatus() DeployStatus {
 	return dc.Status
 }
 
-func (dc *DeployContext) Execute(ctx context.Context) {
+func (dc *DeployContext) Execute(ctx context.Context, ecsLimiter *ECSConcurrencyLimiter) {
 	log.Debugf("Started execution for deployment %s of cluster %s", dc.Name, dc.Cluster)
 	done := make(chan struct{})
-	go execute(ctx, dc, done)
+	go execute(ctx, dc, done, ecsLimiter)
 
 	select {
 	case <-done:
@@ -194,7 +204,7 @@ func (dc *DeployContext) Execute(ctx context.Context) {
 	}
 }
 
-func execute(ctx context.Context, sc *DeployContext, done chan struct{}) {
+func execute(ctx context.Context, sc *DeployContext, done chan struct{}, ecsLimiter *ECSConcurrencyLimiter) {
 	sc.Status = DeployStatusInProgress
 UpdateStateLoop:
 	for {
@@ -219,6 +229,10 @@ UpdateStateLoop:
 			log.Debugf("Chaincode in failure state. Terminating.")
 			sc.Status = DeployStatusFailure
 			break UpdateStateLoop
+		case *RegisterTaskDefinitionState:
+			ecsLimiter.Request()
+			sc.State = sc.State.UpdateState(ctx)
+			ecsLimiter.Done()
 		default:
 			sc.State = sc.State.UpdateState(ctx)
 		}
