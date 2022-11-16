@@ -144,6 +144,7 @@ dev_envs:
   - universal-tx-fee-trigger
   - banking-backoffice-pq
   - banking-rewards
+  - pullmoney-service
 
   web_app_buckets:
     qa:
