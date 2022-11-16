@@ -60,6 +60,7 @@ func (this *EngineerIdentity) Validate() error {
 
 var _regex_MicroservicesConfig_Mode = regexp.MustCompile(`^kyc(?:_banking)?$`)
 var _regex_MicroservicesConfig_Preset = regexp.MustCompile(`^(?:rc|qa|latest|versioned|(?:eco[sp2](?:oh)?-.+))?$`)
+var _regex_MicroservicesConfig_Provider = regexp.MustCompile(`^(?:[pP][qQ]|[pP][fF][sS])?$`)
 
 func (this *MicroservicesConfig) Validate() error {
 	if !_regex_MicroservicesConfig_Mode.MatchString(this.Mode) {
@@ -68,8 +69,20 @@ func (this *MicroservicesConfig) Validate() error {
 	if !_regex_MicroservicesConfig_Preset.MatchString(this.Preset) {
 		return github_com_mwitkow_go_proto_validators.FieldError("Preset", fmt.Errorf(`value '%v' must be a string conforming to regex "^(?:rc|qa|latest|versioned|(?:eco[sp2](?:oh)?-.+))?$"`, this.Preset))
 	}
+	if !_regex_MicroservicesConfig_Provider.MatchString(this.Provider) {
+		return github_com_mwitkow_go_proto_validators.FieldError("Provider", fmt.Errorf(`value '%v' must be a string conforming to regex "^(?:[pP][qQ]|[pP][fF][sS])?$"`, this.Provider))
+	}
 	// Validation of proto3 map<> fields is unsupported.
 	// Validation of proto3 map<> fields is unsupported.
+	return nil
+}
+
+var _regex_Override_LaunchType = regexp.MustCompile(`^(?:pm2|docker)?$`)
+
+func (this *Override) Validate() error {
+	if !_regex_Override_LaunchType.MatchString(this.LaunchType) {
+		return github_com_mwitkow_go_proto_validators.FieldError("LaunchType", fmt.Errorf(`value '%v' must be a string conforming to regex "^(?:pm2|docker)?$"`, this.LaunchType))
+	}
 	return nil
 }
 

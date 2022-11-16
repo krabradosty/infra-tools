@@ -30,17 +30,25 @@ var templateFunctions = txtTemplate.FuncMap{
 	"Join":    strings.Join,
 }
 
+type MsLaunchType string
+
+const (
+	MsLaunchTypePM2    MsLaunchType = "pm2"
+	MsLaunchTypeDocker MsLaunchType = "docker"
+)
+
 type Builder struct {
-	allMicroservices []config.Microservice
+	allMicroservices []string
 	allChaincodes    []config.Chaincode
 	webAppBuckets    map[string]config.WebAppBuckets
 	githubToken      string
 	awsProdConfig    aws.Config
 }
 
-type MsTag struct {
-	Name string
-	Tag  string
+type MsLaunchData struct {
+	Name       string
+	Tag        string
+	LaunchType MsLaunchType
 }
 
 type CcVersion struct {
@@ -56,11 +64,12 @@ type TemplateData struct {
 	AdminWebAppBucket string
 	InstanceID        string
 	NotifyToken       string
-	MicroserviceTags  []*MsTag
+	Provider          string
+	Microservices     []*MsLaunchData
 	ChaincodeVersions []*CcVersion
 }
 
-func NewBuilder(prodConfig aws.Config, ms []config.Microservice, cc []config.Chaincode, webAppBuckets map[string]config.WebAppBuckets, token string) *Builder {
+func NewBuilder(prodConfig aws.Config, ms []string, cc []config.Chaincode, webAppBuckets map[string]config.WebAppBuckets, token string) *Builder {
 	return &Builder{
 		awsProdConfig:    prodConfig,
 		allMicroservices: ms,
@@ -94,7 +103,7 @@ func (b *Builder) RenderUserData(ctx context.Context, template string, templateD
 		span.SetStatus(otelCodes.Error, "fail")
 		return "", err
 	}
-	templateData.MicroserviceTags = msTags
+	templateData.Microservices = msTags
 	templateData.ChaincodeVersions = ccVersions
 
 	userDataString, err := RenderTemplate(template, templateData)
@@ -120,12 +129,12 @@ func (b *Builder) getWebAppBucket(webApp string) (*config.WebAppBuckets, error) 
 	return &webAppBuckets, nil
 }
 
-// buildVersionConfig function returns slice of MsTag's and slice of CcVersion's ready to use in UserData template
-func (b *Builder) buildVersionConfig(ctx context.Context, msReq *controller.MicroservicesConfig) ([]*MsTag, []*CcVersion, error) {
+// buildVersionConfig method returns slice of MsLaunchData's and slice of CcVersion's ready to use in UserData template
+func (b *Builder) buildVersionConfig(ctx context.Context, msReq *controller.MicroservicesConfig) ([]*MsLaunchData, []*CcVersion, error) {
 	spanCtx, span := otel.Tracer("fleet").Start(ctx, "env.buildVersionConfig")
 	defer span.End()
 
-	microservicesTags := msReq.GetMicroserviceTags()
+	microserviceOverriders := msReq.GetOverrides()
 	chaincodesVersions := msReq.GetChaincodeVersions()
 
 	preset := msReq.GetPreset()
@@ -138,8 +147,17 @@ func (b *Builder) buildVersionConfig(ctx context.Context, msReq *controller.Micr
 	}
 
 	for _, ms := range msPreset {
-		if val, ok := microservicesTags[strings.ToLower(ms.Name)]; ok { // ToLower needed because viper lowercases all names on client side
-			ms.Tag = val
+		if val, ok := microserviceOverriders[strings.ToLower(ms.Name)]; ok { // ToLower needed because viper lowercases all names on client side
+			if val.GetVersion() != "" {
+				ms.Tag = val.GetVersion()
+
+				if val.GetLaunchType() == "" {
+					ms.LaunchType = b.resolveLaunchType(spanCtx, ms.Name, ms.Tag)
+				}
+			}
+			if val.GetLaunchType() != "" {
+				ms.LaunchType = MsLaunchType(val.GetLaunchType())
+			}
 		}
 	}
 
@@ -154,19 +172,27 @@ func (b *Builder) buildVersionConfig(ctx context.Context, msReq *controller.Micr
 	return msPreset, ccPreset, nil
 }
 
-// fillMsPreset function fills a microservices preset with the same tag for all microservices
-func (b *Builder) fillMsPreset(tag string) []*MsTag {
-	var s []*MsTag
+// fillMsPreset method fills a microservices preset with the same tag for all microservices
+func (b *Builder) fillMsPreset(tag string, launchType MsLaunchType) []*MsLaunchData {
+	var s []*MsLaunchData
 	for _, ms := range b.allMicroservices {
-		s = append(s, &MsTag{
-			Name: ms.Name,
-			Tag:  tag,
+		s = append(s, &MsLaunchData{
+			Name:       ms,
+			Tag:        tag,
+			LaunchType: launchType,
 		})
 	}
 	return s
 }
 
-// fillCcPreset function fills a chaincodes preset with the same tag and type for all chaincodes
+// fillLaunchType method fills a microservices launch data slice with a certain launch type
+func (b *Builder) fillLaunchType(ms []*MsLaunchData, launchType MsLaunchType) {
+	for _, ms := range ms {
+		ms.LaunchType = launchType
+	}
+}
+
+// fillCcPreset method fills a chaincodes preset with the same tag and type for all chaincodes
 func (b *Builder) fillCcPreset(tag string, _type string) []*CcVersion {
 	var s []*CcVersion
 	for _, cc := range b.allChaincodes {
@@ -179,24 +205,44 @@ func (b *Builder) fillCcPreset(tag string, _type string) []*CcVersion {
 	return s
 }
 
-// getLatestVersionedMs function gets latest semantically tagged version of each microservice
-func (b *Builder) getLatestVersionedMs(ctx context.Context) ([]*MsTag, error) {
+// getLatestVersionedMs method gets latest semantically tagged version of each microservice
+func (b *Builder) getLatestVersionedMs(ctx context.Context) ([]*MsLaunchData, error) {
 	svc := ecr.NewFromConfig(b.awsProdConfig)
-	var s []*MsTag
+	var s []*MsLaunchData
 	for _, ms := range b.allMicroservices {
-		latest, err := getLatestEcrRepoTag(ctx, svc, ms.Repo)
+		latest, err := getLatestEcrRepoTag(ctx, svc, ms)
 		if err != nil {
 			return nil, err
 		}
-		s = append(s, &MsTag{
-			Name: ms.Name,
-			Tag:  latest,
+		s = append(s, &MsLaunchData{
+			Name:       ms,
+			Tag:        latest,
+			LaunchType: MsLaunchTypeDocker,
 		})
 	}
 	return s, nil
 }
 
-// getLatestVersionedCc function gets latest semantically tagged version of each chaincode
+// resolveLaunchType method checks if tag exists in ECR and returns either docker or PM2 launch type depending on that
+func (b *Builder) resolveLaunchType(ctx context.Context, repoName, tag string) MsLaunchType {
+	svc := ecr.NewFromConfig(b.awsProdConfig)
+	registry := "859852753396"
+	imgs, err := svc.DescribeImages(ctx, &ecr.DescribeImagesInput{
+		RegistryId:     &registry,
+		RepositoryName: &repoName,
+		ImageIds: []types.ImageIdentifier{
+			{
+				ImageTag: &tag,
+			},
+		},
+	})
+	if err != nil || len(imgs.ImageDetails) == 0 {
+		return MsLaunchTypePM2
+	}
+	return MsLaunchTypeDocker
+}
+
+// getLatestVersionedCc method gets latest semantically tagged version of each chaincode
 func (b *Builder) getLatestVersionedCc(ctx context.Context) ([]*CcVersion, error) {
 	var s []*CcVersion
 	for _, cc := range b.allChaincodes {
@@ -213,9 +259,9 @@ func (b *Builder) getLatestVersionedCc(ctx context.Context) ([]*CcVersion, error
 	return s, nil
 }
 
-// getMsVersions function assumes a role in prod account and then gets -msVersions parameter from paramterer store
-func (b *Builder) getMsVersions(ctx context.Context, clusterName string) ([]*MsTag, []*CcVersion, error) {
-	var ms []*MsTag
+// getMsVersions method assumes a role in prod account and then gets -msVersions parameter from paramterer store
+func (b *Builder) getMsVersions(ctx context.Context, clusterName string) ([]*MsLaunchData, []*CcVersion, error) {
+	var ms []*MsLaunchData
 	var ccs []*CcVersion
 
 	svc := ssm.NewFromConfig(b.awsProdConfig)
@@ -249,23 +295,24 @@ func (b *Builder) getMsVersions(ctx context.Context, clusterName string) ([]*MsT
 	}
 
 	ms = mapToSliceOfMsTag(msVersions)
+	b.fillLaunchType(ms, MsLaunchTypeDocker)
 	return ms, ccs, nil
 }
 
-// getPreset function gets preset values based on the name of preset (rc, qa/latest, versioned, cluster name)
-func (b *Builder) getPreset(ctx context.Context, name string) ([]*MsTag, []*CcVersion, error) {
-	var ms []*MsTag
+// getPreset method gets preset values based on the name of preset (rc, qa/latest, versioned, cluster name)
+func (b *Builder) getPreset(ctx context.Context, name string) ([]*MsLaunchData, []*CcVersion, error) {
+	var ms []*MsLaunchData
 	var cc []*CcVersion
 	var err error
 	switch name {
 	case "rc":
 		{
-			ms = b.fillMsPreset("rc")
+			ms = b.fillMsPreset("rc", MsLaunchTypeDocker)
 			cc = b.fillCcPreset("release-candidate", "branch")
 		}
 	case "", "qa", "latest":
 		{
-			ms = b.fillMsPreset("latest")
+			ms = b.fillMsPreset("latest", MsLaunchTypeDocker)
 			cc = b.fillCcPreset("master", "branch")
 		}
 	case "versioned":
@@ -303,11 +350,11 @@ func RenderTemplate(template string, data interface{}) (string, error) {
 	return rendered.String(), err
 }
 
-// mapToSliceOfMsTag function creates a slice of MsTag instances from a map of names to versions (needed for templating)
-func mapToSliceOfMsTag(m map[string]string) []*MsTag {
-	var s []*MsTag
+// mapToSliceOfMsTag function creates a slice of MsLaunchData instances from a map of names to versions (needed for templating)
+func mapToSliceOfMsTag(m map[string]string) []*MsLaunchData {
+	var s []*MsLaunchData
 	for key, value := range m {
-		s = append(s, &MsTag{
+		s = append(s, &MsLaunchData{
 			Name: key,
 			Tag:  value,
 		})
