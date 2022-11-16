@@ -81,7 +81,7 @@ tasks:
   build:prod:macos:
     cmds:
       - env GOOS=darwin GOARCH=amd64 bash -c 'go build -ldflags "-s -w" -o $BIN/prod/fleet/$GOOS/$GOARCH/ ./fleet/app/...'
-  #      - env GOOS=darwin GOARCH=386 bash -c 'go build -ldflags "-s -w" -o $BIN/prod/fleet/$GOOS/$GOARCH/ ./fleet/app/...'  # throws an error
+      - env GOOS=darwin GOARCH=arm64 bash -c 'go build -ldflags "-s -w" -o $BIN/prod/fleet/$GOOS/$GOARCH/ ./fleet/app/...'
 
   build:prod:
     desc:    This task builds fleet tool for prod
