@@ -32,10 +32,10 @@ func TestInstances(t *testing.T) {
 	count, err := inst.CountRunning(context.TODO(), engineerID)
 	require.Nil(t, err, "fail to count instances")
 	assert.Equal(t, 1, count, "wrong number of running instances")
-	_, err = inst.ListHumanByState(context.TODO(), []state.InstanceState{state.InstanceStateRunning})
+	_, err = inst.ListHumanByState(context.TODO(), state.InstanceStateRunning)
 	require.Nil(t, err, "fail to ListHumanByState instances")
 	assert.Equal(t, 1, count, "got wrong number of running instances")
-	_, err = inst.ListByState(context.TODO(), []state.InstanceState{state.InstanceStateRunning})
+	_, err = inst.ListByState(context.TODO(), state.InstanceStateRunning)
 	require.Nil(t, err, "fail to ListByState instances")
 	assert.Equal(t, 1, count, "got wrong number of running instances")
 

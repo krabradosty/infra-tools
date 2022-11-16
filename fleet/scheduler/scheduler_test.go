@@ -54,14 +54,14 @@ func TestScheduler_EC2Stop(t *testing.T) {
 			t.Fatal("Fail to seed db", err)
 		}
 		scheduler.ec2StopRunning()
-		out, err := inst.ListHumanByState(ctx, []state.InstanceState{state.InstanceStateStopped})
+		out, err := inst.ListHumanByState(ctx, state.InstanceStateStopped)
 		require.Nil(t, err, "fail to list instances")
 		assert.Equal(t, 3, len(out), "wrong size of the sopped instances")
 	})
 
 	t.Run("Does nothing when no running", func(t *testing.T) {
 		scheduler.ec2StopRunning()
-		out, err := inst.ListHumanByState(ctx, []state.InstanceState{state.InstanceStateStopped})
+		out, err := inst.ListHumanByState(ctx, state.InstanceStateStopped)
 		require.Nil(t, err, "fail to list instances")
 		assert.Equal(t, 3, len(out), "wrong size of the sopped instances")
 		err = tests.WipeOutDB(testState.pgc.Host)
@@ -77,14 +77,14 @@ func TestScheduler_EC2Stop(t *testing.T) {
 			t.Fatal("Fail to seed db", err)
 		}
 		scheduler.ec2StopRunning()
-		out, err := inst.ListHumanByState(ctx, []state.InstanceState{state.InstanceStateFailed})
+		out, err := inst.ListHumanByState(ctx, state.InstanceStateFailed)
 		require.Nil(t, err, "fail to list instances")
 		assert.Equal(t, 3, len(out), "wrong size of the failed instances")
 	})
 
 	t.Run("Does nothing when all failed", func(t *testing.T) {
 		scheduler.ec2StopRunning()
-		out, err := inst.ListHumanByState(ctx, []state.InstanceState{state.InstanceStateFailed})
+		out, err := inst.ListHumanByState(ctx, state.InstanceStateFailed)
 		require.Nil(t, err, "fail to list instances")
 		assert.Equal(t, 3, len(out), "wrong size of the failed instances")
 		err = tests.WipeOutDB(testState.pgc.Host)
@@ -100,7 +100,7 @@ func TestScheduler_EC2Stop(t *testing.T) {
 			t.Fatal("Fail to seed db", err)
 		}
 		scheduler.ec2StopRunning()
-		out, err := inst.ListHumanByState(ctx, []state.InstanceState{state.InstanceStateFailed})
+		out, err := inst.ListHumanByState(ctx, state.InstanceStateFailed)
 		require.Nil(t, err, "fail to list instances")
 		assert.Equal(t, 0, len(out), "wrong size of the failed instances")
 		err = tests.WipeOutDB(testState.pgc.Host)
@@ -123,7 +123,7 @@ func TestScheduler_EC2Idle(t *testing.T) {
 			t.Fatal("Fail to seed db", err)
 		}
 		scheduler.handleIdleEC2(DefaultReadinessTimeout)
-		out, err := inst.ListByState(ctx, []state.InstanceState{state.InstanceStateTerminated, state.InstanceStateProvisioned, state.InstanceStateFailed})
+		out, err := inst.ListByState(ctx, state.InstanceStateTerminated, state.InstanceStateProvisioned, state.InstanceStateFailed)
 		require.Nil(t, err, "fail to list instances")
 		assert.Equal(t, 3, len(out), "wrong size of the idle instances")
 		assert.Equal(t, state.InstanceStateFailed, out[0].State)
@@ -142,7 +142,7 @@ func TestScheduler_EC2Idle(t *testing.T) {
 			t.Fatal("Fail to seed db", err)
 		}
 		scheduler.handleIdleEC2(DefaultReadinessTimeout)
-		out, err := inst.ListByState(ctx, []state.InstanceState{state.InstanceStateTerminated, state.InstanceStateProvisioned, state.InstanceStateFailed})
+		out, err := inst.ListByState(ctx, state.InstanceStateTerminated, state.InstanceStateProvisioned, state.InstanceStateFailed)
 		require.Nil(t, err, "fail to list instances")
 		assert.Equal(t, 5, len(out), "wrong size of the idle instances")
 		err = tests.WipeOutDB(testState.pgc.Host)
@@ -158,7 +158,7 @@ func TestScheduler_EC2Idle(t *testing.T) {
 			t.Fatal("Fail to seed db", err)
 		}
 		scheduler.handleIdleEC2(DefaultReadinessTimeout)
-		out, err := inst.ListByState(ctx, []state.InstanceState{state.InstanceStateTerminated, state.InstanceStateProvisioned, state.InstanceStateFailed})
+		out, err := inst.ListByState(ctx, state.InstanceStateTerminated, state.InstanceStateProvisioned, state.InstanceStateFailed)
 		require.Nil(t, err, "fail to list instances")
 		assert.Equal(t, 2, len(out), "wrong size of the idle instances")
 		assert.Equal(t, state.InstanceStateTerminated, out[0].State, "wrong state")

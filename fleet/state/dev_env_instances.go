@@ -157,7 +157,7 @@ func (inst DevEnvInstances) List(ctx context.Context, engineerID int) ([]Instanc
 	return info, nil
 }
 
-func (inst DevEnvInstances) ListByState(ctx context.Context, states []InstanceState) ([]InstanceInfo, error) {
+func (inst DevEnvInstances) ListByState(ctx context.Context, states ...InstanceState) ([]InstanceInfo, error) {
 	spanCtx, span := otel.Tracer("fleet").Start(ctx, "db.instances.listByState")
 	defer span.End()
 
@@ -172,7 +172,7 @@ func (inst DevEnvInstances) ListByState(ctx context.Context, states []InstanceSt
 	return info, nil
 }
 
-func (inst DevEnvInstances) ListHumanByState(ctx context.Context, states []InstanceState) ([]InstanceInfo, error) {
+func (inst DevEnvInstances) ListHumanByState(ctx context.Context, states ...InstanceState) ([]InstanceInfo, error) {
 	spanCtx, span := otel.Tracer("fleet").Start(ctx, "db.instances.listHumanByState")
 	defer span.End()
 

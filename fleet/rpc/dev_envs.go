@@ -1,6 +1,7 @@
 package rpc
 
 import (
+	"bytes"
 	"context"
 	"fmt"
 	awsEC2SDK "github.com/aws/aws-sdk-go-v2/service/ec2"
@@ -18,7 +19,10 @@ import (
 	"infra-tools/foundation/log"
 	"infra-tools/proto/fleet/rpc/controller"
 	"infra-tools/proto/fleet/rpc/errdetails"
+	"net/http"
 	"strconv"
+	"sync"
+	"time"
 )
 
 func (c *Controller) LaunchInstance(ctx context.Context, req *controller.LaunchRequest) (*controller.LaunchReply, error) {
@@ -457,6 +461,61 @@ func (c *Controller) NotifyReadiness(ctx context.Context, req *controller.Readin
 
 	span.SetStatus(otelCodes.Ok, "success")
 	return new(controller.ReadinessReply), nil
+}
+
+func (c *Controller) ForwardPQWebhook(ctx context.Context, req *controller.ForwardPQWebhookRequest) (*controller.ForwardPQWebhookReply, error) {
+	logger := log.EnrichWithTrace(ctx, c.logger)
+	logger.Debug("Got ForwardPQWebhook request")
+	span := trace.SpanFromContext(ctx)
+
+	instances, err := c.devEnvInstancesDB.ListHumanByState(ctx, state.InstanceStateRunning)
+	if err != nil {
+		logger.Error("Fail to list running instances: ", err)
+		span.AddEvent("fail to list running instances")
+		span.RecordError(err)
+		span.SetStatus(otelCodes.Error, "fail")
+		return nil, status.New(codes.Internal, "internal error").Err()
+	}
+
+	wg := sync.WaitGroup{}
+
+	for _, instance := range instances {
+		if !instance.PrivateIP.Valid {
+			// instance does not have a private ip, just continue
+			continue
+		}
+
+		instIP := instance.PrivateIP.String
+		wg.Add(1)
+
+		go func(instIP string) {
+			defer wg.Done()
+			rCtx, rCancel := context.WithTimeout(ctx, 5*time.Second)
+			defer rCancel()
+			//goland:noinspection HttpUrlsUsage
+			req, err := http.NewRequestWithContext(rCtx, http.MethodPost, fmt.Sprintf("http://%s:8057/webhooks", instIP), bytes.NewBuffer(req.GetBody()))
+			if err != nil {
+				logger.Errorf("Fail to forward pq webhook request to instance with ip %s: %v", instIP, err)
+				return
+			}
+
+			req.Header.Set("Content-Type", "application/json")
+			req.Header.Set("Accept", "application/json")
+			req.Header.Set("is-redirect", "true")
+
+			res, err := http.DefaultClient.Do(req)
+			if err != nil {
+				logger.Errorf("Fail to forward pq webhook request to instance with ip %s: %v", instIP, err)
+			}
+			err = res.Body.Close()
+			if err != nil {
+				logger.Error("Fail to close response body")
+			}
+		}(instIP)
+	}
+	wg.Wait()
+
+	return new(controller.ForwardPQWebhookReply), nil
 }
 
 func (c *Controller) authenticate(ctx context.Context, identity *controller.EngineerIdentity) (int, error) {
