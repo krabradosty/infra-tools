@@ -12,6 +12,8 @@ import (
 	"time"
 )
 
+const MaxConcurrentECSUpdates = 5
+
 var ErrECSNoResources = errors.New("ecs no resources available")
 
 type LaunchECSTaskData struct {
@@ -122,4 +124,33 @@ func CheckECSTask(ctx context.Context, ecsClient aws.EcsClient, data CheckECSTas
 		return true, errors.New("task terminated with non zero code")
 	}
 	return true, nil
+}
+
+// ECSConcurrencyLimiter is responsible for limiting the number of concurrent tasks working with ECS API
+type ECSConcurrencyLimiter struct {
+	pool chan struct{}
+}
+
+func NewECSConcurrencyLimiter() *ECSConcurrencyLimiter {
+	p := make(chan struct{}, MaxConcurrentECSUpdates)
+	for i := 0; i < MaxConcurrentECSUpdates; i++ {
+		p <- struct{}{}
+	}
+	return &ECSConcurrencyLimiter{pool: p}
+}
+
+// Request is a blocking operation. If pool is empty, then need to wait other goroutines return resources to pool (via Done)
+func (l *ECSConcurrencyLimiter) Request() {
+	<-l.pool
+}
+
+// Done is supposed to be invoked only after Request, so it should never block the execution
+func (l *ECSConcurrencyLimiter) Done() {
+	select {
+	case l.pool <- struct{}{}:
+		return
+	default:
+		// if pool is full, do nothing
+		return
+	}
 }

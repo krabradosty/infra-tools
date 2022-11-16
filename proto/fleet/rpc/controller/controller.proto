@@ -12,6 +12,7 @@ service Controller {
   rpc GetInstance (GetInstanceRequest) returns (GetInstanceReply) {}
   rpc NotifyReadiness(ReadinessRequest) returns (ReadinessReply) {}
   rpc HandleGithubJobUpdate(HandleGithubJobUpdateRequest) returns (HandleGithubJobUpdateReply) {}
+  rpc ForwardPQWebhook(ForwardPQWebhookRequest) returns (ForwardPQWebhookReply) {}
 }
 
 message LaunchRequest {
@@ -110,3 +111,9 @@ message WorkflowJob {
 }
 
 message HandleGithubJobUpdateReply {}
+
+message ForwardPQWebhookRequest {
+  bytes body = 1;
+}
+
+message ForwardPQWebhookReply {}

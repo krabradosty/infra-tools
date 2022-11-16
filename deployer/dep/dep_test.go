@@ -39,10 +39,12 @@ func TestExecutionSuccess(t *testing.T) {
 		Cluster: "fake-cluster-1",
 		Name:    "fake-service-1",
 	}
+	limiter := NewECSConcurrencyLimiter()
 	var wg sync.WaitGroup
+
 	wg.Add(1)
 	go func() {
-		srvCtx.Execute(context.TODO())
+		srvCtx.Execute(context.TODO(), limiter)
 		wg.Done()
 	}()
 	wg.Wait()
@@ -74,10 +76,11 @@ func TestExecutionSkipMissing(t *testing.T) {
 		Cluster: "fake-cluster-1",
 		Name:    "fake-service-1",
 	}
+	limiter := NewECSConcurrencyLimiter()
 	var wg sync.WaitGroup
 	wg.Add(1)
 	go func() {
-		srvCtx.Execute(context.TODO())
+		srvCtx.Execute(context.TODO(), limiter)
 		wg.Done()
 	}()
 	wg.Wait()
@@ -112,10 +115,11 @@ func TestExecutionError(t *testing.T) {
 		Cluster: "fake-cluster-1",
 		Name:    "fake-service-1",
 	}
+	limiter := NewECSConcurrencyLimiter()
 	var wg sync.WaitGroup
 	wg.Add(1)
 	go func() {
-		srvCtx.Execute(context.TODO())
+		srvCtx.Execute(context.TODO(), limiter)
 		wg.Done()
 	}()
 	wg.Wait()
@@ -153,10 +157,11 @@ func TestExecutionFailureInMigrationRun(t *testing.T) {
 	}
 	ctx, cancel := context.WithTimeout(context.TODO(), time.Duration(gConf.ECSStates.UpdateTimeout)*time.Second)
 	defer cancel()
+	limiter := NewECSConcurrencyLimiter()
 	var wg sync.WaitGroup
 	wg.Add(1)
 	go func() {
-		srvCtx.Execute(ctx)
+		srvCtx.Execute(ctx, limiter)
 		wg.Done()
 	}()
 	wg.Wait()

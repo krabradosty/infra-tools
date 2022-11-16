@@ -189,3 +189,9 @@ func (this *WorkflowJob) Validate() error {
 func (this *HandleGithubJobUpdateReply) Validate() error {
 	return nil
 }
+func (this *ForwardPQWebhookRequest) Validate() error {
+	return nil
+}
+func (this *ForwardPQWebhookReply) Validate() error {
+	return nil
+}

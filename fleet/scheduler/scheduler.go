@@ -70,7 +70,7 @@ func (s *Scheduler) ec2StopRunning() {
 
 	ctx, cancel := context.WithTimeout(spanCtx, 30*time.Second)
 	defer cancel()
-	instData, err := s.instancesDB.ListHumanByState(ctx, []state.InstanceState{state.InstanceStateRunning})
+	instData, err := s.instancesDB.ListHumanByState(ctx, state.InstanceStateRunning)
 	if err != nil {
 		span.AddEvent("list instances failed")
 		span.RecordError(err)
@@ -143,7 +143,7 @@ func (s *Scheduler) handleIdleEC2(readinessTimeout int) {
 
 	ctx, cancel := context.WithTimeout(spanCtx, 30*time.Second)
 	defer cancel()
-	instData, err := s.instancesDB.ListByState(ctx, []state.InstanceState{state.InstanceStateFailed, state.InstanceStateTerminated, state.InstanceStateProvisioned})
+	instData, err := s.instancesDB.ListByState(ctx, state.InstanceStateFailed, state.InstanceStateTerminated, state.InstanceStateProvisioned)
 	if err != nil {
 		span.AddEvent("list instances failed")
 		span.RecordError(err)
