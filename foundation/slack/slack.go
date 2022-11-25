@@ -13,6 +13,13 @@ import (
 	"time"
 )
 
+type Color string
+
+const (
+	ColorRed   Color = "#D63232"
+	ColorGreen Color = "#36A64F"
+)
+
 type Webhook struct {
 	URL      string
 	postFunc func(url, contentType string, body io.Reader) (*http.Response, error) // for mocking in tests
@@ -25,7 +32,7 @@ func NewWebhook(URL string) Webhook {
 	}
 }
 
-func (w Webhook) postRequest(body map[string]interface{}) error {
+func (w Webhook) postRequest(body map[string]any) error {
 	jsonBody, err := json.Marshal(body)
 	if err != nil {
 		return err
@@ -60,15 +67,40 @@ func (w Webhook) postRequest(body map[string]interface{}) error {
 // This method is synchronous and can take an unspecified amount of time based on how many payloads you are trying to send to certain channel at the time
 // This method is safe to call as a goroutine
 // If several SendPayload methods are called simultaneously, the order in which messages will be sent is unspecified
-func (w Webhook) SendPayload(body map[string]interface{}) error {
+func (w Webhook) SendPayload(body map[string]any) error {
 	return w.postRequest(body)
 }
 
-// SendMessage method is a wrapper around SendPayload that sends a text message to webhook
+// SendMessage method sends a plain text message to webhook
 // See comments to SendPayload for more details
 func (w Webhook) SendMessage(text string) error {
-	body := map[string]interface{}{
+	body := map[string]any{
 		"text": text,
 	}
-	return w.postRequest(body)
+	return w.SendPayload(body)
+}
+
+// SendColoredMessageWithLink method sends a colored attachments with title, title link and text to webhook
+// See comments to SendPayload for more details
+func (w Webhook) SendColoredMessageWithLink(title, titleLink, text string, color Color) error {
+	body := map[string]any{
+		"text": title,
+		"attachments": []map[string]any{
+			{
+				"color":      color,
+				"title":      title,
+				"title_link": titleLink,
+				"text":       text,
+				"fallback":   title,
+			},
+		},
+		"parse": "full",
+	}
+	return w.SendPayload(body)
+}
+
+// SendColoredMessage method sends a colored attachment with title and text to webhook
+// See comments to SendPayload for more details
+func (w Webhook) SendColoredMessage(title, text string, color Color) error {
+	return w.SendColoredMessageWithLink(title, "", text, color)
 }

@@ -13,7 +13,7 @@ import (
 	"time"
 )
 
-// Allows to start a deployment of microservices and chaincodes for clusters
+// EcsControl allows to start a deployment of microservices and chaincodes for clusters
 type EcsControl struct {
 	Clusters map[string]*dep.ClusterDeploy
 }
@@ -121,27 +121,35 @@ func (control *EcsControl) Start(ctx context.Context) (string, int) {
 
 	wg.Wait()
 	close(reportDone)
-	control.MakeReport()
-	return control.BuildReport(), control.GetExitCode()
+	report := control.BuildReport()
+	deploymentFailed := control.Failed()
+	control.MakeReport(report, !deploymentFailed)
+
+	exitCode := 0
+	if deploymentFailed {
+		exitCode = 1
+	}
+
+	return report, exitCode
 }
 
-func (control *EcsControl) GetExitCode() int {
+func (control *EcsControl) Failed() bool {
 	for _, cluster := range control.Clusters {
 		if cluster.Status == dep.ClusterDeployStatusFailure {
-			return 1
+			return true
 		}
 		for _, service := range cluster.ServiceDeploys {
 			if service.Status == dep.DeployStatusFailure {
-				return 1
+				return true
 			}
 		}
 		for _, chain := range cluster.ChainDeploys {
 			if chain.Status == dep.DeployStatusFailure {
-				return 1
+				return true
 			}
 		}
 	}
-	return 0
+	return false
 }
 
 func (control *EcsControl) BuildReport() string {
@@ -158,9 +166,8 @@ func (control *EcsControl) BuildReport() string {
 	return report
 }
 
-func (control *EcsControl) MakeReport() {
-	report := control.BuildReport()
-	control.SendSlackReport(report)
+func (control *EcsControl) MakeReport(report string, succeeded bool) {
+	control.SendSlackReport(report, succeeded)
 	control.SendTelegramReport(report)
 }
 
@@ -178,15 +185,26 @@ func (control *EcsControl) SendTelegramReport(report string) {
 	}
 }
 
-func (control *EcsControl) SendSlackReport(report string) {
+func (control *EcsControl) SendSlackReport(report string, succeeded bool) {
 	cnf := config.GetConfig()
 	// notifications are disabled if slack section is missing, or it is explicitly set to disabled
 	if cnf.SlackConfig == nil || !cnf.SlackConfig.Enabled {
 		log.Debugln("Slack notifications disabled, skipping")
 		return
 	}
+
+	var color slack.Color
+	var title string
+	if succeeded {
+		title = "ECS Deployment *succeeded*"
+		color = slack.ColorGreen
+	} else {
+		title = "ECS Deployment *failed*"
+		color = slack.ColorRed
+	}
+
 	w := slack.NewWebhook(cnf.SlackConfig.WebhookURL)
-	err := w.SendMessage(report)
+	err := w.SendColoredMessage(title, report, color)
 	if err != nil {
 		log.Errorf("Error while sending slack report: %v", err)
 	}
