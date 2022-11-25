@@ -1,13 +1,4 @@
 httpPort: 3000
-figmaPasscode: passcode
-gitlabToken: token
-clientFigmaFiles:
-  T0euQKyL75PvSovDJ86AX2: generic
-  SFenyRAnCkdQPQbHYjdije: monty
-  rPi8MTPswYduziRBH9Mv8U: exotic
-  d0pYDxIwTFoftUe8bPZjKP: omniwiremoney
-  mxj3iq990aXRtn2vnhQY8m: atmen
-  hWqCWNzXS5yHnWNfSMS6p4: omniwiremoneyus
 
 fleet:
   address: localhost:55601
@@ -21,3 +12,8 @@ ec2State:
   prodRoleToAssume: arn:aws:iam::859852753396:role/int-informer
   slackWebhookUrl: PS->arn:aws:ssm:eu-west-1:247521507133:parameter/int-slackWebhookUrl
   webhookSecret: PS->arn:aws:ssm:eu-west-1:247521507133:parameter/int-ec2stateWebhookSecret
+
+customizationExport:
+  githubToken: PS->arn:aws:ssm:eu-west-1:247521507133:parameter/int-gitHubTokenCICD
+  webhookSecret: PS->arn:aws:ssm:eu-west-1:247521507133:parameter/int-figmaExportSecret
+  branch: feature/export-action
