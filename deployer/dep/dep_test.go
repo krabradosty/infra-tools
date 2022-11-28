@@ -8,6 +8,7 @@ import (
 	awsECSTypes "github.com/aws/aws-sdk-go-v2/service/ecs/types"
 	"github.com/aws/smithy-go"
 	smithyhttp "github.com/aws/smithy-go/transport/http"
+	"github.com/stretchr/testify/assert"
 	"infra-tools/deployer/config"
 	"sync"
 	"testing"
@@ -24,7 +25,7 @@ func TestExecutionSuccess(t *testing.T) {
 	awsEcsClient := NewMockBuilder().SetDescribeTaskDefinition(MockBuilderSetOptionSuccess).
 		SetDescribeTasks(MockBuilderSetOptionSuccess).SetRegisterTaskDefinition(MockBuilderSetOptionSuccess).
 		SetRunTask(MockBuilderSetOptionSuccess).SetUpdateService(MockBuilderSetOptionSuccess).
-		SetDescribeServices(MockBuilderSetOptionSuccess).GetMock()
+		SetDescribeServices(MockBuilderSetOptionSuccess).SetDescribeClusters(MockBuilderSetOptionSuccess).GetMock()
 	sc := &ServiceStateContext{ECSClient: awsEcsClient, ServiceKey: "fake-service-1", ServiceName: "fakeService",
 		Cluster: "fake-cluster-1", ServiceConf: &config.ServiceConfig{ImageTag: "tag1"}}
 	state := &RegisterTaskDefinitionState{}
@@ -48,6 +49,47 @@ func TestExecutionSuccess(t *testing.T) {
 		wg.Done()
 	}()
 	wg.Wait()
+	_, ok := srvCtx.State.(*ServiceSuccessState)
+	if !ok {
+		t.Error("Service Context completed in the wrong state")
+	}
+}
+
+func TestExecutionSuccessSkipMigrations(t *testing.T) {
+	ctx := context.Background()
+	_, err := config.LoadDeployerConfig(ctx, "./assets_test/config.yaml")
+	if err != nil {
+		panic(err)
+	}
+	t.Log("Initializing")
+	awsEcsClient := NewMockBuilder().SetDescribeTaskDefinition(MockBuilderSetOptionSuccess).
+		SetDescribeTasks(MockBuilderSetOptionSuccess).SetRegisterTaskDefinition(MockBuilderSetOptionSuccess).
+		SetRunTask(MockBuilderSetOptionSuccess).SetUpdateService(MockBuilderSetOptionSuccess).
+		SetDescribeServices(MockBuilderSetOptionSuccess).SetDescribeClusters(MockBuilderSetOptionSkip).GetMock()
+	sc := &ServiceStateContext{ECSClient: awsEcsClient, ServiceKey: "fake-service-1", ServiceName: "fakeService",
+		Cluster: "fake-cluster-1", ServiceConf: &config.ServiceConfig{ImageTag: "tag1"}}
+	state := &RegisterTaskDefinitionState{}
+	state.
+		SetNext(&RunDBMigrationsState{}).
+		SetNext(&WaitDBMigrationState{}).
+		SetNext(&UpdateServiceState{}).
+		SetNext(&ServiceSuccessState{})
+	state.SetContext(sc)
+	srvCtx := &DeployContext{
+		State:   state,
+		Cluster: "fake-cluster-1",
+		Name:    "fake-service-1",
+	}
+	limiter := NewECSConcurrencyLimiter()
+	var wg sync.WaitGroup
+
+	wg.Add(1)
+	go func() {
+		srvCtx.Execute(context.TODO(), limiter)
+		wg.Done()
+	}()
+	wg.Wait()
+	assert.Equal(t, true, sc.details.MigrationSkipped)
 	_, ok := srvCtx.State.(*ServiceSuccessState)
 	if !ok {
 		t.Error("Service Context completed in the wrong state")
@@ -100,7 +142,7 @@ func TestExecutionError(t *testing.T) {
 	awsEcsClient := NewMockBuilder().SetDescribeTaskDefinition(MockBuilderSetOptionError).
 		SetDescribeTasks(MockBuilderSetOptionSuccess).SetRegisterTaskDefinition(MockBuilderSetOptionSuccess).
 		SetRunTask(MockBuilderSetOptionSuccess).SetUpdateService(MockBuilderSetOptionSuccess).
-		SetDescribeServices(MockBuilderSetOptionSuccess).GetMock()
+		SetDescribeServices(MockBuilderSetOptionSuccess).SetDescribeClusters(MockBuilderSetOptionSuccess).GetMock()
 	sc := &ServiceStateContext{ECSClient: awsEcsClient, ServiceKey: "fake-service-1", ServiceName: "fakeService",
 		Cluster: "fake-cluster-1", ServiceConf: &config.ServiceConfig{ImageTag: "tag1"}}
 	state := &RegisterTaskDefinitionState{}
@@ -140,7 +182,89 @@ func TestExecutionFailureInMigrationRun(t *testing.T) {
 	awsEcsClient := NewMockBuilder().SetDescribeTaskDefinition(MockBuilderSetOptionSuccess).
 		SetDescribeTasks(MockBuilderSetOptionFailure).SetRegisterTaskDefinition(MockBuilderSetOptionSuccess).
 		SetRunTask(MockBuilderSetOptionSuccess).SetUpdateService(MockBuilderSetOptionSuccess).
-		SetDescribeServices(MockBuilderSetOptionSuccess).GetMock()
+		SetDescribeServices(MockBuilderSetOptionSuccess).SetDescribeClusters(MockBuilderSetOptionSuccess).GetMock()
+	sc := &ServiceStateContext{ECSClient: awsEcsClient, ServiceKey: "fake-service-1", ServiceName: "fakeService",
+		Cluster: "fake-cluster-1", ServiceConf: &config.ServiceConfig{ImageTag: "tag1"}}
+	state := &RegisterTaskDefinitionState{}
+	state.
+		SetNext(&RunDBMigrationsState{}).
+		SetNext(&WaitDBMigrationState{}).
+		SetNext(&UpdateServiceState{}).
+		SetNext(&ServiceSuccessState{})
+	state.SetContext(sc)
+	srvCtx := &DeployContext{
+		State:   state,
+		Cluster: "fake-cluster-1",
+		Name:    "fake-service-1",
+	}
+	ctx, cancel := context.WithTimeout(context.TODO(), time.Duration(gConf.ECSStates.UpdateTimeout)*time.Second)
+	defer cancel()
+	limiter := NewECSConcurrencyLimiter()
+	var wg sync.WaitGroup
+	wg.Add(1)
+	go func() {
+		srvCtx.Execute(ctx, limiter)
+		wg.Done()
+	}()
+	wg.Wait()
+	if srvCtx.Status != DeployStatusFailure {
+		t.Error("Service Context completed with the wrong status")
+	}
+}
+
+func TestExecutionFailureInSkippingMigrationRun(t *testing.T) {
+	ctx := context.Background()
+	gConf, err := config.LoadDeployerConfig(ctx, "./assets_test/config.yaml")
+	if err != nil {
+		panic(err)
+	}
+
+	t.Log("Initializing")
+	awsEcsClient := NewMockBuilder().SetDescribeTaskDefinition(MockBuilderSetOptionSuccess).
+		SetDescribeTasks(MockBuilderSetOptionSuccess).SetRegisterTaskDefinition(MockBuilderSetOptionSuccess).
+		SetRunTask(MockBuilderSetOptionSuccess).SetUpdateService(MockBuilderSetOptionSuccess).
+		SetDescribeServices(MockBuilderSetOptionSuccess).SetDescribeClusters(MockBuilderSetOptionFailure).GetMock()
+	sc := &ServiceStateContext{ECSClient: awsEcsClient, ServiceKey: "fake-service-1", ServiceName: "fakeService",
+		Cluster: "fake-cluster-1", ServiceConf: &config.ServiceConfig{ImageTag: "tag1"}}
+	state := &RegisterTaskDefinitionState{}
+	state.
+		SetNext(&RunDBMigrationsState{}).
+		SetNext(&WaitDBMigrationState{}).
+		SetNext(&UpdateServiceState{}).
+		SetNext(&ServiceSuccessState{})
+	state.SetContext(sc)
+	srvCtx := &DeployContext{
+		State:   state,
+		Cluster: "fake-cluster-1",
+		Name:    "fake-service-1",
+	}
+	ctx, cancel := context.WithTimeout(context.TODO(), time.Duration(gConf.ECSStates.UpdateTimeout)*time.Second)
+	defer cancel()
+	limiter := NewECSConcurrencyLimiter()
+	var wg sync.WaitGroup
+	wg.Add(1)
+	go func() {
+		srvCtx.Execute(ctx, limiter)
+		wg.Done()
+	}()
+	wg.Wait()
+	if srvCtx.Status != DeployStatusFailure {
+		t.Error("Service Context completed with the wrong status")
+	}
+}
+
+func TestExecutionErrorInSkippingMigrationRun(t *testing.T) {
+	ctx := context.Background()
+	gConf, err := config.LoadDeployerConfig(ctx, "./assets_test/config.yaml")
+	if err != nil {
+		panic(err)
+	}
+
+	t.Log("Initializing")
+	awsEcsClient := NewMockBuilder().SetDescribeTaskDefinition(MockBuilderSetOptionSuccess).
+		SetDescribeTasks(MockBuilderSetOptionSuccess).SetRegisterTaskDefinition(MockBuilderSetOptionSuccess).
+		SetRunTask(MockBuilderSetOptionSuccess).SetUpdateService(MockBuilderSetOptionSuccess).
+		SetDescribeServices(MockBuilderSetOptionSuccess).SetDescribeClusters(MockBuilderSetOptionError).GetMock()
 	sc := &ServiceStateContext{ECSClient: awsEcsClient, ServiceKey: "fake-service-1", ServiceName: "fakeService",
 		Cluster: "fake-cluster-1", ServiceConf: &config.ServiceConfig{ImageTag: "tag1"}}
 	state := &RegisterTaskDefinitionState{}
@@ -322,6 +446,78 @@ func (b *AWSECSMockBuilder) SetDescribeServices(o MockBuilderSetOption) *AWSECSM
 	return b
 }
 
+func (b *AWSECSMockBuilder) SetDescribeClusters(o MockBuilderSetOption) *AWSECSMockBuilder {
+	defaultError := errors.New("err_describe_clusters")
+	enabledTagKey := "enabled"
+	enabledTagValue := "true"
+	disabledTagValue := "false"
+
+	successOutput := &awsECS.DescribeClustersOutput{
+		Clusters: []awsECSTypes.Cluster{
+			{
+				Tags: []awsECSTypes.Tag{
+					{
+						Key:   &enabledTagKey,
+						Value: &enabledTagValue,
+					},
+				},
+			},
+		},
+	}
+
+	failureOutput := &awsECS.DescribeClustersOutput{
+		Clusters: []awsECSTypes.Cluster{
+			{
+				Tags: []awsECSTypes.Tag{
+					{
+						Key:   &enabledTagKey,
+						Value: &enabledTagValue,
+					},
+				},
+			},
+			{
+				Tags: []awsECSTypes.Tag{
+					{
+						Key:   &enabledTagKey,
+						Value: &enabledTagValue,
+					},
+				},
+			},
+		},
+	}
+
+	skippedOutput := &awsECS.DescribeClustersOutput{
+		Clusters: []awsECSTypes.Cluster{
+			{
+				Tags: []awsECSTypes.Tag{
+					{
+						Key:   &enabledTagKey,
+						Value: &disabledTagValue,
+					},
+				},
+			},
+		},
+	}
+
+	switch o {
+	case MockBuilderSetOptionSuccess:
+		b.mock.describeClustersResponse.err = nil
+		b.mock.describeClustersResponse.output = successOutput
+	case MockBuilderSetOptionError:
+		b.mock.describeClustersResponse.err = defaultError
+		b.mock.describeClustersResponse.output = nil
+	case MockBuilderSetOptionFailure:
+		b.mock.describeClustersResponse.err = nil
+		b.mock.describeClustersResponse.output = failureOutput
+	case MockBuilderSetOptionSkip:
+		b.mock.describeClustersResponse.err = nil
+		b.mock.describeClustersResponse.output = skippedOutput
+	default:
+	}
+
+	return b
+}
+
 func (b *AWSECSMockBuilder) SetRunTask(o MockBuilderSetOption) *AWSECSMockBuilder {
 	fakeTaskArn := "fake.task.arn"
 	defaultError := errors.New("err_run_task")
@@ -412,6 +608,10 @@ type AwsEcsClientMock struct {
 		output *awsECS.DescribeTasksOutput
 		err    error
 	}
+	describeClustersResponse struct {
+		output *awsECS.DescribeClustersOutput
+		err    error
+	}
 }
 
 func (c *AwsEcsClientMock) RegisterTaskDefinition(context.Context, *awsECS.RegisterTaskDefinitionInput, ...func(*awsECS.Options)) (*awsECS.RegisterTaskDefinitionOutput, error) {
@@ -434,4 +634,8 @@ func (c *AwsEcsClientMock) DescribeTasks(context.Context, *awsECS.DescribeTasksI
 
 func (c *AwsEcsClientMock) DescribeServices(context.Context, *awsECS.DescribeServicesInput, ...func(*awsECS.Options)) (*awsECS.DescribeServicesOutput, error) {
 	return c.describeServicesResponse.output, c.describeServicesResponse.err
+}
+
+func (c *AwsEcsClientMock) DescribeClusters(context.Context, *awsECS.DescribeClustersInput, ...func(*awsECS.Options)) (*awsECS.DescribeClustersOutput, error) {
+	return c.describeClustersResponse.output, c.describeClustersResponse.err
 }

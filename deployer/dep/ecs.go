@@ -126,6 +126,29 @@ func CheckECSTask(ctx context.Context, ecsClient aws.EcsClient, data CheckECSTas
 	return true, nil
 }
 
+func IsECSClusterEnabled(ctx context.Context, ecsClient aws.EcsClient, cluster string) (bool, error) {
+	res, err := ecsClient.DescribeClusters(ctx, &awsECS.DescribeClustersInput{
+		Clusters: []string{
+			cluster,
+		},
+		Include: []awsECSTypes.ClusterField{
+			awsECSTypes.ClusterFieldTags,
+		},
+	})
+	if err != nil {
+		return false, err
+	} else if len(res.Clusters) != 1 {
+		return false, fmt.Errorf("invalid response from aws, len of Clusters should be 1, not %d", len(res.Clusters))
+	}
+
+	for _, tag := range res.Clusters[0].Tags {
+		if strings.ToLower(*tag.Key) == "enabled" && *tag.Value == "false" {
+			return false, nil
+		}
+	}
+	return true, nil
+}
+
 // ECSConcurrencyLimiter is responsible for limiting the number of concurrent tasks working with ECS API
 type ECSConcurrencyLimiter struct {
 	pool chan struct{}

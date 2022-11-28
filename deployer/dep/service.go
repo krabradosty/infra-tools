@@ -33,6 +33,7 @@ type ServiceStateDetails struct {
 	TaskArn              string
 	InitialServiceUpdate time.Time
 	DeploymentID         string
+	MigrationSkipped     bool
 }
 
 // ServiceState represents microservice state
@@ -212,6 +213,19 @@ type RunDBMigrationsState struct {
 func (s *RunDBMigrationsState) UpdateState(ctx context.Context) DeployState {
 	gConf := config.GetConfig()
 	fullName := gConf.Infra.Clusters[s.context.Cluster].ServicesPrefix + s.context.ServiceName
+
+	enabled, err := IsECSClusterEnabled(ctx, s.context.ECSClient, s.context.Cluster)
+	if err != nil {
+		log.Errorf("Errors occurred when getting status for cluster %s. Error: %s", s.context.Cluster, err)
+		return s.ReturnFailure(err)
+	}
+	if !enabled {
+		log.Debugf("Cluster %s is disabled, skipping migration step for service %s", s.context.Cluster, fullName)
+		// set flag to skip migrations wait
+		s.context.details.MigrationSkipped = true
+		return s.ReturnNext()
+	}
+
 	migrateCmd := []string{"migrate"}
 	if len(gConf.Infra.Services[s.context.ServiceKey].MigrateCmd) > 0 {
 		migrateCmd = strings.Split(gConf.Infra.Services[s.context.ServiceKey].MigrateCmd, " ")
@@ -240,6 +254,11 @@ type WaitDBMigrationState struct {
 }
 
 func (s *WaitDBMigrationState) UpdateState(ctx context.Context) DeployState {
+	// if migrations were skipped because cluster is disabled, skip wait as well
+	if s.context.details.MigrationSkipped {
+		return s.ReturnNext()
+	}
+
 	gConf := config.GetConfig()
 	fullName := gConf.Infra.Clusters[s.context.Cluster].ServicesPrefix + s.context.ServiceName
 	log.Debugf("Checking is db migrations task completed for service %s. First sleep for %v", fullName, s.WaitDelay)
