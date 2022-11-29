@@ -51,6 +51,37 @@ func NewEcsControl(ctx context.Context, declarative bool) (*EcsControl, error) {
 	return cc, nil
 }
 
+func NewEcsMigrationsControl(ctx context.Context) (*EcsControl, error) {
+	gConf := config.GetConfig()
+
+	cc := &EcsControl{
+		Clusters: make(map[string]*dep.ClusterDeploy),
+	}
+
+	for _, clusterName := range gConf.Ecs.Targets {
+		region := gConf.Region
+		if gConf.Infra.Clusters[clusterName].Region != "" {
+			region = gConf.Infra.Clusters[clusterName].Region
+		}
+
+		services := make(map[string]*config.ServiceConfig)
+		for k, service := range gConf.Ecs.Services {
+			if gConf.Infra.Services[k].Migrations {
+				services[k] = service
+			}
+		}
+		chaincodes := gConf.Ecs.Chaincodes
+		deployment, err := dep.NewClusterMigrations(ctx, clusterName, region, services, chaincodes)
+		if err != nil {
+			deployment.Status = dep.ClusterDeployStatusFailure
+			return nil, errors.Wrap(err, "Fail to initialize deployment for cluster "+clusterName)
+		}
+		cc.Clusters[clusterName] = deployment
+	}
+
+	return cc, nil
+}
+
 func makeDeployDeclarativeConfig(ctx context.Context, clusterName string, region string) (map[string]*config.ServiceConfig, map[string]*config.ChainConfig, error) {
 	gConf := config.GetConfig()
 	clusterData := gConf.Infra.Clusters[clusterName]

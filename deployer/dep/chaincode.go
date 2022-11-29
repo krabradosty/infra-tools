@@ -34,7 +34,9 @@ type ChainState interface {
 	SetNext(ChainState) ChainState
 }
 
-// Builds a chain of states required to be executed for chaincode deployment
+type ChainContextConstructor func(string, *config.ChainConfig, string, aws.EcsClient, *awsCodeBuild.Client) *DeployContext
+
+// NewChainContext builds a chain of states required to be executed for chaincode deployment
 func NewChainContext(chainKey string, chainConf *config.ChainConfig, clusterName string, ecsClient aws.EcsClient, cbClient *awsCodeBuild.Client) *DeployContext {
 	gConf := config.GetConfig()
 	state := &RunBuildState{}
@@ -43,6 +45,27 @@ func NewChainContext(chainKey string, chainConf *config.ChainConfig, clusterName
 		SetNext(&RunCCMigrationState{WaitDelay: gConf.ECSStates.Validation.InitialDelay}).
 		SetNext(&WaitCCMigrationState{WaitDelay: gConf.ECSStates.Validation.InitialDelay}).
 		SetNext(&ChainSuccessState{})
+	state.SetContext(&ChainStateContext{
+		ChainKey:        chainKey,
+		ChainName:       gConf.Infra.Chaincodes[chainKey].Name,
+		ChainConf:       chainConf,
+		Cluster:         clusterName,
+		CodeBuildClient: cbClient,
+		ECSClient:       ecsClient,
+	})
+	return &DeployContext{
+		Cluster:   clusterName,
+		Name:      gConf.Infra.Chaincodes[chainKey].Name,
+		ConfigKey: chainKey,
+		State:     state,
+		Status:    DeployStatusPending,
+	}
+}
+
+// NewChainMigrationContext builds a chain of states required to be executed for chaincode migration
+func NewChainMigrationContext(chainKey string, chainConf *config.ChainConfig, clusterName string, ecsClient aws.EcsClient, cbClient *awsCodeBuild.Client) *DeployContext {
+	gConf := config.GetConfig()
+	state := ChainState(&RunCCMigrationState{WaitDelay: gConf.ECSStates.Validation.InitialDelay}).SetNext(&WaitCCMigrationState{WaitDelay: gConf.ECSStates.Validation.InitialDelay})
 	state.SetContext(&ChainStateContext{
 		ChainKey:        chainKey,
 		ChainName:       gConf.Infra.Chaincodes[chainKey].Name,
