@@ -74,7 +74,11 @@ func NewClusterDeploy(ctx context.Context, name, region string, services map[str
 	rCtx, cancel := context.WithTimeout(ctx, time.Duration(conf.HTTPRequestTimeout)*time.Second)
 	defer cancel()
 	awsConf, err := awsConfig.LoadDefaultConfig(rCtx, awsConfig.WithRetryer(func() aws.Retryer {
-		adaptive := retry.NewAdaptiveMode()
+		adaptive := retry.NewAdaptiveMode(func(ao *retry.AdaptiveModeOptions) {
+			ao.StandardOptions = append(ao.StandardOptions, func(so *retry.StandardOptions) {
+				so.MaxAttempts = 10
+			})
+		})
 		return adaptive
 	}))
 	if err != nil {
