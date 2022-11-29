@@ -1,0 +1,9 @@
+{
+  "test_map": {
+    "test_env_sub": "ENV->TEST",
+    "test_list": [
+      "cookies",
+      "ENV->TEST2"
+    ]
+  }
+}

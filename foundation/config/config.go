@@ -154,13 +154,19 @@ func loadFS(path string) (*viper.Viper, error) {
 	name := r[len(r)-1]
 	dir := path[0:strings.Index(path, "/"+name)]
 	ext := name[len(name)-4:]
-	if ext != "yaml" {
+
+	var configType string
+	if ext == "yaml" || ext == "yml" {
+		configType = "yaml"
+	} else if ext == "json" {
+		configType = "json"
+	} else {
 		return nil, errors.New(fmt.Sprintf("wrong config file extension: %s", name))
 	}
 
 	v := viper.New()
-	v.SetConfigName(name[0 : len(name)-5]) // name of config file (without extension)
-	v.SetConfigType("yaml")
+	v.SetConfigName(name[0 : len(name)-len(ext)-1]) // name of config file (without extension)
+	v.SetConfigType(configType)
 	v.AddConfigPath(dir)
 	if err := v.ReadInConfig(); err != nil {
 		return nil, errors.Wrap(err, "load fs config")
@@ -168,28 +174,36 @@ func loadFS(path string) (*viper.Viper, error) {
 	return v, nil
 }
 
+func replacePlaceholder(valueAny any) (any, error) {
+	if valueString, ok := valueAny.(string); ok {
+		if strings.HasPrefix(valueString, "ENV->") {
+			return getEnv(strings.TrimPrefix(valueString, "ENV->"))
+		} else if strings.HasPrefix(valueString, "PS->") {
+			return getParameter(strings.TrimPrefix(valueString, "PS->"))
+		} else if strings.HasPrefix(valueString, "SM->") {
+			return getSecret(strings.TrimPrefix(valueString, "SM->"))
+		}
+	} else if valueSlice, ok := valueAny.([]any); ok {
+		var err error
+		for i, v := range valueSlice {
+			valueSlice[i], err = replacePlaceholder(v)
+			if err != nil {
+				return nil, err
+			}
+		}
+		return valueSlice, nil
+	}
+
+	return valueAny, nil
+}
+
 func replacePlaceholders(v *viper.Viper) error {
 	for _, k := range v.AllKeys() {
-		value := v.GetString(k)
-		if strings.HasPrefix(value, "ENV->") {
-			param, err := getEnv(strings.TrimPrefix(value, "ENV->"))
-			if err != nil {
-				return err
-			}
-			v.Set(k, param)
-		} else if strings.HasPrefix(value, "PS->") {
-			param, err := getParameter(strings.TrimPrefix(value, "PS->"))
-			if err != nil {
-				return err
-			}
-			v.Set(k, param)
-		} else if strings.HasPrefix(value, "SM->") {
-			param, err := getSecret(strings.TrimPrefix(value, "SM->"))
-			if err != nil {
-				return err
-			}
-			v.Set(k, param)
+		value, err := replacePlaceholder(v.Get(k))
+		if err != nil {
+			return err
 		}
+		v.Set(k, value)
 	}
 	return nil
 }
