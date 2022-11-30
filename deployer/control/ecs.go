@@ -187,27 +187,27 @@ func (control *EcsControl) BuildReport() string {
 	report := "Deployment report:"
 	for cName, cluster := range control.Clusters {
 		var clusterStatus string
-		if cluster.Status == dep.ClusterDeployStatusSuccess {
-			clusterStatus = string(cluster.Status)
-		} else {
+		if cluster.Status == dep.ClusterDeployStatusFailure {
 			clusterStatus = fmt.Sprintf("*%s*", string(cluster.Status))
+		} else {
+			clusterStatus = string(cluster.Status)
 		}
 		report += "\n\t\tCluster: " + cName + ": " + clusterStatus + "\n"
 		for _, service := range cluster.ServiceDeploys {
 			var serviceStatus string
-			if service.GetStatus() == dep.DeployStatusSuccess {
-				serviceStatus = string(service.GetStatus())
-			} else {
+			if service.GetStatus() == dep.DeployStatusFailure {
 				serviceStatus = fmt.Sprintf("*%s*", string(service.GetStatus()))
+			} else {
+				serviceStatus = string(service.GetStatus())
 			}
 			report += "\t" + service.GetName() + ": " + serviceStatus + "\n"
 		}
 		for _, chain := range cluster.ChainDeploys {
 			var chainStatus string
-			if chain.GetStatus() == dep.DeployStatusSuccess {
-				chainStatus = string(chain.GetStatus())
-			} else {
+			if chain.GetStatus() == dep.DeployStatusFailure {
 				chainStatus = fmt.Sprintf("*%s*", string(chain.GetStatus()))
+			} else {
+				chainStatus = string(chain.GetStatus())
 			}
 			report += "\t" + chain.GetName() + ": " + chainStatus + "\n"
 		}
