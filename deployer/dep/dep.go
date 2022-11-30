@@ -81,9 +81,8 @@ func newClusterDeploy(
 	awsConf, err := awsConfig.LoadDefaultConfig(rCtx, awsConfig.WithRetryer(func() aws.Retryer {
 		adaptive := retry.NewAdaptiveMode(func(ao *retry.AdaptiveModeOptions) {
 			ao.StandardOptions = append(ao.StandardOptions, func(so *retry.StandardOptions) {
-				so.MaxAttempts = 10
+				so.MaxAttempts = 20
 			})
-			ao.RequestCost = 3
 		})
 		return adaptive
 	}))
