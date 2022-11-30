@@ -2,7 +2,7 @@ name: "Release 1.2.1"
 region: "eu-west-1"
 reportInterval: 10 # seconds
 httpRequestTimeout: 10
-mode: "ecs_declarative" # ecs, ecr, ecs_declarative
+mode: "ecs_declarative" # ecs, ecr, ecs_declarative, ecs_migrations
 
 ecr:
   channels-listener-service:

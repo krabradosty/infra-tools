@@ -65,7 +65,10 @@ func NewChainContext(chainKey string, chainConf *config.ChainConfig, clusterName
 // NewChainMigrationContext builds a chain of states required to be executed for chaincode migration
 func NewChainMigrationContext(chainKey string, chainConf *config.ChainConfig, clusterName string, ecsClient aws.EcsClient, cbClient *awsCodeBuild.Client) *DeployContext {
 	gConf := config.GetConfig()
-	state := ChainState(&RunCCMigrationState{WaitDelay: gConf.ECSStates.Validation.InitialDelay}).SetNext(&WaitCCMigrationState{WaitDelay: gConf.ECSStates.Validation.InitialDelay})
+	state := &RunCCMigrationState{WaitDelay: gConf.ECSStates.Validation.InitialDelay}
+	state.
+		SetNext(&WaitCCMigrationState{WaitDelay: gConf.ECSStates.Validation.InitialDelay}).
+		SetNext(&ChainSuccessState{})
 	state.SetContext(&ChainStateContext{
 		ChainKey:        chainKey,
 		ChainName:       gConf.Infra.Chaincodes[chainKey].Name,

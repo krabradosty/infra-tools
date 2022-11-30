@@ -85,7 +85,10 @@ func NewServiceContext(serviceKey string, serviceConf *config.ServiceConfig, clu
 // NewServiceMigrationContext builds a chain of states required to be executed for ms migration
 func NewServiceMigrationContext(serviceKey string, serviceConf *config.ServiceConfig, clusterName string, awsClient aws.EcsClient) *DeployContext {
 	gConf := config.GetConfig()
-	state := ServiceState(&RunDBMigrationsState{WaitDelay: gConf.ECSStates.Validation.InitialDelay}).SetNext(&WaitDBMigrationState{WaitDelay: gConf.ECSStates.Validation.InitialDelay})
+	state := &RunDBMigrationsState{WaitDelay: gConf.ECSStates.Validation.InitialDelay}
+	state.
+		SetNext(&WaitDBMigrationState{WaitDelay: gConf.ECSStates.Validation.InitialDelay}).
+		SetNext(&ServiceSuccessState{})
 	state.SetContext(&ServiceStateContext{
 		Cluster:     clusterName,
 		ServiceKey:  serviceKey,
