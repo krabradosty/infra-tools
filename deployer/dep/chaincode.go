@@ -24,8 +24,9 @@ type ChainStateContext struct {
 }
 
 type ChainStateDetails struct {
-	buildID string
-	taskArn string
+	buildID          string
+	taskArn          string
+	migrationSkipped bool
 }
 
 type ChainState interface {
@@ -201,6 +202,19 @@ func (s *RunCCMigrationState) UpdateState(ctx context.Context) DeployState {
 	gConf := config.GetConfig()
 	service := "task"
 	fullName := gConf.Infra.Clusters[s.context.Cluster].ServicesPrefix + service
+
+	enabled, err := IsECSClusterEnabled(ctx, s.context.ECSClient, s.context.Cluster)
+	if err != nil {
+		log.Errorf("Errors occurred when getting status for cluster %s. Error: %s", s.context.Cluster, err)
+		return s.ReturnFailure(err)
+	}
+	if !enabled {
+		log.Debugf("Cluster %s is disabled, skipping migration step for chaincode %s", s.context.Cluster, s.context.ChainName)
+		// set flag to skip migrations wait
+		s.context.details.migrationSkipped = true
+		return s.ReturnNext()
+	}
+
 	envN := "JOB_TASK_ID"
 	envV := "MIGRATION"
 	envs := []awsECSTypes.KeyValuePair{{Name: &envN, Value: &envV}}
@@ -228,6 +242,11 @@ type WaitCCMigrationState struct {
 }
 
 func (s *WaitCCMigrationState) UpdateState(ctx context.Context) DeployState {
+	// if migrations were skipped because cluster is disabled, skip wait as well
+	if s.context.details.migrationSkipped {
+		return s.ReturnNext()
+	}
+
 	gConf := config.GetConfig()
 	service := "task"
 	fullName := gConf.Infra.Clusters[s.context.Cluster].ServicesPrefix + service
