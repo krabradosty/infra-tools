@@ -128,7 +128,10 @@ func CheckECSTask(ctx context.Context, ecsClient aws.EcsClient, data CheckECSTas
 }
 
 func IsECSClusterEnabled(ctx context.Context, ecsClient aws.EcsClient, cluster string) (bool, error) {
-	res, err := ecsClient.DescribeClusters(ctx, &awsECS.DescribeClustersInput{
+	gConf := config.GetConfig()
+	rCtx, cancel := context.WithTimeout(ctx, time.Duration(gConf.HTTPRequestTimeout)*time.Second)
+	defer cancel()
+	res, err := ecsClient.DescribeClusters(rCtx, &awsECS.DescribeClustersInput{
 		Clusters: []string{
 			cluster,
 		},
@@ -155,7 +158,10 @@ func IsECSClusterEnabled(ctx context.Context, ecsClient aws.EcsClient, cluster s
 // - error if task definition does not exist and skipMissing is false
 // - error if an unexpected error happened
 func GetTaskDefinitionIfExists(ctx context.Context, ecsClient aws.EcsClient, name string, skipMissing bool) (*awsECS.DescribeTaskDefinitionOutput, error) {
-	outputDescribe, err := ecsClient.DescribeTaskDefinition(ctx, &awsECS.DescribeTaskDefinitionInput{
+	gConf := config.GetConfig()
+	rCtx, cancel := context.WithTimeout(ctx, time.Duration(gConf.HTTPRequestTimeout)*time.Second)
+	defer cancel()
+	outputDescribe, err := ecsClient.DescribeTaskDefinition(rCtx, &awsECS.DescribeTaskDefinitionInput{
 		TaskDefinition: &name,
 		Include:        []awsECSTypes.TaskDefinitionField{awsECSTypes.TaskDefinitionFieldTags},
 	})
