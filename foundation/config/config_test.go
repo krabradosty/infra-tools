@@ -59,7 +59,7 @@ func TestLoadFS(t *testing.T) {
 	assert.Equal(t, LoadedConfig, cfg.AllSettings())
 
 	_ = os.Unsetenv("CONFIG_FS_PATH")
-	cfg, err = LoadConfig(ctx, "/nonexistent/config.yaml")
+	_, err = LoadConfig(ctx, "/nonexistent/config.yaml")
 	assert.NotNil(t, err)
 	clearOverrideEnv()
 }
