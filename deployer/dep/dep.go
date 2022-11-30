@@ -83,6 +83,7 @@ func newClusterDeploy(
 			ao.StandardOptions = append(ao.StandardOptions, func(so *retry.StandardOptions) {
 				so.MaxAttempts = 10
 			})
+			ao.RequestCost = 3
 		})
 		return adaptive
 	}))
