@@ -44,6 +44,8 @@ type ServiceState interface {
 	SetNext(ServiceState) ServiceState
 }
 
+type ServiceContextConstructor func(string, *config.ServiceConfig, string, aws.EcsClient) *DeployContext
+
 // NewServiceContext builds a chain of states required to be executed for ms deployment
 func NewServiceContext(serviceKey string, serviceConf *config.ServiceConfig, clusterName string, awsClient aws.EcsClient) *DeployContext {
 	gConf := config.GetConfig()
@@ -76,6 +78,29 @@ func NewServiceContext(serviceKey string, serviceConf *config.ServiceConfig, clu
 		Name:      gConf.Infra.Services[serviceKey].Name,
 		ConfigKey: serviceKey,
 		State:     firstState,
+		Status:    DeployStatusPending,
+	}
+}
+
+// NewServiceMigrationContext builds a chain of states required to be executed for ms migration
+func NewServiceMigrationContext(serviceKey string, serviceConf *config.ServiceConfig, clusterName string, awsClient aws.EcsClient) *DeployContext {
+	gConf := config.GetConfig()
+	state := &RunDBMigrationsState{WaitDelay: gConf.ECSStates.Validation.InitialDelay}
+	state.
+		SetNext(&WaitDBMigrationState{WaitDelay: gConf.ECSStates.Validation.InitialDelay}).
+		SetNext(&ServiceSuccessState{})
+	state.SetContext(&ServiceStateContext{
+		Cluster:     clusterName,
+		ServiceKey:  serviceKey,
+		ServiceName: gConf.Infra.Services[serviceKey].Name,
+		ServiceConf: serviceConf,
+		ECSClient:   awsClient,
+	})
+	return &DeployContext{
+		Cluster:   clusterName,
+		Name:      gConf.Infra.Services[serviceKey].Name,
+		ConfigKey: serviceKey,
+		State:     state,
 		Status:    DeployStatusPending,
 	}
 }

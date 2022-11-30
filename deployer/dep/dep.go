@@ -61,7 +61,11 @@ const (
 const MaxParallelServiceDeployments = 5
 const ParallelServiceDeploymentsBackoff = 2 * time.Second
 
-func NewClusterDeploy(ctx context.Context, name, region string, services map[string]*config.ServiceConfig, chaincodes map[string]*config.ChainConfig) (*ClusterDeploy, error) {
+func newClusterDeploy(
+	ctx context.Context, name, region string,
+	services map[string]*config.ServiceConfig, chaincodes map[string]*config.ChainConfig,
+	serviceContextFunc ServiceContextConstructor, chainContextFunc ChainContextConstructor,
+) (*ClusterDeploy, error) {
 	clDep := &ClusterDeploy{
 		Name:           name,
 		Region:         region,
@@ -74,7 +78,11 @@ func NewClusterDeploy(ctx context.Context, name, region string, services map[str
 	rCtx, cancel := context.WithTimeout(ctx, time.Duration(conf.HTTPRequestTimeout)*time.Second)
 	defer cancel()
 	awsConf, err := awsConfig.LoadDefaultConfig(rCtx, awsConfig.WithRetryer(func() aws.Retryer {
-		adaptive := retry.NewAdaptiveMode()
+		adaptive := retry.NewAdaptiveMode(func(ao *retry.AdaptiveModeOptions) {
+			ao.StandardOptions = append(ao.StandardOptions, func(so *retry.StandardOptions) {
+				so.MaxAttempts = 10
+			})
+		})
 		return adaptive
 	}))
 	if err != nil {
@@ -92,13 +100,27 @@ func NewClusterDeploy(ctx context.Context, name, region string, services map[str
 	})
 
 	for srvName, srvConf := range services {
-		clDep.ServiceDeploys[srvName] = NewServiceContext(srvName, srvConf, name, ecsClient)
+		clDep.ServiceDeploys[srvName] = serviceContextFunc(srvName, srvConf, name, ecsClient)
 	}
 	for chainName, ccConf := range chaincodes {
-		clDep.ChainDeploys[chainName] = NewChainContext(chainName, ccConf, name, ecsClient, codeBuildClient)
+		clDep.ChainDeploys[chainName] = chainContextFunc(chainName, ccConf, name, ecsClient, codeBuildClient)
 	}
 
 	return clDep, nil
+}
+
+func NewClusterDeploy(
+	ctx context.Context, name, region string,
+	services map[string]*config.ServiceConfig, chaincodes map[string]*config.ChainConfig,
+) (*ClusterDeploy, error) {
+	return newClusterDeploy(ctx, name, region, services, chaincodes, NewServiceContext, NewChainContext)
+}
+
+func NewClusterMigrations(
+	ctx context.Context, name, region string,
+	services map[string]*config.ServiceConfig, chaincodes map[string]*config.ChainConfig,
+) (*ClusterDeploy, error) {
+	return newClusterDeploy(ctx, name, region, services, chaincodes, NewServiceMigrationContext, NewChainMigrationContext)
 }
 
 func (c *ClusterDeploy) Deploy(ctx context.Context, ecsLimiter *ECSConcurrencyLimiter) {

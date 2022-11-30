@@ -120,7 +120,7 @@ func LoadDeployerConfig(ctx context.Context, defaultPath string) (*GlobalConfig,
 	}
 	globalConf = c
 
-	if globalConf.Mode == "ecs" || globalConf.Mode == "ecs_declarative" {
+	if globalConf.Mode == "ecs" || globalConf.Mode == "ecs_declarative" || globalConf.Mode == "ecs_migrations" {
 		// config override
 		if len(os.Getenv("ECS_TARGETS")) > 0 {
 			if err := overrideECS(globalConf); err != nil {
