@@ -8,7 +8,6 @@ import (
 	awsECSTypes "github.com/aws/aws-sdk-go-v2/service/ecs/types"
 	"github.com/aws/smithy-go"
 	smithyhttp "github.com/aws/smithy-go/transport/http"
-	"github.com/stretchr/testify/assert"
 	"infra-tools/deployer/config"
 	"sync"
 	"testing"
@@ -49,47 +48,6 @@ func TestExecutionSuccess(t *testing.T) {
 		wg.Done()
 	}()
 	wg.Wait()
-	_, ok := srvCtx.State.(*ServiceSuccessState)
-	if !ok {
-		t.Error("Service Context completed in the wrong state")
-	}
-}
-
-func TestExecutionSuccessSkipMigrations(t *testing.T) {
-	ctx := context.Background()
-	_, err := config.LoadDeployerConfig(ctx, "./assets_test/config.yaml")
-	if err != nil {
-		panic(err)
-	}
-	t.Log("Initializing")
-	awsEcsClient := NewMockBuilder().SetDescribeTaskDefinition(MockBuilderSetOptionSuccess).
-		SetDescribeTasks(MockBuilderSetOptionSuccess).SetRegisterTaskDefinition(MockBuilderSetOptionSuccess).
-		SetRunTask(MockBuilderSetOptionSuccess).SetUpdateService(MockBuilderSetOptionSuccess).
-		SetDescribeServices(MockBuilderSetOptionSuccess).SetDescribeClusters(MockBuilderSetOptionSkip).GetMock()
-	sc := &ServiceStateContext{ECSClient: awsEcsClient, ServiceKey: "fake-service-1", ServiceName: "fakeService",
-		Cluster: "fake-cluster-1", ServiceConf: &config.ServiceConfig{ImageTag: "tag1"}}
-	state := &RegisterTaskDefinitionState{}
-	state.
-		SetNext(&RunDBMigrationsState{}).
-		SetNext(&WaitDBMigrationState{}).
-		SetNext(&UpdateServiceState{}).
-		SetNext(&ServiceSuccessState{})
-	state.SetContext(sc)
-	srvCtx := &DeployContext{
-		State:   state,
-		Cluster: "fake-cluster-1",
-		Name:    "fake-service-1",
-	}
-	limiter := NewECSConcurrencyLimiter()
-	var wg sync.WaitGroup
-
-	wg.Add(1)
-	go func() {
-		srvCtx.Execute(context.TODO(), limiter)
-		wg.Done()
-	}()
-	wg.Wait()
-	assert.Equal(t, true, sc.details.MigrationSkipped)
 	_, ok := srvCtx.State.(*ServiceSuccessState)
 	if !ok {
 		t.Error("Service Context completed in the wrong state")
@@ -183,88 +141,6 @@ func TestExecutionFailureInMigrationRun(t *testing.T) {
 		SetDescribeTasks(MockBuilderSetOptionFailure).SetRegisterTaskDefinition(MockBuilderSetOptionSuccess).
 		SetRunTask(MockBuilderSetOptionSuccess).SetUpdateService(MockBuilderSetOptionSuccess).
 		SetDescribeServices(MockBuilderSetOptionSuccess).SetDescribeClusters(MockBuilderSetOptionSuccess).GetMock()
-	sc := &ServiceStateContext{ECSClient: awsEcsClient, ServiceKey: "fake-service-1", ServiceName: "fakeService",
-		Cluster: "fake-cluster-1", ServiceConf: &config.ServiceConfig{ImageTag: "tag1"}}
-	state := &RegisterTaskDefinitionState{}
-	state.
-		SetNext(&RunDBMigrationsState{}).
-		SetNext(&WaitDBMigrationState{}).
-		SetNext(&UpdateServiceState{}).
-		SetNext(&ServiceSuccessState{})
-	state.SetContext(sc)
-	srvCtx := &DeployContext{
-		State:   state,
-		Cluster: "fake-cluster-1",
-		Name:    "fake-service-1",
-	}
-	ctx, cancel := context.WithTimeout(context.TODO(), time.Duration(gConf.ECSStates.UpdateTimeout)*time.Second)
-	defer cancel()
-	limiter := NewECSConcurrencyLimiter()
-	var wg sync.WaitGroup
-	wg.Add(1)
-	go func() {
-		srvCtx.Execute(ctx, limiter)
-		wg.Done()
-	}()
-	wg.Wait()
-	if srvCtx.Status != DeployStatusFailure {
-		t.Error("Service Context completed with the wrong status")
-	}
-}
-
-func TestExecutionFailureInSkippingMigrationRun(t *testing.T) {
-	ctx := context.Background()
-	gConf, err := config.LoadDeployerConfig(ctx, "./assets_test/config.yaml")
-	if err != nil {
-		panic(err)
-	}
-
-	t.Log("Initializing")
-	awsEcsClient := NewMockBuilder().SetDescribeTaskDefinition(MockBuilderSetOptionSuccess).
-		SetDescribeTasks(MockBuilderSetOptionSuccess).SetRegisterTaskDefinition(MockBuilderSetOptionSuccess).
-		SetRunTask(MockBuilderSetOptionSuccess).SetUpdateService(MockBuilderSetOptionSuccess).
-		SetDescribeServices(MockBuilderSetOptionSuccess).SetDescribeClusters(MockBuilderSetOptionFailure).GetMock()
-	sc := &ServiceStateContext{ECSClient: awsEcsClient, ServiceKey: "fake-service-1", ServiceName: "fakeService",
-		Cluster: "fake-cluster-1", ServiceConf: &config.ServiceConfig{ImageTag: "tag1"}}
-	state := &RegisterTaskDefinitionState{}
-	state.
-		SetNext(&RunDBMigrationsState{}).
-		SetNext(&WaitDBMigrationState{}).
-		SetNext(&UpdateServiceState{}).
-		SetNext(&ServiceSuccessState{})
-	state.SetContext(sc)
-	srvCtx := &DeployContext{
-		State:   state,
-		Cluster: "fake-cluster-1",
-		Name:    "fake-service-1",
-	}
-	ctx, cancel := context.WithTimeout(context.TODO(), time.Duration(gConf.ECSStates.UpdateTimeout)*time.Second)
-	defer cancel()
-	limiter := NewECSConcurrencyLimiter()
-	var wg sync.WaitGroup
-	wg.Add(1)
-	go func() {
-		srvCtx.Execute(ctx, limiter)
-		wg.Done()
-	}()
-	wg.Wait()
-	if srvCtx.Status != DeployStatusFailure {
-		t.Error("Service Context completed with the wrong status")
-	}
-}
-
-func TestExecutionErrorInSkippingMigrationRun(t *testing.T) {
-	ctx := context.Background()
-	gConf, err := config.LoadDeployerConfig(ctx, "./assets_test/config.yaml")
-	if err != nil {
-		panic(err)
-	}
-
-	t.Log("Initializing")
-	awsEcsClient := NewMockBuilder().SetDescribeTaskDefinition(MockBuilderSetOptionSuccess).
-		SetDescribeTasks(MockBuilderSetOptionSuccess).SetRegisterTaskDefinition(MockBuilderSetOptionSuccess).
-		SetRunTask(MockBuilderSetOptionSuccess).SetUpdateService(MockBuilderSetOptionSuccess).
-		SetDescribeServices(MockBuilderSetOptionSuccess).SetDescribeClusters(MockBuilderSetOptionError).GetMock()
 	sc := &ServiceStateContext{ECSClient: awsEcsClient, ServiceKey: "fake-service-1", ServiceName: "fakeService",
 		Cluster: "fake-cluster-1", ServiceConf: &config.ServiceConfig{ImageTag: "tag1"}}
 	state := &RegisterTaskDefinitionState{}

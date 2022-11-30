@@ -33,7 +33,6 @@ type ServiceStateDetails struct {
 	TaskArn              string
 	InitialServiceUpdate time.Time
 	DeploymentID         string
-	MigrationSkipped     bool
 }
 
 // ServiceState represents microservice state
@@ -44,14 +43,14 @@ type ServiceState interface {
 	SetNext(ServiceState) ServiceState
 }
 
-type ServiceContextConstructor func(string, *config.ServiceConfig, string, aws.EcsClient) *DeployContext
+type ServiceContextConstructor func(string, *config.ServiceConfig, string, aws.EcsClient, bool) *DeployContext
 
 // NewServiceContext builds a chain of states required to be executed for ms deployment
-func NewServiceContext(serviceKey string, serviceConf *config.ServiceConfig, clusterName string, awsClient aws.EcsClient) *DeployContext {
+func NewServiceContext(serviceKey string, serviceConf *config.ServiceConfig, clusterName string, awsClient aws.EcsClient, clusterEnabled bool) *DeployContext {
 	gConf := config.GetConfig()
 	firstState := &RegisterTaskDefinitionState{}
 	state := ServiceState(firstState)
-	if gConf.Infra.Services[serviceKey].Migrations {
+	if gConf.Infra.Services[serviceKey].Migrations && clusterEnabled {
 		state = state.
 			SetNext(&RunDBMigrationsState{WaitDelay: gConf.ECSStates.Validation.InitialDelay}).
 			SetNext(&WaitDBMigrationState{WaitDelay: gConf.ECSStates.Validation.InitialDelay})
@@ -61,11 +60,11 @@ func NewServiceContext(serviceKey string, serviceConf *config.ServiceConfig, clu
 		if gConf.Infra.Services[serviceKey].Lb {
 			delay = gConf.ECSStates.Validation.InitialDelayLb
 		}
-		state.
+		state = state.
 			SetNext(&UpdateServiceState{}).
-			SetNext(&ValidateServiceState{WaitDelay: delay}).
-			SetNext(&ServiceSuccessState{})
+			SetNext(&ValidateServiceState{WaitDelay: delay})
 	}
+	state.SetNext(&ServiceSuccessState{})
 	firstState.SetContext(&ServiceStateContext{
 		Cluster:     clusterName,
 		ServiceKey:  serviceKey,
@@ -83,12 +82,17 @@ func NewServiceContext(serviceKey string, serviceConf *config.ServiceConfig, clu
 }
 
 // NewServiceMigrationContext builds a chain of states required to be executed for ms migration
-func NewServiceMigrationContext(serviceKey string, serviceConf *config.ServiceConfig, clusterName string, awsClient aws.EcsClient) *DeployContext {
+func NewServiceMigrationContext(serviceKey string, serviceConf *config.ServiceConfig, clusterName string, awsClient aws.EcsClient, clusterEnabled bool) *DeployContext {
 	gConf := config.GetConfig()
-	state := &RunDBMigrationsState{WaitDelay: gConf.ECSStates.Validation.InitialDelay}
-	state.
-		SetNext(&WaitDBMigrationState{WaitDelay: gConf.ECSStates.Validation.InitialDelay}).
-		SetNext(&ServiceSuccessState{})
+	var state ServiceState
+	if clusterEnabled {
+		state = &RunDBMigrationsState{WaitDelay: gConf.ECSStates.Validation.InitialDelay, CheckForMissing: true}
+		state.
+			SetNext(&WaitDBMigrationState{WaitDelay: gConf.ECSStates.Validation.InitialDelay}).
+			SetNext(&ServiceSuccessState{})
+	} else {
+		state = &ServiceSkippedState{}
+	}
 	state.SetContext(&ServiceStateContext{
 		Cluster:     clusterName,
 		ServiceKey:  serviceKey,
@@ -135,6 +139,12 @@ func (s *GenericServiceState) ReturnFailure(e error) ServiceState {
 	return fs
 }
 
+func (s *GenericServiceState) ReturnSkipped() ServiceState {
+	ss := &ServiceSkippedState{}
+	ss.SetContext(s.context)
+	return ss
+}
+
 // ReturnDeviation function returns a state that then returns the original caller
 // useful to deviate from the main execution route and then return back to it
 /*
@@ -169,27 +179,17 @@ func (s *RegisterTaskDefinitionState) UpdateState(ctx context.Context) DeploySta
 
 	rCtx, cancel := context.WithTimeout(ctx, time.Duration(globalConf.HTTPRequestTimeout)*time.Second)
 	defer cancel()
-	outputDescribe, err := s.context.ECSClient.DescribeTaskDefinition(rCtx, &awsECS.DescribeTaskDefinitionInput{
-		TaskDefinition: &fullName,
-		Include:        []awsECSTypes.TaskDefinitionField{awsECSTypes.TaskDefinitionFieldTags},
-	})
+
+	taskDef, err := GetTaskDefinitionIfExists(rCtx, s.context.ECSClient, fullName, globalConf.Ecs.SkipMissingServices)
 	if err != nil {
-		// pretty sure that's the best we can do with detecting that the task definition was missing
-		// there aren't many errors when describing task definition either way
-		var ecsClientErr *awsECSTypes.ClientException
-		if errors.As(err, &ecsClientErr) && globalConf.Ecs.SkipMissingServices {
-			log.Debugf("Task definition for service %s does not exist, skipping", fullName)
-			ss := &ServiceSkippedState{}
-			ss.SetContext(s.context)
-			return ss
-		}
-		log.Errorf("Errors occurred during describing task definition for service %s. Error: %s", fullName, err)
 		return s.ReturnFailure(err)
+	} else if taskDef == nil {
+		return s.ReturnSkipped()
 	}
 
 	toUpdate := globalConf.Infra.Services[s.context.ServiceKey].ContainerName
-	containers := make([]awsECSTypes.ContainerDefinition, len(outputDescribe.TaskDefinition.ContainerDefinitions))
-	for i, cont := range outputDescribe.TaskDefinition.ContainerDefinitions {
+	containers := make([]awsECSTypes.ContainerDefinition, len(taskDef.TaskDefinition.ContainerDefinitions))
+	for i, cont := range taskDef.TaskDefinition.ContainerDefinitions {
 		if *cont.Name == toUpdate {
 			split := strings.Split(*cont.Image, ":")
 			newImage := split[0] + ":" + s.context.ServiceConf.ImageTag
@@ -201,19 +201,19 @@ func (s *RegisterTaskDefinitionState) UpdateState(ctx context.Context) DeploySta
 	registerTaskDefInput := &awsECS.RegisterTaskDefinitionInput{
 		ContainerDefinitions:    containers,
 		Family:                  &fullName,
-		Cpu:                     outputDescribe.TaskDefinition.Cpu,
-		ExecutionRoleArn:        outputDescribe.TaskDefinition.ExecutionRoleArn,
-		InferenceAccelerators:   outputDescribe.TaskDefinition.InferenceAccelerators,
-		IpcMode:                 outputDescribe.TaskDefinition.IpcMode,
-		Memory:                  outputDescribe.TaskDefinition.Memory,
-		NetworkMode:             outputDescribe.TaskDefinition.NetworkMode,
-		PidMode:                 outputDescribe.TaskDefinition.PidMode,
-		PlacementConstraints:    outputDescribe.TaskDefinition.PlacementConstraints,
-		ProxyConfiguration:      outputDescribe.TaskDefinition.ProxyConfiguration,
-		RequiresCompatibilities: outputDescribe.TaskDefinition.RequiresCompatibilities,
-		Tags:                    outputDescribe.Tags,
-		TaskRoleArn:             outputDescribe.TaskDefinition.TaskRoleArn,
-		Volumes:                 outputDescribe.TaskDefinition.Volumes,
+		Cpu:                     taskDef.TaskDefinition.Cpu,
+		ExecutionRoleArn:        taskDef.TaskDefinition.ExecutionRoleArn,
+		InferenceAccelerators:   taskDef.TaskDefinition.InferenceAccelerators,
+		IpcMode:                 taskDef.TaskDefinition.IpcMode,
+		Memory:                  taskDef.TaskDefinition.Memory,
+		NetworkMode:             taskDef.TaskDefinition.NetworkMode,
+		PidMode:                 taskDef.TaskDefinition.PidMode,
+		PlacementConstraints:    taskDef.TaskDefinition.PlacementConstraints,
+		ProxyConfiguration:      taskDef.TaskDefinition.ProxyConfiguration,
+		RequiresCompatibilities: taskDef.TaskDefinition.RequiresCompatibilities,
+		Tags:                    taskDef.Tags,
+		TaskRoleArn:             taskDef.TaskDefinition.TaskRoleArn,
+		Volumes:                 taskDef.TaskDefinition.Volumes,
 	}
 	rCtx, cancel2 := context.WithTimeout(ctx, time.Duration(globalConf.HTTPRequestTimeout)*time.Second)
 	defer cancel2()
@@ -232,23 +232,21 @@ func (s *RegisterTaskDefinitionState) UpdateState(ctx context.Context) DeploySta
 
 type RunDBMigrationsState struct {
 	GenericServiceState
-	WaitDelay int
+	WaitDelay       int
+	CheckForMissing bool
 }
 
 func (s *RunDBMigrationsState) UpdateState(ctx context.Context) DeployState {
 	gConf := config.GetConfig()
 	fullName := gConf.Infra.Clusters[s.context.Cluster].ServicesPrefix + s.context.ServiceName
 
-	enabled, err := IsECSClusterEnabled(ctx, s.context.ECSClient, s.context.Cluster)
-	if err != nil {
-		log.Errorf("Errors occurred when getting status for cluster %s. Error: %s", s.context.Cluster, err)
-		return s.ReturnFailure(err)
-	}
-	if !enabled {
-		log.Debugf("Cluster %s is disabled, skipping migration step for service %s", s.context.Cluster, fullName)
-		// set flag to skip migrations wait
-		s.context.details.MigrationSkipped = true
-		return s.ReturnNext()
+	if s.CheckForMissing {
+		taskDef, err := GetTaskDefinitionIfExists(ctx, s.context.ECSClient, fullName, gConf.Ecs.SkipMissingServices)
+		if err != nil {
+			return s.ReturnFailure(err)
+		} else if taskDef == nil {
+			return s.ReturnSkipped()
+		}
 	}
 
 	migrateCmd := []string{"migrate"}
@@ -279,11 +277,6 @@ type WaitDBMigrationState struct {
 }
 
 func (s *WaitDBMigrationState) UpdateState(ctx context.Context) DeployState {
-	// if migrations were skipped because cluster is disabled, skip wait as well
-	if s.context.details.MigrationSkipped {
-		return s.ReturnNext()
-	}
-
 	gConf := config.GetConfig()
 	fullName := gConf.Infra.Clusters[s.context.Cluster].ServicesPrefix + s.context.ServiceName
 	log.Debugf("Checking is db migrations task completed for service %s. First sleep for %v", fullName, s.WaitDelay)

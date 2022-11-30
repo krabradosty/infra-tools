@@ -9,6 +9,7 @@ import (
 	awsCodeBuild "github.com/aws/aws-sdk-go-v2/service/codebuild"
 	awsECS "github.com/aws/aws-sdk-go-v2/service/ecs"
 	awsSSM "github.com/aws/aws-sdk-go-v2/service/ssm"
+	"github.com/pkg/errors"
 	log "github.com/sirupsen/logrus"
 	"infra-tools/deployer/config"
 	"sync"
@@ -99,11 +100,18 @@ func newClusterDeploy(
 		options.Region = region
 	})
 
+	enabled, err := IsECSClusterEnabled(ctx, ecsClient, name)
+	if err != nil {
+		return nil, errors.Wrapf(err, "got error when getting status for cluster %s", name)
+	} else if !enabled {
+		log.Debugf("Cluster %s is disabled, will not run migrations there", name)
+	}
+
 	for srvName, srvConf := range services {
-		clDep.ServiceDeploys[srvName] = serviceContextFunc(srvName, srvConf, name, ecsClient)
+		clDep.ServiceDeploys[srvName] = serviceContextFunc(srvName, srvConf, name, ecsClient, enabled)
 	}
 	for chainName, ccConf := range chaincodes {
-		clDep.ChainDeploys[chainName] = chainContextFunc(chainName, ccConf, name, ecsClient, codeBuildClient)
+		clDep.ChainDeploys[chainName] = chainContextFunc(chainName, ccConf, name, ecsClient, codeBuildClient, enabled)
 	}
 
 	return clDep, nil
@@ -241,6 +249,10 @@ UpdateStateLoop:
 			break UpdateStateLoop
 		case *ServiceSkippedState:
 			log.Debugf("Service in skipped state. Terminating.")
+			sc.Status = DeployStatusSkipped
+			break UpdateStateLoop
+		case *ChainSkippedState:
+			log.Debugf("Chaincode in skipped state. Terminating.")
 			sc.Status = DeployStatusSkipped
 			break UpdateStateLoop
 		case *ServiceFailureState:

@@ -12,7 +12,7 @@ import (
 	"time"
 )
 
-// Deployment data of chaincode
+// ChainStateContext contains deployment data of chaincode
 type ChainStateContext struct {
 	ChainKey        string
 	ChainName       string
@@ -24,9 +24,8 @@ type ChainStateContext struct {
 }
 
 type ChainStateDetails struct {
-	buildID          string
-	taskArn          string
-	migrationSkipped bool
+	buildID string
+	taskArn string
 }
 
 type ChainState interface {
@@ -35,18 +34,23 @@ type ChainState interface {
 	SetNext(ChainState) ChainState
 }
 
-type ChainContextConstructor func(string, *config.ChainConfig, string, aws.EcsClient, *awsCodeBuild.Client) *DeployContext
+type ChainContextConstructor func(string, *config.ChainConfig, string, aws.EcsClient, *awsCodeBuild.Client, bool) *DeployContext
 
 // NewChainContext builds a chain of states required to be executed for chaincode deployment
-func NewChainContext(chainKey string, chainConf *config.ChainConfig, clusterName string, ecsClient aws.EcsClient, cbClient *awsCodeBuild.Client) *DeployContext {
+func NewChainContext(
+	chainKey string, chainConf *config.ChainConfig, clusterName string,
+	ecsClient aws.EcsClient, cbClient *awsCodeBuild.Client, clusterEnabled bool,
+) *DeployContext {
 	gConf := config.GetConfig()
-	state := &RunBuildState{}
-	state.
-		SetNext(&WaitBuildState{WaitDelay: gConf.ChainStates.Validation.InitialDelay}).
-		SetNext(&RunCCMigrationState{WaitDelay: gConf.ECSStates.Validation.InitialDelay}).
-		SetNext(&WaitCCMigrationState{WaitDelay: gConf.ECSStates.Validation.InitialDelay}).
-		SetNext(&ChainSuccessState{})
-	state.SetContext(&ChainStateContext{
+	firstState := &RunBuildState{}
+	state := firstState.SetNext(&WaitBuildState{WaitDelay: gConf.ChainStates.Validation.InitialDelay})
+	if clusterEnabled {
+		state = state.
+			SetNext(&RunCCMigrationState{WaitDelay: gConf.ECSStates.Validation.InitialDelay}).
+			SetNext(&WaitCCMigrationState{WaitDelay: gConf.ECSStates.Validation.InitialDelay})
+	}
+	state.SetNext(&ChainSuccessState{})
+	firstState.SetContext(&ChainStateContext{
 		ChainKey:        chainKey,
 		ChainName:       gConf.Infra.Chaincodes[chainKey].Name,
 		ChainConf:       chainConf,
@@ -58,18 +62,26 @@ func NewChainContext(chainKey string, chainConf *config.ChainConfig, clusterName
 		Cluster:   clusterName,
 		Name:      gConf.Infra.Chaincodes[chainKey].Name,
 		ConfigKey: chainKey,
-		State:     state,
+		State:     firstState,
 		Status:    DeployStatusPending,
 	}
 }
 
 // NewChainMigrationContext builds a chain of states required to be executed for chaincode migration
-func NewChainMigrationContext(chainKey string, chainConf *config.ChainConfig, clusterName string, ecsClient aws.EcsClient, cbClient *awsCodeBuild.Client) *DeployContext {
+func NewChainMigrationContext(
+	chainKey string, chainConf *config.ChainConfig, clusterName string,
+	ecsClient aws.EcsClient, cbClient *awsCodeBuild.Client, clusterEnabled bool,
+) *DeployContext {
 	gConf := config.GetConfig()
-	state := &RunCCMigrationState{WaitDelay: gConf.ECSStates.Validation.InitialDelay}
-	state.
-		SetNext(&WaitCCMigrationState{WaitDelay: gConf.ECSStates.Validation.InitialDelay}).
-		SetNext(&ChainSuccessState{})
+	var state ChainState
+	if clusterEnabled {
+		state = &RunCCMigrationState{WaitDelay: gConf.ECSStates.Validation.InitialDelay}
+		state.
+			SetNext(&WaitCCMigrationState{WaitDelay: gConf.ECSStates.Validation.InitialDelay}).
+			SetNext(&ChainSuccessState{})
+	} else {
+		state = &ChainSkippedState{}
+	}
 	state.SetContext(&ChainStateContext{
 		ChainKey:        chainKey,
 		ChainName:       gConf.Infra.Chaincodes[chainKey].Name,
@@ -113,7 +125,7 @@ func (s *GenericChainState) ReturnFailure(e error) ChainState {
 	return fs
 }
 
-// Represents chaincode state
+// RunBuildState represents chaincode state
 type RunBuildState struct {
 	GenericChainState
 }
@@ -203,18 +215,6 @@ func (s *RunCCMigrationState) UpdateState(ctx context.Context) DeployState {
 	service := "task"
 	fullName := gConf.Infra.Clusters[s.context.Cluster].ServicesPrefix + service
 
-	enabled, err := IsECSClusterEnabled(ctx, s.context.ECSClient, s.context.Cluster)
-	if err != nil {
-		log.Errorf("Errors occurred when getting status for cluster %s. Error: %s", s.context.Cluster, err)
-		return s.ReturnFailure(err)
-	}
-	if !enabled {
-		log.Debugf("Cluster %s is disabled, skipping migration step for chaincode %s", s.context.Cluster, s.context.ChainName)
-		// set flag to skip migrations wait
-		s.context.details.migrationSkipped = true
-		return s.ReturnNext()
-	}
-
 	envN := "JOB_TASK_ID"
 	envV := "MIGRATION"
 	envs := []awsECSTypes.KeyValuePair{{Name: &envN, Value: &envV}}
@@ -242,11 +242,6 @@ type WaitCCMigrationState struct {
 }
 
 func (s *WaitCCMigrationState) UpdateState(ctx context.Context) DeployState {
-	// if migrations were skipped because cluster is disabled, skip wait as well
-	if s.context.details.migrationSkipped {
-		return s.ReturnNext()
-	}
-
 	gConf := config.GetConfig()
 	service := "task"
 	fullName := gConf.Infra.Clusters[s.context.Cluster].ServicesPrefix + service
@@ -283,5 +278,14 @@ type ChainSuccessState struct {
 
 func (s *ChainSuccessState) UpdateState(context.Context) DeployState {
 	log.Debugf("Invoked UpdateState for SuccessState. Nothing to do")
+	return nil
+}
+
+type ChainSkippedState struct {
+	GenericChainState
+}
+
+func (s *ChainSkippedState) UpdateState(context.Context) DeployState {
+	log.Debugf("Invoked UpdateState for SkippedState. Nothing to do")
 	return nil
 }

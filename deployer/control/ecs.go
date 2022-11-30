@@ -186,12 +186,30 @@ func (control *EcsControl) Failed() bool {
 func (control *EcsControl) BuildReport() string {
 	report := "Deployment report:"
 	for cName, cluster := range control.Clusters {
-		report += "\n\t\tCluster: " + cName + ": " + string(cluster.Status) + "\n"
+		var clusterStatus string
+		if cluster.Status == dep.ClusterDeployStatusSuccess {
+			clusterStatus = string(cluster.Status)
+		} else {
+			clusterStatus = fmt.Sprintf("*%s*", string(cluster.Status))
+		}
+		report += "\n\t\tCluster: " + cName + ": " + clusterStatus + "\n"
 		for _, service := range cluster.ServiceDeploys {
-			report += "\t" + service.GetName() + ": " + string(service.GetStatus()) + "\n"
+			var serviceStatus string
+			if service.GetStatus() == dep.DeployStatusSuccess {
+				serviceStatus = string(service.GetStatus())
+			} else {
+				serviceStatus = fmt.Sprintf("*%s*", string(service.GetStatus()))
+			}
+			report += "\t" + service.GetName() + ": " + serviceStatus + "\n"
 		}
 		for _, chain := range cluster.ChainDeploys {
-			report += "\t" + chain.GetName() + ": " + string(chain.GetStatus()) + "\n"
+			var chainStatus string
+			if chain.GetStatus() == dep.DeployStatusSuccess {
+				chainStatus = string(chain.GetStatus())
+			} else {
+				chainStatus = fmt.Sprintf("*%s*", string(chain.GetStatus()))
+			}
+			report += "\t" + chain.GetName() + ": " + chainStatus + "\n"
 		}
 	}
 	return report
