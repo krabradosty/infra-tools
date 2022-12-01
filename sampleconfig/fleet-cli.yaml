@@ -1,14 +1,21 @@
-version: "v1.0.0"
-fleet_address: "localhost:55601"
-email:         "rpc@test.com"
-secret:        "test"
-ssl:           false
-publickey:     "ssh-rsa <key> <name>"  # optional parameter - ssh key that will be added to authorized_keys
-req_timeout:   30 #seconds
+version: v1.0.0
+req_timeout: 30   #seconds
+
+fleet_address: localhost:55601
+ssl: false
+
+web_app_version: qa
+
+identity:
+  email: rpc@test.com
+  secret: test
+  publickey: ssh-rsa <key> <name>    # optional parameter - ssh key that will be added to authorized_keys
+
 tracing:
   enabled: true
-  url: "localhost:4317"
+  url: localhost:4317
   tls: false
+
 microservices:
   mode: kyc           # kyc or kyc_banking
   preset: versioned   # rc, qa/latest, versioned or any cluster that has msVersions (like ecos-q01)
@@ -19,4 +26,3 @@ microservices:
     kyc:
       # master is a branch not an ecr tag so it will be resolved as a repo launched in pm2
       version: master
-web_app_version: qa

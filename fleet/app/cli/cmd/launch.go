@@ -7,6 +7,7 @@ import (
 	"github.com/spf13/cobra"
 	"github.com/spf13/viper"
 	"google.golang.org/grpc/status"
+	"infra-tools/fleet/config"
 	"infra-tools/fleet/state"
 	"infra-tools/proto/fleet/rpc/controller"
 	"infra-tools/proto/fleet/rpc/errdetails"
@@ -38,67 +39,20 @@ func initLaunch() *cobra.Command {
 	return launchCmd
 }
 
-func launchHandler(ctx context.Context, c controller.ControllerClient, name string, done chan string, errDone chan error) {
-	microservicesConfig := viper.GetStringMap("microservices")
-	var ccVersions = make(map[string]*controller.ChaincodeVersion)
-	if clientCcVersions, ok := microservicesConfig["chaincodeversions"]; ok {
-		for k, v := range clientCcVersions.(map[string]interface{}) {
-			vm := v.(map[string]interface{})
-			ccVersions[k] = &controller.ChaincodeVersion{
-				Tag:  vm["tag"].(string),
-				Type: vm["type"].(string),
-			}
-		}
-	}
-	var overrides = make(map[string]*controller.Override)
-	clientOverrides := viper.GetStringMap("microservices.overrides")
-	for k, vI := range clientOverrides {
-		overrides[k] = &controller.Override{}
-		v := vI.(map[string]interface{})
-		if version, ok := v["version"]; ok {
-			overrides[k].Version = version.(string)
-		}
-		if launchType, ok := v["launchtype"]; ok {
-			overrides[k].LaunchType = launchType.(string)
-		}
-	}
-	var preset string
-	if clientPreset, ok := microservicesConfig["preset"]; ok {
-		preset = clientPreset.(string)
-	}
-	var provider string
-	if clientProvider, ok := microservicesConfig["provider"]; ok {
-		provider = clientProvider.(string)
-	}
-	if _, ok := microservicesConfig["mode"]; !ok {
-		errDone <- errors.New("microservices config has to have \"mode\" in it (either kyc or kyc_banking)")
-		close(errDone)
-		return
-	}
-	engID := &controller.EngineerIdentity{
-		Email:     viper.GetString("email"),
-		Secret:    viper.GetString("secret"),
-		Publickey: viper.GetString("publickey"),
-	}
-	// create it here to not have to do extra work later
-	t, err := template.New("response").Option("missingkey=error").Parse(viper.GetString("launch_query"))
+func launchHandler(ctx context.Context, c controller.ControllerClient, conf *config.FleetCliConfig, done chan string, errDone chan error, name string) {
+	// create it here to not have to do extra work later in case it fails
+	t, err := template.New("response").Option("missingkey=error").Parse(conf.LaunchQuery)
 	if err != nil {
 		errDone <- errors.Wrap(err, "create template from query string")
 		close(errDone)
 		return
 	}
 	r, err := c.LaunchInstance(ctx, &controller.LaunchRequest{
-		Name:     name,
-		Identity: engID,
-		Microservices: &controller.MicroservicesConfig{
-			Mode:              microservicesConfig["mode"].(string),
-			Preset:            preset,
-			Provider:          provider,
-			Overrides:         overrides,
-			ChaincodeVersions: ccVersions,
-		},
-		Type:   viper.GetString("type"),
-		WebApp: viper.GetString("web_app_version"),
+		Name:          name,
+		Identity:      &conf.Identity,
+		Microservices: &conf.Microservices,
+		Type:          conf.InstanceType,
+		WebApp:        conf.WebAppVersion,
 	})
 	if err != nil {
 		st := status.Convert(err)
@@ -119,10 +73,10 @@ func launchHandler(ctx context.Context, c controller.ControllerClient, name stri
 	ticker := time.NewTicker(time.Second * 10)
 	defer ticker.Stop()
 	// if wait flag is specified, check instance state every 10 seconds
-	for viper.GetBool("wait") {
+	for conf.Wait {
 		<-ticker.C
 		instanceDetails, err := c.GetInstance(ctx, &controller.GetInstanceRequest{
-			Identity: engID,
+			Identity: &conf.Identity,
 			Id:       r.GetId(),
 		})
 		if err != nil {

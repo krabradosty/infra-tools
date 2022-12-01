@@ -5,7 +5,7 @@ import (
 	"fmt"
 	"github.com/pkg/errors"
 	"github.com/spf13/cobra"
-	"github.com/spf13/viper"
+	"infra-tools/fleet/config"
 	"infra-tools/proto/fleet/rpc/controller"
 )
 
@@ -22,12 +22,11 @@ func initTerminate() *cobra.Command {
 	return terminateCmd
 }
 
-func terminateHandler(ctx context.Context, c controller.ControllerClient, id string, done chan string, errDone chan error) {
-	_, err := c.ChangeInstanceState(ctx, &controller.ChangeInstanceStateRequest{Id: id, Identity: &controller.EngineerIdentity{
-		Email:  viper.GetString("email"),
-		Secret: viper.GetString("secret"),
-	},
-		Action: "terminate",
+func terminateHandler(ctx context.Context, c controller.ControllerClient, conf *config.FleetCliConfig, done chan string, errDone chan error, id string) {
+	_, err := c.ChangeInstanceState(ctx, &controller.ChangeInstanceStateRequest{
+		Id:       id,
+		Identity: &conf.Identity,
+		Action:   "terminate",
 	})
 	if err != nil {
 		errDone <- errors.Wrap(err, "terminate instance")

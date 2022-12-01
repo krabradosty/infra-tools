@@ -4,6 +4,7 @@ import (
 	"context"
 	"crypto/tls"
 	"fmt"
+	"github.com/mitchellh/mapstructure"
 	"github.com/pkg/errors"
 	"github.com/spf13/cobra"
 	"github.com/spf13/viper"
@@ -11,6 +12,7 @@ import (
 	"google.golang.org/grpc"
 	"google.golang.org/grpc/credentials"
 	"google.golang.org/grpc/credentials/insecure"
+	"infra-tools/fleet/config"
 	"infra-tools/foundation/telemetry"
 	"infra-tools/proto/fleet/rpc/controller"
 	"math"
@@ -18,7 +20,7 @@ import (
 	"time"
 )
 
-type CommandHandler func(context.Context, controller.ControllerClient, string, chan string, chan error)
+type CommandHandler func(context.Context, controller.ControllerClient, *config.FleetCliConfig, chan string, chan error, string)
 
 var (
 	// Used for flags.
@@ -70,22 +72,28 @@ func initConfig() {
 func run(h CommandHandler, arg string) {
 	out, err := execute(h, arg)
 	if err != nil {
-		fmt.Fprintf(os.Stderr, "\rfail: %s\n", err.Error())
+		_, _ = fmt.Fprintf(os.Stderr, "\rfail: %s\n", err.Error())
 		os.Exit(1)
 	}
 	fmt.Print(out)
 }
 
 func execute(h CommandHandler, arg string) (string, error) {
-	reqTimeout := time.Duration(viper.GetInt("req_timeout")) * time.Second
+	var cliConfig config.FleetCliConfig
+	err := viper.Unmarshal(&cliConfig, func(decoderConfig *mapstructure.DecoderConfig) {
+		decoderConfig.ErrorUnused = true
+	})
+	if err != nil {
+		return "", errors.Wrap(err, "fail to load fleet cli config")
+	}
+	reqTimeout := time.Duration(cliConfig.RequestTimeout) * time.Second
 	rootCtx, rootCancel := context.WithTimeout(context.Background(), reqTimeout)
 	defer rootCancel()
 	// ================================================================
 	// Set up Telemetry
-	traceConf := viper.Sub("tracing")
 	traceProviderStop := func() {}
-	if traceConf != nil && traceConf.GetBool("enabled") {
-		tp, err := telemetry.SetupTraceProvider(rootCtx, "fleet-cli", viper.GetString("version"), traceConf.GetString("url"), traceConf.GetBool("tls"))
+	if cliConfig.Tracing.Enabled {
+		tp, err := telemetry.SetupTraceProvider(rootCtx, "fleet-cli", viper.GetString("version"), cliConfig.Tracing.URL, cliConfig.Tracing.TLS)
 		if err != nil {
 			return "", errors.Wrap(err, "setup trace provider")
 		}
@@ -116,14 +124,19 @@ func execute(h CommandHandler, arg string) (string, error) {
 	if err != nil {
 		return "", errors.Wrap(err, "cannot connect to server")
 	}
-	defer conn.Close()
+	defer func(conn *grpc.ClientConn) {
+		err := conn.Close()
+		if err != nil {
+			_, _ = fmt.Fprint(os.Stderr, "Fail to close grpc connection: ", err)
+		}
+	}(conn)
 
 	// =========================================================================
 	// invoke command handler
 	ctrlClient := controller.NewControllerClient(conn)
 	errDone := make(chan error)
 	done := make(chan string)
-	go h(rootCtx, ctrlClient, arg, done, errDone)
+	go h(rootCtx, ctrlClient, &cliConfig, done, errDone, arg)
 	spinnerStop := make(chan struct{})
 	go func() {
 		spinner := [8]string{"⣾", "⣽", "⣻", "⢿", "⡿", "⣟", "⣯", "⣷"}
@@ -138,7 +151,7 @@ func execute(h CommandHandler, arg string) (string, error) {
 			case <-spinnerStop:
 				break outer
 			case <-ticker.C:
-				fmt.Fprintf(os.Stderr, "\r%s", spinner[j])
+				_, _ = fmt.Fprintf(os.Stderr, "\r%s", spinner[j])
 				j++
 			}
 		}

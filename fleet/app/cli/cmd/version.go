@@ -10,7 +10,7 @@ func initVersion() *cobra.Command {
 		Use:   "version",
 		Short: "Print the version number of fleet CLI",
 		Run: func(cmd *cobra.Command, args []string) {
-			fmt.Println("fleet CLI v2.1.0")
+			fmt.Println("fleet CLI v2.2.0")
 		},
 	}
 }

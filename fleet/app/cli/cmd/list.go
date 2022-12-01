@@ -7,6 +7,7 @@ import (
 	"github.com/pkg/errors"
 	"github.com/spf13/cobra"
 	"github.com/spf13/viper"
+	"infra-tools/fleet/config"
 	"infra-tools/proto/fleet/rpc/controller"
 	"strings"
 )
@@ -18,7 +19,6 @@ func initList() *cobra.Command {
 		Run: func(cmd *cobra.Command, args []string) {
 			run(listHandler, "")
 		},
-		//Args: cobra.ExactArgs(0),
 	}
 	listCmd.Flags().Bool("all", false, "list all development environments, not only running")
 	if err := viper.BindPFlag("list_all", listCmd.LocalFlags().Lookup("all")); err != nil {
@@ -27,13 +27,10 @@ func initList() *cobra.Command {
 	return listCmd
 }
 
-func listHandler(ctx context.Context, c controller.ControllerClient, id string, done chan string, errDone chan error) {
+func listHandler(ctx context.Context, c controller.ControllerClient, conf *config.FleetCliConfig, done chan string, errDone chan error, _ string) {
 	res, err := c.ListInstances(ctx, &controller.ListRequest{
-		Identity: &controller.EngineerIdentity{
-			Email:  viper.GetString("email"),
-			Secret: viper.GetString("secret"),
-		},
-		All: viper.GetBool("list_all"),
+		Identity: &conf.Identity,
+		All:      conf.ListAll,
 	})
 	if err != nil {
 		errDone <- errors.Wrap(err, "list instances")

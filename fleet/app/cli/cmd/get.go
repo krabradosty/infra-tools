@@ -8,6 +8,7 @@ import (
 	"github.com/pkg/errors"
 	"github.com/spf13/cobra"
 	"github.com/spf13/viper"
+	"infra-tools/fleet/config"
 	"infra-tools/proto/fleet/rpc/controller"
 	"strings"
 	"text/template"
@@ -29,21 +30,18 @@ func initGet() *cobra.Command {
 	return getCmd
 }
 
-func getHandler(ctx context.Context, c controller.ControllerClient, id string, done chan string, errDone chan error) {
+func getHandler(ctx context.Context, c controller.ControllerClient, conf *config.FleetCliConfig, done chan string, errDone chan error, id string) {
 	res, err := c.GetInstance(ctx, &controller.GetInstanceRequest{
-		Identity: &controller.EngineerIdentity{
-			Email:  viper.GetString("email"),
-			Secret: viper.GetString("secret"),
-		},
-		Id: id,
+		Identity: &conf.Identity,
+		Id:       id,
 	})
 	if err != nil {
 		errDone <- errors.Wrap(err, "get instance")
 		close(errDone)
 		return
 	}
-	if query := viper.GetString("get_query"); query != "" {
-		t, err := template.New("response").Option("missingkey=error").Parse(query)
+	if conf.GetQuery != "" {
+		t, err := template.New("response").Option("missingkey=error").Parse(conf.GetQuery)
 		if err != nil {
 			errDone <- errors.Wrap(err, "create query template")
 			close(errDone)

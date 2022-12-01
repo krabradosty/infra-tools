@@ -104,7 +104,7 @@ func (c *Controller) LaunchInstance(ctx context.Context, req *controller.LaunchR
 	}
 
 	templateData := env.TemplateData{
-		SSHKey:      req.GetIdentity().GetPublickey(),
+		SSHKey:      req.GetIdentity().GetPublicKey(),
 		Mode:        msReq.GetMode(),
 		InstanceID:  strconv.Itoa(instID),
 		NotifyToken: c.devEnvConfig.Readiness.ReadinessToken,
