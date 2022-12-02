@@ -43,7 +43,6 @@ func NewEcsControl(ctx context.Context, declarative bool) (*EcsControl, error) {
 		}
 		deployment, err := dep.NewClusterDeploy(ctx, clusterName, region, services, chaincodes)
 		if err != nil {
-			deployment.Status = dep.ClusterDeployStatusFailure
 			return nil, errors.Wrap(err, "Fail to initialize deployment for cluster "+clusterName)
 		}
 		cc.Clusters[clusterName] = deployment
