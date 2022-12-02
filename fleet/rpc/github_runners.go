@@ -119,6 +119,7 @@ func (c *Controller) HandleGithubJobUpdate(ctx context.Context, req *controller.
 			userData := base64.StdEncoding.EncodeToString([]byte(userDataString))
 
 			count := int32(1)
+			metadataHopLimit := int32(2)
 
 			ec2Ctx, ec2Span := otel.Tracer("fleet").Start(ctx, "aws.ec2.runInstance")
 			out, err := ec2Runner.RunInstances(ec2Ctx, &awsEC2SDK.RunInstancesInput{
@@ -137,7 +138,11 @@ func (c *Controller) HandleGithubJobUpdate(ctx context.Context, req *controller.
 						SpotInstanceType: "one-time",
 					},
 				},
-				KeyName:          &ec2Config.KeyName,
+				KeyName: &ec2Config.KeyName,
+				MetadataOptions: &awsEC2SDKTypes.InstanceMetadataOptionsRequest{
+					HttpEndpoint:            awsEC2SDKTypes.InstanceMetadataEndpointStateEnabled,
+					HttpPutResponseHopLimit: &metadataHopLimit,
+				},
 				SecurityGroupIds: ec2Config.SG,
 				SubnetId:         &ec2Config.Subnets[0],
 				TagSpecifications: []awsEC2SDKTypes.TagSpecification{
