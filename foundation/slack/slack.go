@@ -104,3 +104,23 @@ func (w Webhook) SendColoredMessageWithLink(title, titleLink, text string, color
 func (w Webhook) SendColoredMessage(title, text string, color Color) error {
 	return w.SendColoredMessageWithLink(title, "", text, color)
 }
+
+// SendColoredRichTextMessage method sends a colored attachment with title and rich text block to webhook
+// See comments to SendPayload for more details
+func (w Webhook) SendColoredRichTextMessage(title string, color Color, elements ...RichTextElement) error {
+	body := map[string]any{
+		"text": title,
+		"attachments": []map[string]any{
+			{
+				"color": color,
+				"blocks": []map[string]any{
+					{
+						"type":     "rich_text",
+						"elements": elements,
+					},
+				},
+			},
+		},
+	}
+	return w.SendPayload(body)
+}
