@@ -151,8 +151,8 @@ func (control *EcsControl) Start(ctx context.Context) (string, int) {
 	wg.Wait()
 	close(reportDone)
 	report := control.BuildReport()
-	deploymentFailed := control.Failed()
-	control.MakeReport(report, !deploymentFailed)
+	deploymentFailed := control.failed()
+	control.makeReport(report, !deploymentFailed)
 
 	exitCode := 0
 	if deploymentFailed {
@@ -162,7 +162,7 @@ func (control *EcsControl) Start(ctx context.Context) (string, int) {
 	return report, exitCode
 }
 
-func (control *EcsControl) Failed() bool {
+func (control *EcsControl) failed() bool {
 	for _, cluster := range control.Clusters {
 		if cluster.Status == dep.ClusterDeployStatusFailure {
 			return true
@@ -184,41 +184,23 @@ func (control *EcsControl) Failed() bool {
 func (control *EcsControl) BuildReport() string {
 	report := "Deployment report:"
 	for cName, cluster := range control.Clusters {
-		var clusterStatus string
-		if cluster.Status == dep.ClusterDeployStatusFailure {
-			clusterStatus = fmt.Sprintf("*%s*", string(cluster.Status))
-		} else {
-			clusterStatus = string(cluster.Status)
-		}
-		report += "\n\t\tCluster: " + cName + ": " + clusterStatus + "\n"
+		report += "\n\t\tCluster: " + cName + ": " + string(cluster.Status) + "\n"
 		for _, service := range cluster.ServiceDeploys {
-			var serviceStatus string
-			if service.GetStatus() == dep.DeployStatusFailure {
-				serviceStatus = fmt.Sprintf("*%s*", string(service.GetStatus()))
-			} else {
-				serviceStatus = string(service.GetStatus())
-			}
-			report += "\t" + service.GetName() + ": " + serviceStatus + "\n"
+			report += "\t" + service.GetName() + ": " + string(service.GetStatus()) + "\n"
 		}
 		for _, chain := range cluster.ChainDeploys {
-			var chainStatus string
-			if chain.GetStatus() == dep.DeployStatusFailure {
-				chainStatus = fmt.Sprintf("*%s*", string(chain.GetStatus()))
-			} else {
-				chainStatus = string(chain.GetStatus())
-			}
-			report += "\t" + chain.GetName() + ": " + chainStatus + "\n"
+			report += "\t" + chain.GetName() + ": " + string(chain.GetStatus()) + "\n"
 		}
 	}
 	return report
 }
 
-func (control *EcsControl) MakeReport(report string, succeeded bool) {
-	control.SendSlackReport(report, succeeded)
-	control.SendTelegramReport(report)
+func (control *EcsControl) makeReport(report string, succeeded bool) {
+	control.sendTelegramReport(report)
+	control.sendSlackReport(succeeded)
 }
 
-func (control *EcsControl) SendTelegramReport(report string) {
+func (control *EcsControl) sendTelegramReport(report string) {
 	cnf := config.GetConfig()
 	// notifications are disabled if telegram section is missing, or it is explicitly set to disabled
 	if cnf.TelegramConfig == nil || !cnf.TelegramConfig.Enabled {
@@ -232,7 +214,7 @@ func (control *EcsControl) SendTelegramReport(report string) {
 	}
 }
 
-func (control *EcsControl) SendSlackReport(report string, succeeded bool) {
+func (control *EcsControl) sendSlackReport(succeeded bool) {
 	cnf := config.GetConfig()
 	// notifications are disabled if slack section is missing, or it is explicitly set to disabled
 	if cnf.SlackConfig == nil || !cnf.SlackConfig.Enabled {
@@ -243,15 +225,74 @@ func (control *EcsControl) SendSlackReport(report string, succeeded bool) {
 	var color slack.Color
 	var title string
 	if succeeded {
-		title = "ECS Deployment *succeeded*"
+		title = "ECS Deployment succeeded"
 		color = slack.ColorGreen
 	} else {
-		title = "ECS Deployment *failed*"
+		title = "ECS Deployment failed"
 		color = slack.ColorRed
 	}
 
+	elements := make([]slack.RichTextElement, 0, len(control.Clusters)*2)
+
+	for cName, cluster := range control.Clusters {
+		clusterStatus := slack.NewRichTextText(string(cluster.Status))
+		if cluster.Status == dep.ClusterDeployStatusFailure {
+			clusterStatus.Style.Bold = true
+		}
+		clusterHeader := slack.NewRichTextSection(
+			slack.NewRichTextText(fmt.Sprintf("\n%s", cName), slack.StyleOptBold),
+			slack.NewRichTextText(": "),
+			clusterStatus,
+		)
+		clusterDeploys := make([]slack.RichTextElement, 0, len(cluster.ServiceDeploys)+len(cluster.ChainDeploys))
+		for _, service := range cluster.ServiceDeploys {
+			if service.GetStatus() == dep.DeployStatusSkipped {
+				continue
+			}
+			serviceVersion := cnf.Ecs.Services[service.GetConfigKey()].ImageTag
+			serviceStatus := slack.NewRichTextText(string(service.GetStatus()))
+			if service.GetStatus() == dep.DeployStatusFailure {
+				serviceStatus.Style.Bold = true
+			}
+			clusterDeploys = append(clusterDeploys,
+				slack.NewRichTextSection(
+					slack.NewRichTextText(service.GetName(), slack.StyleOptBold),
+					slack.NewRichTextText(fmt.Sprintf(" %s: ", serviceVersion)),
+					serviceStatus,
+				),
+			)
+		}
+		for _, chain := range cluster.ChainDeploys {
+			if chain.GetStatus() == dep.DeployStatusSkipped {
+				continue
+			}
+			chainVersion := cnf.Ecs.Chaincodes[chain.GetConfigKey()].Version
+			chainStatus := slack.NewRichTextText(string(chain.GetStatus()))
+			if chain.GetStatus() == dep.DeployStatusFailure {
+				chainStatus.Style.Bold = true
+			}
+			clusterDeploys = append(clusterDeploys,
+				slack.NewRichTextSection(
+					slack.NewRichTextText(chain.GetName(), slack.StyleOptBold),
+					slack.NewRichTextText(fmt.Sprintf(" %s: ", chainVersion)),
+					chainStatus,
+				),
+			)
+		}
+		if len(clusterDeploys) == 0 {
+			continue
+		}
+		elements = append(elements, clusterHeader, slack.NewRichTextList(0, clusterDeploys...))
+	}
+
 	w := slack.NewWebhook(cnf.SlackConfig.WebhookURL)
-	err := w.SendColoredMessage(title, report, color)
+	var err error
+	if len(elements) > 0 {
+		err = w.SendColoredRichTextMessage(title, color, elements...)
+	} else {
+		log.Debugf("Elements are empty, nothing to report with slack")
+		err = w.SendColoredMessage(title, "Nothing to deploy", color)
+	}
 	if err != nil {
 		log.Errorf("Error while sending slack report: %v", err)
 	}
