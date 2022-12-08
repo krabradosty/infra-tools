@@ -72,7 +72,6 @@ func NewEcsMigrationsControl(ctx context.Context) (*EcsControl, error) {
 		chaincodes := gConf.Ecs.Chaincodes
 		deployment, err := dep.NewClusterMigrations(ctx, clusterName, region, services, chaincodes)
 		if err != nil {
-			deployment.Status = dep.ClusterDeployStatusFailure
 			return nil, errors.Wrap(err, "Fail to initialize deployment for cluster "+clusterName)
 		}
 		cc.Clusters[clusterName] = deployment
