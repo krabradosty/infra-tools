@@ -295,5 +295,9 @@ func (control *EcsControl) sendSlackReport(succeeded bool) {
 	}
 	if err != nil {
 		log.Errorf("Error while sending slack report: %v", err)
+		err = w.SendColoredMessage(title, "Failed to send slack report", slack.ColorRed)
+		if err != nil {
+			log.Errorf("Error while sending fallback slack report: %v", err)
+		}
 	}
 }
