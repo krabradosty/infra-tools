@@ -113,10 +113,11 @@ func loadAppConf(ctx context.Context, key string) (*viper.Viper, error) {
 	})
 	rCtx, cancel = context.WithTimeout(ctx, 3*time.Second)
 	defer cancel()
+	maxResults := int32(1)
 	versOut, err := appConfClient.ListHostedConfigurationVersions(rCtx, &awsAppConfSDK.ListHostedConfigurationVersionsInput{
 		ApplicationId:          &appID,
 		ConfigurationProfileId: &confID,
-		MaxResults:             1, // only last one
+		MaxResults:             &maxResults, // only last one
 	})
 	if err != nil {
 		return nil, errors.Wrap(err, "list AppConfig config versions")
@@ -233,9 +234,10 @@ func getParameter(name string) (string, error) {
 		return "", errors.Wrap(err, errMsg)
 	}
 	svc := ssm.NewFromConfig(cfg)
+	withDecryption := true
 	res, err := svc.GetParameter(ctx, &ssm.GetParameterInput{
 		Name:           &parameterName,
-		WithDecryption: true,
+		WithDecryption: &withDecryption,
 	})
 	if err != nil {
 		return "", errors.Wrap(err, errMsg)

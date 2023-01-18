@@ -309,10 +309,11 @@ func storeClusterMsVersion(ctx context.Context, versions map[string]string, vers
 	}
 	rCtx, cancel := context.WithTimeout(ctx, time.Duration(httpTimeout)*time.Second)
 	defer cancel()
+	overwrite := true
 	_, err = ssmClient.PutParameter(rCtx, &awsSSM.PutParameterInput{
 		Name:      &versionsKey,
 		Value:     &updatedVersions,
-		Overwrite: true,
+		Overwrite: &overwrite,
 	})
 	if err != nil {
 		return err
