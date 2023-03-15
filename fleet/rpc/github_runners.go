@@ -122,7 +122,7 @@ func (c *Controller) HandleGithubJobUpdate(ctx context.Context, req *controller.
 			metadataHopLimit := int32(2)
 
 			ec2Ctx, ec2Span := otel.Tracer("fleet").Start(ctx, "aws.ec2.runInstance")
-			out, err := ec2Runner.RunInstances(ec2Ctx, &awsEC2SDK.RunInstancesInput{
+			runInstancesInput := &awsEC2SDK.RunInstancesInput{
 				MaxCount: &count,
 				MinCount: &count,
 				IamInstanceProfile: &awsEC2SDKTypes.IamInstanceProfileSpecification{
@@ -152,14 +152,21 @@ func (c *Controller) HandleGithubJobUpdate(ctx context.Context, req *controller.
 					},
 				},
 				UserData: &userData,
-			})
+			}
+			out, err := ec2Runner.RunInstances(ec2Ctx, runInstancesInput)
 			if err != nil {
-				ec2Span.AddEvent("fail to run instance")
-				ec2Span.RecordError(err)
-				ec2Span.SetStatus(otelCodes.Error, "fail")
-				logger.Error("Fail to RunInstances in AWS: ", err)
-				ec2Span.End()
-				return nil, status.New(codes.Internal, "internal error").Err()
+				// retry with a non-spot instance
+				runInstancesInput.InstanceMarketOptions = nil
+				out, err = ec2Runner.RunInstances(ec2Ctx, runInstancesInput)
+
+				if err != nil {
+					ec2Span.AddEvent("fail to run instance")
+					ec2Span.RecordError(err)
+					ec2Span.SetStatus(otelCodes.Error, "fail")
+					logger.Error("Fail to RunInstances in AWS: ", err)
+					ec2Span.End()
+					return nil, status.New(codes.Internal, "internal error").Err()
+				}
 			}
 			if len(out.Instances) != 1 {
 				ec2Span.AddEvent("unexpected answer for RunInstance")

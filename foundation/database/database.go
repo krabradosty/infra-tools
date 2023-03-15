@@ -98,6 +98,9 @@ func Migrate(conf Config, path string) (bool, error) {
 	m, err := migrate.New(
 		path,
 		dbURL)
+	defer func(m *migrate.Migrate) {
+		_, _ = m.Close()
+	}(m)
 	if err != nil {
 		return false, err
 	}
