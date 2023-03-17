@@ -13,10 +13,21 @@ import (
 	"github.com/pkg/errors"
 	"github.com/spf13/viper"
 	"infra-tools/foundation/dspath"
+	"io"
 	"os"
 	"strings"
 	"time"
 )
+
+type Replacer func(context.Context, string) (string, error)
+
+var replacers = map[string]Replacer{
+	"ENV->": getEnv,
+	"FS->":  getFS,
+	"PS->":  getParameter,
+	"SM->":  getSecret,
+	"S3->":  getS3,
+}
 
 func LoadConfig(ctx context.Context, defaultPath string) (*viper.Viper, error) {
 	var err error
@@ -38,7 +49,7 @@ func LoadConfig(ctx context.Context, defaultPath string) (*viper.Viper, error) {
 	if err != nil {
 		return nil, errors.Wrap(err, "unable to load viper config")
 	}
-	if err := replacePlaceholders(v); err != nil {
+	if err := replacePlaceholders(ctx, v); err != nil {
 		return nil, errors.Wrap(err, "fail to replace placeholder")
 	}
 	return v, nil
@@ -48,40 +59,12 @@ func loadS3(ctx context.Context, key string) (*viper.Viper, error) {
 	v := viper.New()
 	v.SetConfigType("yaml")
 
-	region := os.Getenv("CONFIG_S3_REGION")
-	if len(region) < 1 {
-		return nil, errors.New("env variable CONFIG_S3_REGION is not defined")
-	}
-	split := strings.Split(key, "/")
-	if len(split) < 2 {
-		return nil, errors.New("env variable CONFIG_S3_PATH has wong format: " + key)
-	}
-	bucket := split[0]
-	obj := strings.TrimPrefix(key, bucket+"/")
-
-	rCtx, cancel := context.WithTimeout(ctx, 3*time.Second)
-	defer cancel()
-	awsConf, err := awsConfig.LoadDefaultConfig(rCtx)
+	f, err := getS3(ctx, key)
 	if err != nil {
-		return nil, errors.Wrap(err, "load aws sdk config for s3")
-	}
-	awsS3 := awsS3SDK.NewFromConfig(awsConf, func(options *awsS3SDK.Options) {
-		options.Region = region
-	})
-	rCtx, cancel = context.WithTimeout(ctx, 3*time.Second)
-	defer cancel()
-	output, err := awsS3.GetObject(rCtx, &awsS3SDK.GetObjectInput{
-		Bucket: &bucket,
-		Key:    &obj,
-	})
-	if err != nil {
-		return nil, errors.Wrap(err, "download s3 config")
-	}
-	if output.ContentLength == 0 {
-		return nil, errors.New("s3 config has empty body")
+		return nil, errors.Wrap(err, "failed to load config from S3")
 	}
 
-	if err := v.ReadConfig(output.Body); err != nil {
+	if err := v.ReadConfig(bytes.NewReader([]byte(f))); err != nil {
 		return nil, errors.Wrap(err, "s3 load")
 	}
 	return v, nil
@@ -175,19 +158,17 @@ func loadFS(path string) (*viper.Viper, error) {
 	return v, nil
 }
 
-func replacePlaceholder(valueAny any) (any, error) {
+func replacePlaceholder(ctx context.Context, valueAny any) (any, error) {
 	if valueString, ok := valueAny.(string); ok {
-		if strings.HasPrefix(valueString, "ENV->") {
-			return getEnv(strings.TrimPrefix(valueString, "ENV->"))
-		} else if strings.HasPrefix(valueString, "PS->") {
-			return getParameter(strings.TrimPrefix(valueString, "PS->"))
-		} else if strings.HasPrefix(valueString, "SM->") {
-			return getSecret(strings.TrimPrefix(valueString, "SM->"))
+		for p, r := range replacers {
+			if strings.HasPrefix(valueString, p) {
+				return r(ctx, strings.TrimPrefix(valueString, p))
+			}
 		}
 	} else if valueSlice, ok := valueAny.([]any); ok {
 		var err error
 		for i, v := range valueSlice {
-			valueSlice[i], err = replacePlaceholder(v)
+			valueSlice[i], err = replacePlaceholder(ctx, v)
 			if err != nil {
 				return nil, err
 			}
@@ -198,9 +179,9 @@ func replacePlaceholder(valueAny any) (any, error) {
 	return valueAny, nil
 }
 
-func replacePlaceholders(v *viper.Viper) error {
+func replacePlaceholders(ctx context.Context, v *viper.Viper) error {
 	for _, k := range v.AllKeys() {
-		value, err := replacePlaceholder(v.Get(k))
+		value, err := replacePlaceholder(ctx, v.Get(k))
 		if err != nil {
 			return err
 		}
@@ -209,7 +190,7 @@ func replacePlaceholders(v *viper.Viper) error {
 	return nil
 }
 
-func getEnv(key string) (string, error) {
+func getEnv(_ context.Context, key string) (string, error) {
 	val := os.Getenv(key)
 	if len(val) < 1 {
 		return "", errors.New("mandatory env variable was not found: " + key)
@@ -217,10 +198,22 @@ func getEnv(key string) (string, error) {
 	return val, nil
 }
 
-func getParameter(name string) (string, error) {
-	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
-	defer cancel()
+func getFS(_ context.Context, path string) (string, error) {
+	f, err := os.Open(path)
+	defer func(f *os.File) {
+		_ = f.Close()
+	}(f)
+	if err != nil {
+		return "", errors.Wrap(err, fmt.Sprintf("failed to open file \"%s\"", path))
+	}
+	b, err := io.ReadAll(f)
+	if err != nil {
+		return "", errors.Wrap(err, fmt.Sprintf("failed to read file \"%s\"", path))
+	}
+	return string(b), nil
+}
 
+func getParameter(ctx context.Context, name string) (string, error) {
 	errMsg := fmt.Sprintf("could not get value \"%s\" from parameter store", name)
 	split := strings.Split(name, ":") // name should be arn
 	region := split[3]
@@ -245,10 +238,7 @@ func getParameter(name string) (string, error) {
 	return *res.Parameter.Value, nil
 }
 
-func getSecret(path string) (string, error) {
-	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
-	defer cancel()
-
+func getSecret(ctx context.Context, path string) (string, error) {
 	name := path
 	dsp := ""
 	if strings.Contains(path, ":") {
@@ -288,4 +278,48 @@ func getSecret(path string) (string, error) {
 		return dspath.GetStringValueByDsp(unmarshalled, dsp)
 	}
 	return *res.SecretString, nil
+}
+
+func getS3(ctx context.Context, key string) (string, error) {
+	region := os.Getenv("CONFIG_S3_REGION")
+	if len(region) < 1 {
+		return "", errors.New("env variable CONFIG_S3_REGION is not defined")
+	}
+	split := strings.Split(key, "/")
+	if len(split) < 2 {
+		return "", errors.New("key has wrong format: " + key)
+	}
+	bucket := split[0]
+	obj := strings.TrimPrefix(key, bucket+"/")
+
+	rCtx, cancel := context.WithTimeout(ctx, 10*time.Second)
+	defer cancel()
+
+	awsConf, err := awsConfig.LoadDefaultConfig(rCtx)
+	if err != nil {
+		return "", errors.Wrap(err, "load aws sdk config for s3")
+	}
+	awsS3 := awsS3SDK.NewFromConfig(awsConf, func(options *awsS3SDK.Options) {
+		options.Region = region
+	})
+
+	output, err := awsS3.GetObject(rCtx, &awsS3SDK.GetObjectInput{
+		Bucket: &bucket,
+		Key:    &obj,
+	})
+	if err != nil {
+		return "", errors.Wrap(err, "download s3 config")
+	}
+	defer func(Body io.ReadCloser) {
+		_ = Body.Close()
+	}(output.Body)
+
+	if output.ContentLength == 0 {
+		return "", errors.New("s3 config has empty body")
+	}
+	b, err := io.ReadAll(output.Body)
+	if err != nil {
+		return "", errors.Wrap(err, fmt.Sprintf("failed to read s3 file body \"%s\"", key))
+	}
+	return string(b), nil
 }

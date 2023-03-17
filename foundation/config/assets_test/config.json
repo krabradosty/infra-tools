@@ -3,7 +3,8 @@
     "test_env_sub": "ENV->TEST",
     "test_list": [
       "cookies",
-      "ENV->TEST2"
+      "ENV->TEST2",
+      "FS->assets_test/test.txt"
     ]
   }
 }
