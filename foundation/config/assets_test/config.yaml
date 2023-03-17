@@ -3,3 +3,4 @@ test_map:
   test_list:
   - cookies
   - ENV->TEST2
+  - FS->assets_test/test.txt

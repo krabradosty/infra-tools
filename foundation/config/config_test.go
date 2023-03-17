@@ -13,6 +13,7 @@ var LoadedConfig = map[string]any{
 		"test_list": []any{
 			"cookies",
 			"value_test2",
+			"some\nvalue\nin\nfile",
 		},
 	},
 }
