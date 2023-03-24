@@ -200,12 +200,12 @@ func getEnv(_ context.Context, key string) (string, error) {
 
 func getFS(_ context.Context, path string) (string, error) {
 	f, err := os.Open(path)
-	defer func(f *os.File) {
-		_ = f.Close()
-	}(f)
 	if err != nil {
 		return "", errors.Wrap(err, fmt.Sprintf("failed to open file \"%s\"", path))
 	}
+	defer func(f *os.File) {
+		_ = f.Close()
+	}(f)
 	b, err := io.ReadAll(f)
 	if err != nil {
 		return "", errors.Wrap(err, fmt.Sprintf("failed to read file \"%s\"", path))
