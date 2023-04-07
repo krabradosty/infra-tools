@@ -15,6 +15,33 @@ import (
 	"text/template"
 )
 
+type NameKey struct {
+	name     string
+	required bool
+}
+
+var (
+	NameKeys = []NameKey{
+		{
+			"cluster",
+			true,
+		},
+		{
+			"env",
+			true,
+		},
+		{
+			"provider",
+			false,
+		},
+		{
+			"program",
+			false,
+		},
+	}
+	MaxNumOfKeys = len(NameKeys)
+)
+
 const (
 	ImportStatement = "#!import "
 	ParameterRegexp = `\{\{(?:(?:[^}.]+? )?\.([^} ]+)[^}.]*?)\}\}`
@@ -134,40 +161,30 @@ func (r *RepoController) SaveConfigBackend(dir, suffix, ext string, params Confi
 }
 
 func (r *RepoController) SaveConfigFrontend(dir, ext string, params ConfigParameters, data []byte) error {
-	c, ok := params["cluster"]
-	if !ok {
-		return errors.New("cluster key is missed in parameters")
+	keys := make([]string, 0, MaxNumOfKeys)
+
+	for _, k := range NameKeys {
+		p, ok := params[k.name]
+		if !ok {
+			if !k.required {
+				continue
+			}
+			return fmt.Errorf("required key \"%s\" is missing in parameters", k.name)
+		}
+
+		ps, ok := p.(string)
+		if !ok {
+			return fmt.Errorf("conversion to string failed for key \"%s\"", k.name)
+		}
+		keys = append(keys, ps)
 	}
-	cluster, ok := c.(string)
-	if !ok {
-		return errors.New("conversion to string failed for cluster key")
-	}
-	e, ok := params["env"]
-	if !ok {
-		return errors.New("env key is missed in parameters")
-	}
-	env, ok := e.(string)
-	if !ok {
-		return errors.New("conversion to string failed for env key")
-	}
-	p, ok := params["provider"]
-	if !ok {
-		p = ""
-	}
-	provider, ok := p.(string)
-	if !ok {
-		return errors.New("conversion to string failed for provider key")
-	}
+
 	base, err := os.Getwd()
 	if err != nil {
 		return err
 	}
-	var fullName string
-	if provider == "" {
-		fullName = filepath.Join(base, r.path, r.layout.FrontendOutput, dir, fmt.Sprintf("%s-%s%s", cluster, env, ext))
-	} else {
-		fullName = filepath.Join(base, r.path, r.layout.FrontendOutput, dir, fmt.Sprintf("%s-%s-%s%s", cluster, env, provider, ext))
-	}
+	fileName := strings.Join(keys, "-") + ext
+	fullName := filepath.Join(base, r.path, r.layout.FrontendOutput, dir, fileName)
 	err = os.MkdirAll(filepath.Dir(fullName), 0770)
 	if err != nil {
 		return err

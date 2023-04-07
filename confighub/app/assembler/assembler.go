@@ -8,6 +8,7 @@ import (
 	"infra-tools/confighub/config"
 	"infra-tools/foundation/log"
 	"os"
+	"strings"
 	"time"
 )
 
@@ -38,6 +39,7 @@ func execute(rootCtx context.Context, logger *zap.SugaredLogger) error {
 
 	tasks := make(map[string]*config.ClusterConfig)
 	for _, c := range conf.AssemblyParams.Clusters {
+		c = strings.ToLower(c)
 		clusterInfo, ok := conf.ClustersInfo[c]
 		if !ok {
 			return errors.New("fail to find data for required cluster: " + c)
@@ -48,6 +50,7 @@ func execute(rootCtx context.Context, logger *zap.SugaredLogger) error {
 			ServicesInfo: make(map[string]*config.ServiceConfig),
 		}
 		for _, s := range conf.AssemblyParams.Services {
+			s = strings.ToLower(s)
 			serviceInfo, ok := conf.ClustersInfo[c].ServicesInfo[s]
 			if !ok {
 				continue
