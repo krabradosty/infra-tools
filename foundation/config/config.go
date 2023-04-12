@@ -285,6 +285,14 @@ func getS3(ctx context.Context, key string) (string, error) {
 	if len(region) < 1 {
 		return "", errors.New("env variable CONFIG_S3_REGION is not defined")
 	}
+
+	dsp := ""
+	if strings.Contains(key, ":") {
+		split := strings.SplitN(key, ":", 2)
+		key = split[0]
+		dsp = split[1]
+	}
+
 	split := strings.Split(key, "/")
 	if len(split) < 2 {
 		return "", errors.New("key has wrong format: " + key)
@@ -321,5 +329,15 @@ func getS3(ctx context.Context, key string) (string, error) {
 	if err != nil {
 		return "", errors.Wrap(err, fmt.Sprintf("failed to read s3 file body \"%s\"", key))
 	}
+
+	if dsp != "" {
+		var unmarshalled map[string]any
+		err = json.Unmarshal(b, &unmarshalled)
+		if err != nil {
+			return "", errors.Wrap(err, "fail to unmarshal s3 file: ")
+		}
+		return dspath.GetStringValueByDsp(unmarshalled, dsp)
+	}
+
 	return string(b), nil
 }
