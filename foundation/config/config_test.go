@@ -24,6 +24,7 @@ var LoadedConfig = map[string]any{
 					"null",
 				},
 			},
+			"{\"inline\": \"json\"}",
 			map[string]any{
 				"inline": "json",
 			},
