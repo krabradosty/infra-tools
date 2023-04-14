@@ -1,0 +1,10 @@
+{
+  "testvalue": [
+    "{\"inline\": \"json\"}",
+    "[\"test\", {\"key\": \"value\"}]",
+    "\"test\"",
+    "1.9927",
+    "true",
+    "null"
+  ]
+}

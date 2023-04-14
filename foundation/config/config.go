@@ -1,3 +1,34 @@
+/*
+Package config provides functions to load config files for services
+Main feature of the package is variable interpolation:
+values can be specified not literally but as keys from some other source using Replacer functions,
+then those values can be put through custom Postprocessor functions to get desired config structure
+
+Replacer syntax is always `{source}->`, where `{source}` is replaced with short name of the source
+
+Postprocessors can only be used together with replacers, they do not work on literal strings
+Postprocessor syntax is always `someValue::processorName:arguments`,where `::processorName:arguments`
+segment can be repeated forever to chain postprocessors in left-to-right order
+Postprocessor "arguments" part is a string value that gets passed directly to postprocessor
+and, importantly, can be omitted
+
+---- EXAMPLES -----
+Example 1 - loading from external sources:
+value "S3->bucketname/folder/filename.txt", instead of being a literal string, will be substituted
+with value from a file stored in S3 bucket bucketname under folder/filename.txt key
+
+Example 2 - postprocessing:
+value "FS->../subconfig.json::json" will not only take text from ../subconfig.json file in the
+filesystem, but will also json.Unmarshal that file and the value will be replaced with
+actual unmarshalled object
+Here, arguments section of postprocessor `json` is omitted
+
+Example 3 - chaining postprocessors:
+value "FS->../subconfig.json::json::dsp:key.0.test" will not only be read and unmarshalled, but also
+taken from resulting structure by `key.0.test` dot-separated-key, which simply translates to
+unmarshalledObject["key"][0]["test"]. And that value will be put as the value instead
+Here, arguments section of postprocessor `json` is omitted
+*/
 package config
 
 import (
@@ -12,22 +43,40 @@ import (
 	"github.com/aws/aws-sdk-go-v2/service/ssm"
 	"github.com/pkg/errors"
 	"github.com/spf13/viper"
+	"golang.org/x/exp/maps"
 	"infra-tools/foundation/dspath"
 	"io"
 	"os"
+	"regexp"
 	"strings"
 	"time"
 )
 
+// Replacer is a function that takes a string key and replaces it with string value of that key from whatever source.
+// There is nothing stopping us from changing return type to (any, error) if we ever need that, but currently no
+// replacers can return a non-string, so the return type is fixed
 type Replacer func(context.Context, string) (string, error)
 
-var replacers = map[string]Replacer{
-	"ENV->": getEnv,
-	"FS->":  getFS,
-	"PS->":  getParameter,
-	"SM->":  getSecret,
-	"S3->":  getS3,
+var Replacers = map[string]Replacer{
+	"ENV": getEnv,
+	"FS":  getFS,
+	"PS":  getParameter,
+	"SM":  getSecret,
+	"S3":  getS3,
 }
+var ReplacerRegex = regexp.MustCompile(fmt.Sprintf(`^(%s)->(.+)$`, strings.Join(maps.Keys(Replacers), "|")))
+
+// Postprocessor is a function that does certain postprocessing on a value (type should be handled in the processor)
+// and returns another value, not necessarily of the same type
+// Second argument to postprocessor function is actual value to process
+// Third argument to postprocessor function is any arbitrary string that user passes together with postprocessor
+type Postprocessor func(context.Context, any, string) (any, error)
+
+var Postprocessors = map[string]Postprocessor{
+	"json": jsonPostproc,
+	"dsp":  dspPostproc,
+}
+var PostprocessorRegex = regexp.MustCompile(fmt.Sprintf(`^(.*)::(%s)(?::([^:]+))?$`, strings.Join(maps.Keys(Postprocessors), "|")))
 
 func LoadConfig(ctx context.Context, defaultPath string) (*viper.Viper, error) {
 	var err error
@@ -158,13 +207,69 @@ func loadFS(path string) (*viper.Viper, error) {
 	return v, nil
 }
 
+func jsonPostproc(_ context.Context, i any, _ string) (any, error) {
+	var marshalled []byte
+
+	switch v := i.(type) {
+	case string:
+		marshalled = []byte(v)
+	case []byte:
+		marshalled = v
+	default:
+		return nil, errors.New("unknown type passed to json postprocessor")
+	}
+
+	var res any
+	err := json.Unmarshal(marshalled, &res)
+	return res, err
+}
+
+func dspPostproc(_ context.Context, i any, path string) (any, error) {
+	return dspath.GetAnyValueByDsp(i, path)
+}
+
+func getPostProcessors(v string) (string, []Postprocessor, []string) {
+	proclist := make([]Postprocessor, 0)
+	args := make([]string, 0)
+	// important - processors are stripped from end to start, so they are appended in reverse order
+	for {
+		submatch := PostprocessorRegex.FindStringSubmatch(v)
+		if submatch == nil {
+			break
+		}
+		v = submatch[1]
+		proclist = append(proclist, Postprocessors[submatch[2]])
+		args = append(args, submatch[3])
+	}
+	return v, proclist, args
+}
+
+func postprocessValue(ctx context.Context, v any, proclist []Postprocessor, procargs []string) (any, error) {
+	var err error
+	// execute postprocessors in right order, because originally they were appended to list in reverse order
+	for i := len(proclist) - 1; i >= 0; i-- {
+		v, err = proclist[i](ctx, v, procargs[i])
+		if err != nil {
+			return nil, err
+		}
+	}
+	return v, nil
+}
+
 func replacePlaceholder(ctx context.Context, valueAny any) (any, error) {
 	if valueString, ok := valueAny.(string); ok {
-		for p, r := range replacers {
-			if strings.HasPrefix(valueString, p) {
-				return r(ctx, strings.TrimPrefix(valueString, p))
-			}
+		submatch := ReplacerRegex.FindStringSubmatch(valueString)
+		if submatch == nil {
+			return valueString, nil
 		}
+		replacer := Replacers[submatch[1]]
+		valueString = submatch[2]
+		v, proclist, procargs := getPostProcessors(valueString)
+		valueSourced, err := replacer(ctx, v)
+		if err != nil {
+			return nil, err
+		}
+		return postprocessValue(ctx, valueSourced, proclist, procargs)
 	} else if valueSlice, ok := valueAny.([]any); ok {
 		var err error
 		for i, v := range valueSlice {
@@ -240,12 +345,6 @@ func getParameter(ctx context.Context, name string) (string, error) {
 
 func getSecret(ctx context.Context, path string) (string, error) {
 	name := path
-	dsp := ""
-	if strings.Contains(path, ":") {
-		split := strings.SplitN(path, ":", 2)
-		name = split[0]
-		dsp = split[1]
-	}
 	if !strings.HasPrefix(name, "/") || strings.Count(name, "/") < 2 {
 		return "", errors.New("secretsmanager secret has invalid format")
 	}
@@ -269,14 +368,6 @@ func getSecret(ctx context.Context, path string) (string, error) {
 	if err != nil {
 		return "", errors.Wrap(err, errMsg)
 	}
-	if dsp != "" {
-		var unmarshalled map[string]any
-		err = json.Unmarshal([]byte(*res.SecretString), &unmarshalled)
-		if err != nil {
-			return "", errors.Wrap(err, errMsg)
-		}
-		return dspath.GetStringValueByDsp(unmarshalled, dsp)
-	}
 	return *res.SecretString, nil
 }
 
@@ -286,19 +377,12 @@ func getS3(ctx context.Context, key string) (string, error) {
 		return "", errors.New("env variable CONFIG_S3_REGION is not defined")
 	}
 
-	dsp := ""
-	if strings.Contains(key, ":") {
-		split := strings.SplitN(key, ":", 2)
-		key = split[0]
-		dsp = split[1]
-	}
-
-	split := strings.Split(key, "/")
+	split := strings.SplitN(key, "/", 2)
 	if len(split) < 2 {
 		return "", errors.New("key has wrong format: " + key)
 	}
 	bucket := split[0]
-	obj := strings.TrimPrefix(key, bucket+"/")
+	obj := split[1]
 
 	rCtx, cancel := context.WithTimeout(ctx, 10*time.Second)
 	defer cancel()
@@ -328,15 +412,6 @@ func getS3(ctx context.Context, key string) (string, error) {
 	b, err := io.ReadAll(output.Body)
 	if err != nil {
 		return "", errors.Wrap(err, fmt.Sprintf("failed to read s3 file body \"%s\"", key))
-	}
-
-	if dsp != "" {
-		var unmarshalled map[string]any
-		err = json.Unmarshal(b, &unmarshalled)
-		if err != nil {
-			return "", errors.Wrap(err, "fail to unmarshal s3 file: ")
-		}
-		return dspath.GetStringValueByDsp(unmarshalled, dsp)
 	}
 
 	return string(b), nil

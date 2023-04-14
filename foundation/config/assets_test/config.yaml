@@ -4,3 +4,12 @@ test_map:
   - cookies
   - ENV->TEST2
   - FS->assets_test/test.txt
+  - FS->assets_test/test.json::json
+  - FS->assets_test/test.json::json::dsp:testvalue.0
+  - FS->assets_test/test.json::json::dsp:testvalue.0::json
+  - FS->assets_test/test.json::json::dsp:testvalue.1::json
+  - FS->assets_test/test.json::json::dsp:testvalue.2::json
+  - FS->assets_test/test.json::json::dsp:testvalue.3::json
+  - FS->assets_test/test.json::json::dsp:testvalue.4::json
+  - FS->assets_test/test.json::json::dsp:testvalue.5::json
+  - ENV->key::with::colons:test
