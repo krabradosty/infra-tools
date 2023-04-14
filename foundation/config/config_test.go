@@ -14,6 +14,24 @@ var LoadedConfig = map[string]any{
 			"cookies",
 			"value_test2",
 			"some\nvalue\nin\nfile",
+			map[string]any{
+				"testvalue": []any{
+					"{\"inline\": \"json\"}",
+					"[\"test\", {\"key\": \"value\"}]",
+					"\"test\"",
+				},
+			},
+			map[string]any{
+				"inline": "json",
+			},
+			[]any{
+				"test",
+				map[string]any{
+					"key": "value",
+				},
+			},
+			"test",
+			"value_test_3",
 		},
 	},
 }
@@ -21,11 +39,13 @@ var LoadedConfig = map[string]any{
 func setOverrideEnv() {
 	_ = os.Setenv("TEST", "value_test")
 	_ = os.Setenv("TEST2", "value_test2")
+	_ = os.Setenv("key::with::colons:test", "value_test_3")
 }
 
 func clearOverrideEnv() {
 	_ = os.Unsetenv("TEST")
 	_ = os.Unsetenv("TEST2")
+	_ = os.Unsetenv("key::with::colons:test")
 }
 
 func TestLoadDefault(t *testing.T) {
