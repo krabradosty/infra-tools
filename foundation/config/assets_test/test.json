@@ -2,6 +2,9 @@
   "testvalue": [
     "{\"inline\": \"json\"}",
     "[\"test\", {\"key\": \"value\"}]",
-    "\"test\""
+    "\"test\"",
+    "1.9927",
+    "true",
+    "null"
   ]
 }

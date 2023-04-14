@@ -172,8 +172,8 @@ func loadFS(path string) (*viper.Viper, error) {
 }
 
 func jsonPostproc(_ context.Context, i any, _ string) (any, error) {
-
 	var marshalled []byte
+
 	switch v := i.(type) {
 	case string:
 		marshalled = []byte(v)
@@ -183,28 +183,9 @@ func jsonPostproc(_ context.Context, i any, _ string) (any, error) {
 		return nil, errors.New("unknown type passed to json postprocessor")
 	}
 
-	var jsonErr *json.UnmarshalTypeError
-
-	var resMap map[string]any
-	err := json.Unmarshal(marshalled, &resMap)
-	if err == nil {
-		return resMap, nil
-	} else if !errors.As(err, &jsonErr) {
-		return nil, err
-	}
-
-	var resSlice []any
-	err = json.Unmarshal(marshalled, &resSlice)
-	if err == nil {
-		return resSlice, nil
-	} else if !errors.As(err, &jsonErr) {
-		return nil, err
-	}
-
-	var resString string
-	err = json.Unmarshal(marshalled, &resString)
-
-	return resString, err
+	var res any
+	err := json.Unmarshal(marshalled, &res)
+	return res, err
 }
 
 func dspPostproc(_ context.Context, i any, path string) (any, error) {
