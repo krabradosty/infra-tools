@@ -1,4 +1,4 @@
-// Package dsp provides support for dot-separated paths
+// Package dspath provides support for dot-separated paths
 package dspath
 
 import (

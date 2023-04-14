@@ -1,3 +1,34 @@
+/*
+Package config provides functions to load config files for services
+Main feature of the package is variable interpolation:
+values can be specified not literally but as keys from some other source using Replacer functions,
+then those values can be put through custom Postprocessor functions to get desired config structure
+
+Replacer syntax is always `{source}->`, where `{source}` is replaced with short name of the source
+
+Postprocessors can only be used together with replacers, they do not work on literal strings
+Postprocessor syntax is always `someValue::processorName:arguments`,where `::processorName:arguments`
+segment can be repeated forever to chain postprocessors in left-to-right order
+Postprocessor "arguments" part is a string value that gets passed directly to postprocessor
+and, importantly, can be omitted
+
+---- EXAMPLES -----
+Example 1 - loading from external sources:
+value "S3->bucketname/folder/filename.txt", instead of being a literal string, will be substituted
+with value from a file stored in S3 bucket bucketname under folder/filename.txt key
+
+Example 2 - postprocessing:
+value "FS->../subconfig.json::json" will not only take text from ../subconfig.json file in the
+filesystem, but will also json.Unmarshal that file and the value will be replaced with
+actual unmarshalled object
+Here, arguments section of postprocessor `json` is omitted
+
+Example 3 - chaining postprocessors:
+value "FS->../subconfig.json::json::dsp:key.0.test" will not only be read and unmarshalled, but also
+taken from resulting structure by `key.0.test` dot-separated-key, which simply translates to
+unmarshalledObject["key"][0]["test"]. And that value will be put as the value instead
+Here, arguments section of postprocessor `json` is omitted
+*/
 package config
 
 import (
@@ -26,21 +57,26 @@ import (
 // replacers can return a non-string, so the return type is fixed
 type Replacer func(context.Context, string) (string, error)
 
-var replacers = map[string]Replacer{
-	"ENV->": getEnv,
-	"FS->":  getFS,
-	"PS->":  getParameter,
-	"SM->":  getSecret,
-	"S3->":  getS3,
+var Replacers = map[string]Replacer{
+	"ENV": getEnv,
+	"FS":  getFS,
+	"PS":  getParameter,
+	"SM":  getSecret,
+	"S3":  getS3,
 }
+var ReplacerRegex = regexp.MustCompile(fmt.Sprintf(`^(%s)->(.+)$`, strings.Join(maps.Keys(Replacers), "|")))
 
+// Postprocessor is a function that does certain postprocessing on a value (type should be handled in the processor)
+// and returns another value, not necessarily of the same type
+// Second argument to postprocessor function is actual value to process
+// Third argument to postprocessor function is any arbitrary string that user passes together with postprocessor
 type Postprocessor func(context.Context, any, string) (any, error)
 
-var postprocessors = map[string]Postprocessor{
+var Postprocessors = map[string]Postprocessor{
 	"json": jsonPostproc,
 	"dsp":  dspPostproc,
 }
-var PostprocessorRegex = regexp.MustCompile(fmt.Sprintf(`^(.*)::(%s)(?::([^:]+))?$`, strings.Join(maps.Keys(postprocessors), "|")))
+var PostprocessorRegex = regexp.MustCompile(fmt.Sprintf(`^(.*)::(%s)(?::([^:]+))?$`, strings.Join(maps.Keys(Postprocessors), "|")))
 
 func LoadConfig(ctx context.Context, defaultPath string) (*viper.Viper, error) {
 	var err error
@@ -195,20 +231,22 @@ func dspPostproc(_ context.Context, i any, path string) (any, error) {
 func getPostProcessors(v string) (string, []Postprocessor, []string) {
 	proclist := make([]Postprocessor, 0)
 	args := make([]string, 0)
+	// important - processors are stripped from end to start, so they are appended in reverse order
 	for {
-		matches := PostprocessorRegex.FindStringSubmatch(v)
-		if matches == nil {
+		submatch := PostprocessorRegex.FindStringSubmatch(v)
+		if submatch == nil {
 			break
 		}
-		v = matches[1]
-		proclist = append(proclist, postprocessors[matches[2]])
-		args = append(args, matches[3])
+		v = submatch[1]
+		proclist = append(proclist, Postprocessors[submatch[2]])
+		args = append(args, submatch[3])
 	}
 	return v, proclist, args
 }
 
 func postprocessValue(ctx context.Context, v any, proclist []Postprocessor, procargs []string) (any, error) {
 	var err error
+	// execute postprocessors in right order, because originally they were appended to list in reverse order
 	for i := len(proclist) - 1; i >= 0; i-- {
 		v, err = proclist[i](ctx, v, procargs[i])
 		if err != nil {
@@ -220,16 +258,18 @@ func postprocessValue(ctx context.Context, v any, proclist []Postprocessor, proc
 
 func replacePlaceholder(ctx context.Context, valueAny any) (any, error) {
 	if valueString, ok := valueAny.(string); ok {
-		for p, r := range replacers {
-			if strings.HasPrefix(valueString, p) {
-				v, proclist, procargs := getPostProcessors(valueString)
-				interv, err := r(ctx, strings.TrimPrefix(v, p))
-				if err != nil {
-					return nil, err
-				}
-				return postprocessValue(ctx, interv, proclist, procargs)
-			}
+		submatch := ReplacerRegex.FindStringSubmatch(valueString)
+		if submatch == nil {
+			return valueString, nil
 		}
+		replacer := Replacers[submatch[1]]
+		valueString = submatch[2]
+		v, proclist, procargs := getPostProcessors(valueString)
+		valueSourced, err := replacer(ctx, v)
+		if err != nil {
+			return nil, err
+		}
+		return postprocessValue(ctx, valueSourced, proclist, procargs)
 	} else if valueSlice, ok := valueAny.([]any); ok {
 		var err error
 		for i, v := range valueSlice {
