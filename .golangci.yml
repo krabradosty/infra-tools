@@ -5,12 +5,12 @@ linters:
   disable-all: true
   enable:
     - bodyclose
-    - deadcode
     - depguard
     - dogsled
     #- dupl
     - errcheck
     #- exhaustive
+    - exportloopref
     #- funlen
     - gas
     #- gochecknoinits
@@ -19,7 +19,6 @@ linters:
     - gocyclo
     - gofmt
     #- goimports
-    - golint
     #- gomnd
     - goprintffuncname
     - gosec
@@ -28,21 +27,18 @@ linters:
     - ineffassign
     - interfacer
     #- lll
-    - maligned
     - megacheck
     - misspell
     - nakedret
     - noctx
     - nolintlint
+    - revive
     - rowserrcheck
-    - scopelint
     - staticcheck
-    - structcheck
     - stylecheck
     - typecheck
     - unconvert
     - unparam
     - unused
-    - varcheck
     - whitespace
   fast: false

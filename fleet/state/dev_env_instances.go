@@ -82,7 +82,7 @@ func (inst DevEnvInstances) AddDetails(ctx context.Context, id int, awsID, priva
 		return errors.Wrap(err, "add instance details RowsAffected")
 	}
 	if n != 1 {
-		return errors.New(fmt.Sprintf("add instance details expected to udpate 1 row, but actually affected %d", n))
+		return fmt.Errorf("add instance details expected to udpate 1 row, but actually affected %d", n)
 	}
 	inst.logger.Debugw("Add instance details ended successfully", "instance_id", id)
 	return nil

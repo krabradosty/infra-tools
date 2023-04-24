@@ -151,7 +151,7 @@ func (e *EC2) UpdateInstanceStatus(ctx context.Context, id, action string, timeo
 			return errors.New("fail to stop instance, bad response from AWS")
 		}
 	default:
-		return errors.New(fmt.Sprintf("Unsupported ec2 action %s", action))
+		return fmt.Errorf("unsupported ec2 action %s", action)
 	}
 
 	return nil

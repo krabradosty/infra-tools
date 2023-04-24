@@ -182,7 +182,7 @@ func loadAppConf(ctx context.Context, key string) (*viper.Viper, error) {
 func loadFS(path string) (*viper.Viper, error) {
 	r := strings.Split(path, "/")
 	if len(r) < 2 {
-		return nil, errors.New(fmt.Sprintf("bad path to config file: %s", path))
+		return nil, fmt.Errorf("bad path to config file: %s", path)
 	}
 	name := r[len(r)-1]
 	dir := path[0:strings.Index(path, "/"+name)]
@@ -194,7 +194,7 @@ func loadFS(path string) (*viper.Viper, error) {
 	} else if ext == "json" {
 		configType = "json"
 	} else {
-		return nil, errors.New(fmt.Sprintf("wrong config file extension: %s", name))
+		return nil, fmt.Errorf("wrong config file extension: %s", name)
 	}
 
 	v := viper.New()
