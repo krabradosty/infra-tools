@@ -400,7 +400,7 @@ func getS3(ctx context.Context, key string) (string, error) {
 		Key:    &obj,
 	})
 	if err != nil {
-		return "", errors.Wrap(err, "download s3 config")
+		return "", errors.Wrap(err, fmt.Sprintf("download s3 config %s", key))
 	}
 	defer func(Body io.ReadCloser) {
 		_ = Body.Close()
