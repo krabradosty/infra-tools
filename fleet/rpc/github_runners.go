@@ -231,8 +231,8 @@ func (c *Controller) HandleGithubJobUpdate(ctx context.Context, req *controller.
 			ec2Span.SetStatus(otelCodes.Ok, "success")
 			ec2Span.End()
 		}
-	// we know it exists but don't really care
 	case "in_progress":
+		//nolint:revive // we know it exists but don't really care
 		{
 		}
 	default:

@@ -170,7 +170,7 @@ func (m *AwsEC2ClientMock) RunInstances(context.Context, *awsEC2SDK.RunInstances
 	}, nil
 }
 
-func (m *AwsEC2ClientMock) TerminateInstances(ctx context.Context, in *awsEC2SDK.TerminateInstancesInput, o ...func(*awsEC2SDK.Options)) (*awsEC2SDK.TerminateInstancesOutput, error) {
+func (m *AwsEC2ClientMock) TerminateInstances(ctx context.Context, in *awsEC2SDK.TerminateInstancesInput, _ ...func(*awsEC2SDK.Options)) (*awsEC2SDK.TerminateInstancesOutput, error) {
 	if m.changeInstanceStateAlwaysError {
 		return nil, errors.New("fake transient error")
 	}
@@ -187,7 +187,7 @@ func (m *AwsEC2ClientMock) TerminateInstances(ctx context.Context, in *awsEC2SDK
 	}, nil
 }
 
-func (m *AwsEC2ClientMock) StopInstances(ctx context.Context, in *awsEC2SDK.StopInstancesInput, o ...func(*awsEC2SDK.Options)) (*awsEC2SDK.StopInstancesOutput, error) {
+func (m *AwsEC2ClientMock) StopInstances(ctx context.Context, in *awsEC2SDK.StopInstancesInput, _ ...func(*awsEC2SDK.Options)) (*awsEC2SDK.StopInstancesOutput, error) {
 	if m.changeInstanceStateAlwaysNotFoundError {
 		return nil, &smithy.GenericAPIError{Code: "InvalidInstanceID.NotFound"}
 	}
@@ -206,7 +206,7 @@ func (m *AwsEC2ClientMock) StopInstances(ctx context.Context, in *awsEC2SDK.Stop
 	}, nil
 }
 
-func (m *AwsEC2ClientMock) StartInstances(ctx context.Context, in *awsEC2SDK.StartInstancesInput, o ...func(*awsEC2SDK.Options)) (*awsEC2SDK.StartInstancesOutput, error) {
+func (m *AwsEC2ClientMock) StartInstances(ctx context.Context, in *awsEC2SDK.StartInstancesInput, _ ...func(*awsEC2SDK.Options)) (*awsEC2SDK.StartInstancesOutput, error) {
 	if m.changeInstanceStateAlwaysError {
 		return nil, errors.New("fake transient error")
 	}
