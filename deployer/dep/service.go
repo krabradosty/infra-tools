@@ -238,6 +238,7 @@ func (s *CheckServiceExistsState) UpdateState(ctx context.Context) DeployState {
 	rCtx, cancel := context.WithTimeout(ctx, time.Duration(gConf.HTTPRequestTimeout)*time.Second)
 	defer cancel()
 	_, err := s.context.ECSClient.DescribeServices(rCtx, &awsECS.DescribeServicesInput{
+		Cluster:  &s.context.Cluster,
 		Services: []string{fullName},
 	})
 	if err != nil {
