@@ -238,29 +238,29 @@ func execute(ctx context.Context, sc *DeployContext, done chan struct{}, ecsLimi
 	sc.Status = DeployStatusInProgress
 UpdateStateLoop:
 	for {
-		switch sc.State.(type) {
+		switch scv := sc.State.(type) {
 		case *ServiceSuccessState:
-			log.Debugf("Service in success state. Terminating.")
+			log.Debug("Service in success state. Terminating.")
 			sc.Status = DeployStatusSuccess
 			break UpdateStateLoop
 		case *ChainSuccessState:
-			log.Debugf("Chaincode in success state. Terminating.")
+			log.Debug("Chaincode in success state. Terminating.")
 			sc.Status = DeployStatusSuccess
 			break UpdateStateLoop
 		case *ServiceSkippedState:
-			log.Debugf("Service in skipped state. Terminating.")
+			log.Debug("Service in skipped state. Terminating.")
 			sc.Status = DeployStatusSkipped
 			break UpdateStateLoop
 		case *ChainSkippedState:
-			log.Debugf("Chaincode in skipped state. Terminating.")
+			log.Debug("Chaincode in skipped state. Terminating.")
 			sc.Status = DeployStatusSkipped
 			break UpdateStateLoop
 		case *ServiceFailureState:
-			log.Debugf("Service in failure state. Terminating.")
+			log.Debug("Service in failure state. Terminating. Reason: ", scv.ReasonErr)
 			sc.Status = DeployStatusFailure
 			break UpdateStateLoop
 		case *ChainFailureState:
-			log.Debugf("Chaincode in failure state. Terminating.")
+			log.Debug("Chaincode in failure state. Terminating. Reason: ", scv.ReasonErr)
 			sc.Status = DeployStatusFailure
 			break UpdateStateLoop
 		case *RegisterTaskDefinitionState:

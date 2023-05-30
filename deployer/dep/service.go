@@ -237,7 +237,7 @@ func (s *CheckServiceExistsState) UpdateState(ctx context.Context) DeployState {
 
 	rCtx, cancel := context.WithTimeout(ctx, time.Duration(gConf.HTTPRequestTimeout)*time.Second)
 	defer cancel()
-	_, err := s.context.ECSClient.DescribeServices(rCtx, &awsECS.DescribeServicesInput{
+	output, err := s.context.ECSClient.DescribeServices(rCtx, &awsECS.DescribeServicesInput{
 		Cluster:  &s.context.Cluster,
 		Services: []string{fullName},
 	})
@@ -249,6 +249,9 @@ func (s *CheckServiceExistsState) UpdateState(ctx context.Context) DeployState {
 		}
 		log.Errorf("Errors occurred during describing service %s. Error: %s", fullName, err)
 		return s.ReturnFailure(err)
+	} else if len(output.Services) == 0 {
+		log.Debugf("Service %s does not exist, skipping", fullName)
+		return s.ReturnSkipped()
 	}
 	return s.ReturnNext()
 }
