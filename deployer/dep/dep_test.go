@@ -54,7 +54,7 @@ func TestExecutionSuccess(t *testing.T) {
 	}
 }
 
-func TestExecutionSkipMissing(t *testing.T) {
+func TestExecutionSkipMissingTaskDefinition(t *testing.T) {
 	ctx := context.Background()
 	_, err := config.LoadDeployerConfig(ctx, "./assets_test/config.yaml")
 	if err != nil {
@@ -64,8 +64,46 @@ func TestExecutionSkipMissing(t *testing.T) {
 	awsEcsClient := NewMockBuilder().SetDescribeTaskDefinition(MockBuilderSetOptionSkip).GetMock()
 	sc := &ServiceStateContext{ECSClient: awsEcsClient, ServiceKey: "fake-service-1", ServiceName: "fakeService",
 		Cluster: "fake-cluster-1", ServiceConf: &config.ServiceConfig{ImageTag: "tag1"}}
-	state := &RegisterTaskDefinitionState{}
+	state := &CheckTaskDefinitionExistsState{}
 	state.
+		SetNext(&RegisterTaskDefinitionState{}).
+		SetNext(&RunDBMigrationsState{}).
+		SetNext(&WaitDBMigrationState{}).
+		SetNext(&UpdateServiceState{}).
+		SetNext(&ServiceSuccessState{})
+	state.SetContext(sc)
+	srvCtx := &DeployContext{
+		State:   state,
+		Cluster: "fake-cluster-1",
+		Name:    "fake-service-1",
+	}
+	limiter := NewECSConcurrencyLimiter()
+	var wg sync.WaitGroup
+	wg.Add(1)
+	go func() {
+		srvCtx.Execute(context.TODO(), limiter)
+		wg.Done()
+	}()
+	wg.Wait()
+	_, ok := srvCtx.State.(*ServiceSkippedState)
+	if !ok {
+		t.Error("Service Context completed in the wrong state")
+	}
+}
+
+func TestExecutionSkipMissingService(t *testing.T) {
+	ctx := context.Background()
+	_, err := config.LoadDeployerConfig(ctx, "./assets_test/config.yaml")
+	if err != nil {
+		panic(err)
+	}
+	t.Log("Initializing")
+	awsEcsClient := NewMockBuilder().SetDescribeServices(MockBuilderSetOptionSkip).GetMock()
+	sc := &ServiceStateContext{ECSClient: awsEcsClient, ServiceKey: "fake-service-1", ServiceName: "fakeService",
+		Cluster: "fake-cluster-1", ServiceConf: &config.ServiceConfig{ImageTag: "tag1"}}
+	state := &CheckServiceExistsState{}
+	state.
+		SetNext(&RegisterTaskDefinitionState{}).
 		SetNext(&RunDBMigrationsState{}).
 		SetNext(&WaitDBMigrationState{}).
 		SetNext(&UpdateServiceState{}).
@@ -97,14 +135,15 @@ func TestExecutionError(t *testing.T) {
 		panic(err)
 	}
 	t.Log("Initializing")
-	awsEcsClient := NewMockBuilder().SetDescribeTaskDefinition(MockBuilderSetOptionError).
-		SetDescribeTasks(MockBuilderSetOptionSuccess).SetRegisterTaskDefinition(MockBuilderSetOptionSuccess).
+	awsEcsClient := NewMockBuilder().SetDescribeTaskDefinition(MockBuilderSetOptionSuccess).
+		SetDescribeTasks(MockBuilderSetOptionSuccess).SetRegisterTaskDefinition(MockBuilderSetOptionError).
 		SetRunTask(MockBuilderSetOptionSuccess).SetUpdateService(MockBuilderSetOptionSuccess).
 		SetDescribeServices(MockBuilderSetOptionSuccess).SetDescribeClusters(MockBuilderSetOptionSuccess).GetMock()
 	sc := &ServiceStateContext{ECSClient: awsEcsClient, ServiceKey: "fake-service-1", ServiceName: "fakeService",
 		Cluster: "fake-cluster-1", ServiceConf: &config.ServiceConfig{ImageTag: "tag1"}}
-	state := &RegisterTaskDefinitionState{}
+	state := &CheckTaskDefinitionExistsState{}
 	state.
+		SetNext(&RegisterTaskDefinitionState{}).
 		SetNext(&RunDBMigrationsState{}).
 		SetNext(&WaitDBMigrationState{}).
 		SetNext(&UpdateServiceState{}).
@@ -308,11 +347,15 @@ func (b *AWSECSMockBuilder) SetDescribeServices(o MockBuilderSetOption) *AWSECSM
 			},
 		},
 	}
+	skipError := &smithy.OperationError{Err: &http.ResponseError{ResponseError: &smithyhttp.ResponseError{Err: &awsECSTypes.ServiceNotFoundException{}}}}
 
 	switch o {
 	case MockBuilderSetOptionSuccess:
 		b.mock.describeServicesResponse.err = nil
 		b.mock.describeServicesResponse.output = successOutput
+	case MockBuilderSetOptionSkip:
+		b.mock.describeServicesResponse.err = skipError
+		b.mock.describeServicesResponse.output = nil
 	case MockBuilderSetOptionError:
 		b.mock.describeServicesResponse.err = defaultError
 		b.mock.describeServicesResponse.output = nil

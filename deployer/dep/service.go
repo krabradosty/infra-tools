@@ -48,8 +48,23 @@ type ServiceContextConstructor func(string, *config.ServiceConfig, string, aws.E
 // NewServiceContext builds a chain of states required to be executed for ms deployment
 func NewServiceContext(serviceKey string, serviceConf *config.ServiceConfig, clusterName string, awsClient aws.EcsClient, clusterEnabled bool) *DeployContext {
 	gConf := config.GetConfig()
-	firstState := &RegisterTaskDefinitionState{}
-	state := ServiceState(firstState)
+	var firstState ServiceState
+	var state ServiceState
+	rtdState := &RegisterTaskDefinitionState{}
+	// if we're not skipping missing services, then getting failure on missing task definition/service is expected
+	if !gConf.Ecs.SkipMissingServices {
+		firstState = rtdState
+		state = firstState
+	} else {
+		if gConf.Infra.Services[serviceKey].Forever {
+			// if service actually has ECS Service associated with it, check for its existence first
+			firstState = &CheckServiceExistsState{}
+		} else {
+			// if service is called by e.g. eventbridge, we only care about task definition
+			firstState = &CheckTaskDefinitionExistsState{}
+		}
+		state = firstState.SetNext(rtdState)
+	}
 	if gConf.Infra.Services[serviceKey].Migrations && clusterEnabled {
 		state = state.
 			SetNext(&RunDBMigrationsState{WaitDelay: gConf.ECSStates.Validation.InitialDelay}).
@@ -84,16 +99,33 @@ func NewServiceContext(serviceKey string, serviceConf *config.ServiceConfig, clu
 // NewServiceMigrationContext builds a chain of states required to be executed for ms migration
 func NewServiceMigrationContext(serviceKey string, serviceConf *config.ServiceConfig, clusterName string, awsClient aws.EcsClient, clusterEnabled bool) *DeployContext {
 	gConf := config.GetConfig()
+	var firstState ServiceState
 	var state ServiceState
-	if clusterEnabled {
-		state = &RunDBMigrationsState{WaitDelay: gConf.ECSStates.Validation.InitialDelay, CheckForMissing: true}
-		state.
+	if !clusterEnabled {
+		firstState = &ServiceSkippedState{}
+	} else {
+		rdmState := &RunDBMigrationsState{WaitDelay: gConf.ECSStates.Validation.InitialDelay}
+		// if we're not skipping missing services, then getting failure on missing task definition/service is expected
+		if !gConf.Ecs.SkipMissingServices {
+			firstState = rdmState
+			// value assigned is not used, but it's future-proofing, otherwise will 100% be forgotten
+			state = firstState
+		} else {
+			if gConf.Infra.Services[serviceKey].Forever {
+				// if service actually has ECS Service associated with it, check for its existence first
+				firstState = &CheckServiceExistsState{}
+			} else {
+				// if service is called by e.g. eventbridge, we only care about task definition
+				firstState = &CheckTaskDefinitionExistsState{}
+			}
+			state = firstState.SetNext(rdmState)
+		}
+		//nolint:staticcheck // value assigned is not used, but it's future-proofing, otherwise will 100% be forgotten
+		state = state.
 			SetNext(&WaitDBMigrationState{WaitDelay: gConf.ECSStates.Validation.InitialDelay}).
 			SetNext(&ServiceSuccessState{})
-	} else {
-		state = &ServiceSkippedState{}
 	}
-	state.SetContext(&ServiceStateContext{
+	firstState.SetContext(&ServiceStateContext{
 		Cluster:     clusterName,
 		ServiceKey:  serviceKey,
 		ServiceName: gConf.Infra.Services[serviceKey].Name,
@@ -104,7 +136,7 @@ func NewServiceMigrationContext(serviceKey string, serviceConf *config.ServiceCo
 		Cluster:   clusterName,
 		Name:      gConf.Infra.Services[serviceKey].Name,
 		ConfigKey: serviceKey,
-		State:     state,
+		State:     firstState,
 		Status:    DeployStatusPending,
 	}
 }
@@ -168,26 +200,79 @@ func ReturnDeviation(current, deviation ServiceState) ServiceState {
 	return deviation
 }
 
+type CheckTaskDefinitionExistsState struct {
+	GenericServiceState
+}
+
+func (s *CheckTaskDefinitionExistsState) UpdateState(ctx context.Context) DeployState {
+	gConf := config.GetConfig()
+	fullName := gConf.Infra.Clusters[s.context.Cluster].ServicesPrefix + s.context.ServiceName
+
+	rCtx, cancel := context.WithTimeout(ctx, time.Duration(gConf.HTTPRequestTimeout)*time.Second)
+	defer cancel()
+	_, err := s.context.ECSClient.DescribeTaskDefinition(rCtx, &awsECS.DescribeTaskDefinitionInput{
+		TaskDefinition: &fullName,
+	})
+	if err != nil {
+		// pretty sure that's the best we can do with detecting that the task definition was missing
+		// there aren't many errors when describing task definition either way
+		var ecsClientErr *awsECSTypes.ClientException
+		if errors.As(err, &ecsClientErr) {
+			log.Debugf("Task definition for service %s does not exist, skipping", fullName)
+			return s.ReturnSkipped()
+		}
+		log.Errorf("Errors occurred during describing task definition for service %s. Error: %s", fullName, err)
+		return s.ReturnFailure(err)
+	}
+	return s.ReturnNext()
+}
+
+type CheckServiceExistsState struct {
+	GenericServiceState
+}
+
+func (s *CheckServiceExistsState) UpdateState(ctx context.Context) DeployState {
+	gConf := config.GetConfig()
+	fullName := gConf.Infra.Clusters[s.context.Cluster].ServicesPrefix + s.context.ServiceName
+
+	rCtx, cancel := context.WithTimeout(ctx, time.Duration(gConf.HTTPRequestTimeout)*time.Second)
+	defer cancel()
+	_, err := s.context.ECSClient.DescribeServices(rCtx, &awsECS.DescribeServicesInput{
+		Services: []string{fullName},
+	})
+	if err != nil {
+		var serviceNotFoundErr *awsECSTypes.ServiceNotFoundException
+		if errors.As(err, &serviceNotFoundErr) {
+			log.Debugf("Service %s does not exist, skipping", fullName)
+			return s.ReturnSkipped()
+		}
+		log.Errorf("Errors occurred during describing service %s. Error: %s", fullName, err)
+		return s.ReturnFailure(err)
+	}
+	return s.ReturnNext()
+}
+
 type RegisterTaskDefinitionState struct {
 	GenericServiceState
 }
 
 func (s *RegisterTaskDefinitionState) UpdateState(ctx context.Context) DeployState {
-	globalConf := config.GetConfig()
-	fullName := globalConf.Infra.Clusters[s.context.Cluster].ServicesPrefix + s.context.ServiceName
+	gConf := config.GetConfig()
+	fullName := gConf.Infra.Clusters[s.context.Cluster].ServicesPrefix + s.context.ServiceName
 	log.Debugf("Started update state for RegisterTaskDefinitionState of service: %s", fullName)
 
-	rCtx, cancel := context.WithTimeout(ctx, time.Duration(globalConf.HTTPRequestTimeout)*time.Second)
+	rCtx, cancel := context.WithTimeout(ctx, time.Duration(gConf.HTTPRequestTimeout)*time.Second)
 	defer cancel()
 
-	taskDef, err := GetTaskDefinitionIfExists(rCtx, s.context.ECSClient, fullName, globalConf.Ecs.SkipMissingServices)
+	taskDef, err := s.context.ECSClient.DescribeTaskDefinition(rCtx, &awsECS.DescribeTaskDefinitionInput{
+		TaskDefinition: &fullName,
+		Include:        []awsECSTypes.TaskDefinitionField{awsECSTypes.TaskDefinitionFieldTags},
+	})
 	if err != nil {
 		return s.ReturnFailure(err)
-	} else if taskDef == nil {
-		return s.ReturnSkipped()
 	}
 
-	toUpdate := globalConf.Infra.Services[s.context.ServiceKey].ContainerName
+	toUpdate := gConf.Infra.Services[s.context.ServiceKey].ContainerName
 	containers := make([]awsECSTypes.ContainerDefinition, len(taskDef.TaskDefinition.ContainerDefinitions))
 	for i, cont := range taskDef.TaskDefinition.ContainerDefinitions {
 		if *cont.Name == toUpdate {
@@ -215,7 +300,7 @@ func (s *RegisterTaskDefinitionState) UpdateState(ctx context.Context) DeploySta
 		TaskRoleArn:             taskDef.TaskDefinition.TaskRoleArn,
 		Volumes:                 taskDef.TaskDefinition.Volumes,
 	}
-	rCtx, cancel2 := context.WithTimeout(ctx, time.Duration(globalConf.HTTPRequestTimeout)*time.Second)
+	rCtx, cancel2 := context.WithTimeout(ctx, time.Duration(gConf.HTTPRequestTimeout)*time.Second)
 	defer cancel2()
 	outputReg, err := s.context.ECSClient.RegisterTaskDefinition(rCtx, registerTaskDefInput)
 	if err != nil {
@@ -232,22 +317,12 @@ func (s *RegisterTaskDefinitionState) UpdateState(ctx context.Context) DeploySta
 
 type RunDBMigrationsState struct {
 	GenericServiceState
-	WaitDelay       int
-	CheckForMissing bool
+	WaitDelay int
 }
 
 func (s *RunDBMigrationsState) UpdateState(ctx context.Context) DeployState {
 	gConf := config.GetConfig()
 	fullName := gConf.Infra.Clusters[s.context.Cluster].ServicesPrefix + s.context.ServiceName
-
-	if s.CheckForMissing {
-		taskDef, err := GetTaskDefinitionIfExists(ctx, s.context.ECSClient, fullName, gConf.Ecs.SkipMissingServices)
-		if err != nil {
-			return s.ReturnFailure(err)
-		} else if taskDef == nil {
-			return s.ReturnSkipped()
-		}
-	}
 
 	migrateCmd := []string{"migrate"}
 	if len(gConf.Infra.Services[s.context.ServiceKey].MigrateCmd) > 0 {
@@ -395,7 +470,7 @@ func (s *ValidateServiceState) UpdateState(ctx context.Context) DeployState {
 		}
 
 		if strings.Contains(*event.Message, "was unable to place a task because no container instance met all of its requirements") {
-			// retry exit condition, retries deployment by deviating to UpdateServiceState
+			// retry exit condition, retries deployment by deviating to UpdateServiceState.
 			// triggers if deployment exists and is in progress, but there are not enough resources
 			// on container instances
 			log.Debugf("Service %s was unable to place a task, restarting deployment", fullName)
@@ -403,8 +478,8 @@ func (s *ValidateServiceState) UpdateState(ctx context.Context) DeployState {
 		}
 	}
 
-	// wait exit condition, if success/failure was not determined yet, then we need to wait longer
-	// means that deployments exists but is in progress and there are enough resources on container instances
+	// wait exit condition, if success/failure was not determined yet, then we need to wait longer.
+	// means that deployments exists but is in progress and there are enough resources on container instances.
 	// `return s` in this context means that this method will just be called again with the same state
 	s.WaitDelay = calcDelay(s.WaitDelay, gConf.ECSStates.Validation.MinDelay)
 	return s

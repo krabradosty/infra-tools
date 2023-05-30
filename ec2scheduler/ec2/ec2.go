@@ -221,9 +221,8 @@ func (e *EC2) getInstancesPaginated(ctx context.Context, input *awsEC2.DescribeI
 		}
 		if output.NextToken == nil {
 			break
-		} else {
-			input.NextToken = output.NextToken
 		}
+		input.NextToken = output.NextToken
 	}
 	return instances, nil
 }

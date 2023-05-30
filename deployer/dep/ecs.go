@@ -6,7 +6,6 @@ import (
 	"fmt"
 	awsECS "github.com/aws/aws-sdk-go-v2/service/ecs"
 	awsECSTypes "github.com/aws/aws-sdk-go-v2/service/ecs/types"
-	log "github.com/sirupsen/logrus"
 	"infra-tools/deployer/config"
 	"infra-tools/foundation/aws"
 	"strings"
@@ -151,32 +150,6 @@ func IsECSClusterEnabled(ctx context.Context, ecsClient aws.EcsClient, cluster s
 		}
 	}
 	return true, nil
-}
-
-// GetTaskDefinitionIfExists checks if task definition exists and returns
-// - task definition if it exists, nil if it does not and skipMissing is true
-// - error if task definition does not exist and skipMissing is false
-// - error if an unexpected error happened
-func GetTaskDefinitionIfExists(ctx context.Context, ecsClient aws.EcsClient, name string, skipMissing bool) (*awsECS.DescribeTaskDefinitionOutput, error) {
-	gConf := config.GetConfig()
-	rCtx, cancel := context.WithTimeout(ctx, time.Duration(gConf.HTTPRequestTimeout)*time.Second)
-	defer cancel()
-	outputDescribe, err := ecsClient.DescribeTaskDefinition(rCtx, &awsECS.DescribeTaskDefinitionInput{
-		TaskDefinition: &name,
-		Include:        []awsECSTypes.TaskDefinitionField{awsECSTypes.TaskDefinitionFieldTags},
-	})
-	if err != nil {
-		// pretty sure that's the best we can do with detecting that the task definition was missing
-		// there aren't many errors when describing task definition either way
-		var ecsClientErr *awsECSTypes.ClientException
-		if errors.As(err, &ecsClientErr) && skipMissing {
-			log.Debugf("Task definition for service %s does not exist, skipping", name)
-			return nil, nil
-		}
-		log.Errorf("Errors occurred during describing task definition for service %s. Error: %s", name, err)
-		return nil, err
-	}
-	return outputDescribe, nil
 }
 
 // ECSConcurrencyLimiter is responsible for limiting the number of concurrent tasks working with ECS API

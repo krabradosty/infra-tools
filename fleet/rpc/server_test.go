@@ -292,7 +292,7 @@ func TestServer(t *testing.T) {
 	})
 }
 
-func bufDialer(ctx context.Context, address string) (net.Conn, error) {
+func bufDialer(_ context.Context, _ string) (net.Conn, error) {
 	return testState.lis.Dial()
 }
 
