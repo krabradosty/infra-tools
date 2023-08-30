@@ -6,4 +6,4 @@ provider_type: s
 infra_cluster: qapfs
 fabric_prefix: qacluster
 business_suffix: -bus
-web_domain: "banking-qa.optherium.com"
+web_domain: "banking-qa.org.com"

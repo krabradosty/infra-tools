@@ -251,7 +251,7 @@ func (c *Controller) getRunnerRegistrationToken(ctx context.Context) (string, er
 	reqCtx, cancel := context.WithTimeout(ctx, 10*time.Second)
 	defer cancel()
 	req, err := http.NewRequestWithContext(reqCtx, http.MethodPost,
-		"https://api.github.com/orgs/Optherium/actions/runners/registration-token", nil)
+		"https://api.github.com/orgs/org/actions/runners/registration-token", nil)
 	if err != nil {
 		return "", err
 	}

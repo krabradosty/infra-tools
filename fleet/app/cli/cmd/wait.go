@@ -24,7 +24,7 @@ func initWait() *cobra.Command {
 	}
 
 	waitCmd.Flags().StringP("query", "q", "\rid: {{.Id}}\t ip: {{.Ip}}\n", "query string for response value, in text/template format")
-	if err := viper.BindPFlag("launch_query", waitCmd.LocalFlags().Lookup("query")); err != nil {
+	if err := viper.BindPFlag("wait_query", waitCmd.LocalFlags().Lookup("query")); err != nil {
 		panic(err)
 	}
 
@@ -32,7 +32,7 @@ func initWait() *cobra.Command {
 }
 
 func waitHandler(ctx context.Context, c controller.ControllerClient, conf *config.FleetCliConfig, done chan string, errDone chan error, id string) { // create it here to not have to do extra work later in case it fails
-	t, err := template.New("response").Option("missingkey=error").Parse(conf.LaunchQuery)
+	t, err := template.New("response").Option("missingkey=error").Parse(conf.WaitQuery)
 	if err != nil {
 		errDone <- errors.Wrap(err, "create template from query string")
 		close(errDone)

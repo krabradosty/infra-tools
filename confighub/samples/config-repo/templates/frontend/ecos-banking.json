@@ -1,6 +1,6 @@
 {
   "api": {
-    "kernel": "https://ecos-{{.infra_cluster}}-banking.optherium.io"
+    "kernel": "https://ecos-{{.infra_cluster}}-banking.org.io"
   },
   "moneyRequestUrl": "https://{{.client}}/money-request?id=",
   "config": {

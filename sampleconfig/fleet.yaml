@@ -43,8 +43,8 @@ github_runners:
       userdata: &default-userdata |
         #!/bin/bash
         sudo -i -u ubuntu bash << EOF
-        cd /opt/optherium/actions-runner
-        ./config.sh --url https://github.com/Optherium \
+        cd /opt/org/actions-runner
+        ./config.sh --url https://github.com/org \
         --token {{.runner_registration_token}} \
         --name fleet-github-runner-{{.job_id}} \
         --ephemeral \
@@ -105,7 +105,7 @@ dev_envs:
       sudo -i -u ubuntu bash -e << EOF
       aws ecr get-login-password --region eu-central-1 | docker login --username AWS --password-stdin 859852753396.dkr.ecr.eu-central-1.amazonaws.com
       mkdir -p tmp && cd tmp
-      git clone https://Optherium:$(cat /home/ubuntu/.github_token)@github.com/Optherium/infra
+      git clone https://org:$(cat /home/ubuntu/.github_token)@github.com/org/infra
       cd infra/ecosystem-consortium
       ansible-playbook -i dev/hosts deploy-dev-env.yml -e mode={{ .Mode }} -e github_token=$(cat /home/ubuntu/.github_token) {{ with .Microservices }} {{ range . }} -e {{ .Name }}_service_tag={{ .Tag }} {{ end }} {{ end }} {{ with .ChaincodeVersions }} {{ range . }} -e {{ .Name }}_chaincode_{{ .Type }}={{ .Tag }} {{ end }} {{ end }}
       ansible-playbook -i dev/hosts deploy-fleet-instance.yml -e mode={{ .Mode }} -e github_token=$(cat /home/ubuntu/.github_token) {{ with .Microservices }} {{ range . }} -e {{ .Name }}_service_tag={{ .Tag }} -e {{ .Name }}_launch_type={{ .LaunchType }} {{ end }} {{ end }} {{ with .ChaincodeVersions }} {{ range . }} -e {{ .Name }}_chaincode_{{ .Type }}={{ .Tag }} {{ end }} {{ end }} -e bank_web_distribution_bucket={{ .BankWebAppBucket }} -e admin_web_distribution_bucket={{ .AdminWebAppBucket }} -e provider={{ .Provider }}
@@ -116,7 +116,7 @@ dev_envs:
       export USERDATA_EXIT_CODE=$?
       sudo -i -u ubuntu bash << EOF
       aws ecr get-login-password --region eu-west-1 | docker login --username AWS --password-stdin 247521507133.dkr.ecr.eu-west-1.amazonaws.com
-      docker run --rm 247521507133.dkr.ecr.eu-west-1.amazonaws.com/fleet-cli:latest sys instance-ready -ssl -fleet int-fleet.internal.optherium.io:443 -id {{ .InstanceID }} -token {{ .NotifyToken }} -exitcode $USERDATA_EXIT_CODE
+      docker run --rm 247521507133.dkr.ecr.eu-west-1.amazonaws.com/fleet-cli:latest sys instance-ready -ssl -fleet int-fleet.internal.org.io:443 -id {{ .InstanceID }} -token {{ .NotifyToken }} -exitcode $USERDATA_EXIT_CODE
       EOF
     scheduler_stop_time:
     - 17:00

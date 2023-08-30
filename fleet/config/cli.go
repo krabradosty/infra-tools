@@ -19,5 +19,6 @@ type FleetCliConfig struct {
 	Wait         bool   `mapstructure:"wait"`
 	GetQuery     string `mapstructure:"get_query"`
 	LaunchQuery  string `mapstructure:"launch_query"`
+	WaitQuery    string `mapstructure:"wait_query"`
 	InstanceType string `mapstructure:"type"`
 }

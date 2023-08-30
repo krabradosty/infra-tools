@@ -7,6 +7,14 @@ import (
 	"encoding/base64"
 	"encoding/json"
 	"fmt"
+	"strconv"
+	"strings"
+	txtTemplate "text/template"
+	"time"
+
+	"infra-tools/fleet/config"
+	"infra-tools/proto/fleet/rpc/controller"
+
 	"github.com/aws/aws-sdk-go-v2/aws"
 	"github.com/aws/aws-sdk-go-v2/service/ecr"
 	"github.com/aws/aws-sdk-go-v2/service/ecr/types"
@@ -16,12 +24,6 @@ import (
 	"github.com/go-git/go-git/v5/storage/memory"
 	"go.opentelemetry.io/otel"
 	otelCodes "go.opentelemetry.io/otel/codes"
-	"infra-tools/fleet/config"
-	"infra-tools/proto/fleet/rpc/controller"
-	"strconv"
-	"strings"
-	txtTemplate "text/template"
-	"time"
 )
 
 var templateFunctions = txtTemplate.FuncMap{
@@ -432,7 +434,7 @@ func getLatestGitRepoTag(ctx context.Context, token, name string) (string, error
 	remote := git.NewRemote(memory.NewStorage(), &gitConfig.RemoteConfig{
 		Name: "origin",
 		URLs: []string{
-			fmt.Sprintf("https://Optherium:%s@github.com/Optherium/%s", token, name),
+			fmt.Sprintf("https://%s@github.com/%s", token, name),
 		},
 	})
 	list, err := remote.ListContext(ctx, &git.ListOptions{})

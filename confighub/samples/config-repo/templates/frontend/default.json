@@ -11,7 +11,7 @@
   },
   "business_banking": {
     "api": {
-      "kernel": "https://ecos-{{.infra_cluster}}-bus-banking.optherium.io"
+      "kernel": "https://ecos-{{.infra_cluster}}-bus-banking.org.io"
     },
     "moneyRequestUrl": "https://{{.bus_bank_app}}/money-request?id=",
     "config": {
