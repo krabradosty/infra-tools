@@ -45,6 +45,7 @@ func Execute() error {
 	rootCmd.AddCommand(initStart())
 	rootCmd.AddCommand(initStop())
 	rootCmd.AddCommand(initTerminate())
+	rootCmd.AddCommand(initWait())
 	rootCmd.AddCommand(initVersion())
 	return rootCmd.Execute()
 }
