@@ -1,4 +1,4 @@
-FROM golang:1.19-alpine3.16 AS builder
+FROM golang:1.24-alpine3.21 AS builder
 LABEL stage=builder
 
 WORKDIR /src
@@ -11,7 +11,7 @@ RUN go mod vendor && go mod verify \
     && GOOS=linux GOARCH=amd64 go build -ldflags="-w -s" -o /src/bin/sys ./fleet/app/sys/sys.go
 
 
-FROM alpine:3.16
+FROM alpine:3.21
 # Create appuser.
 ENV USER=appuser
 ENV UID=10001
