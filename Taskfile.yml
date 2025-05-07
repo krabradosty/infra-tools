@@ -10,8 +10,6 @@ includes:
   fleet:   "tasks/fleet.yml"
   ec2scheduler: "tasks/ec2scheduler.yml"
   confighub: "tasks/confighub.yml"
-  informer: "tasks/informer.yml"
-  customizex: "tasks/customizex.yml"
 
 tasks:
   default:
